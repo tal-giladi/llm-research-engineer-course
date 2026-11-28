@@ -190,7 +190,7 @@ Our engine captures the *algorithm* faithfully; PyTorch differs in engineering, 
 
 - **Tensors, not scalars.** Each PyTorch node is a whole tensor, so each `_backward` is a tensor VJP (a matmul, a reduction, a broadcast-aware add) rather than a float multiply. The topo-sort and reverse sweep are identical.
 - **C++ engine and op coverage.** The graph walk runs in a C++ autograd engine, and there are hundreds of registered backward formulas (like the fused `cross_entropy` backward from 02.3). Many are hand-written closed forms for speed and stability, not naive compositions.
-- **Memory management.** PyTorch frees the graph and saved tensors after the sweep (unless `retain_graph=True`), and offers activation checkpointing to trade compute for memory. Our toy just lets Python's garbage collector reclaim the `Value` objects.
+- **Memory management.** PyTorch frees the graph and saved tensors after the sweep (except for the `.grad`) (unless `retain_graph=True`), and offers activation checkpointing to trade compute for memory. Our toy just lets Python's garbage collector reclaim the `Value` objects.
 - **In-place and non-differentiable ops.** PyTorch tracks in-place modifications and errors if one would corrupt a value some `_backward` still needs. Our toy never mutates `data`, so it sidesteps the issue entirely.
 
 None of these change the mental model: **build a graph on the forward pass, seed the scalar root with $1$, topologically sort, sweep backward applying each op's local VJP, accumulate into leaves.** That sentence is `loss.backward()`.
