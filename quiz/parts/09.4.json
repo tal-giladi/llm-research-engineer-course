@@ -1,0 +1,254 @@
+[
+  {
+    "id": "09.4-001",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "The three questions",
+    "question": "A DDP run uses micro-batch size b = 32, A = 4 gradient-accumulation steps and W = 4 GPUs. How many examples are behind one optimizer update?",
+    "options": [
+      "128, because accumulation and world size are alternative ways to reach the same batch",
+      "32, because each optimizer update only ever uses the latest micro-batch's gradient",
+      "512, because the global batch is b × A × W and every factor multiplies the count",
+      "36, because each extra GPU or accumulation step adds one micro-batch's worth of data"
+    ],
+    "answer_index": 2,
+    "explanation": "The global batch is B_global = b × A × W = 32 × 4 × 4 = 512. Each GPU sees b × A = 128 examples per update, and the four GPUs together contribute 512. Accumulation and data parallelism are independent knobs whose effects multiply; they are not alternatives that give the same total."
+  },
+  {
+    "id": "09.4-002",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "The three questions",
+    "question": "A 1-GPU run with micro-batch 32 and A = 4 accumulation steps is moved to 4 GPUs. What change keeps the global batch at 128?",
+    "options": [
+      "Set A = 1 on the 4-GPU run, so the global batch is 32 × 1 × 4 = 128 examples",
+      "Keep A = 4 unchanged, since DDP averages gradients and so the batch stays at 128",
+      "Raise the micro-batch to 128 so that each GPU's single pass matches the old update",
+      "Divide the loss by 4 on every rank so the four GPUs together count as a single one"
+    ],
+    "answer_index": 0,
+    "explanation": "Adding GPUs without changing b or A grows the global batch: 32 × 4 × 4 = 512. To keep 128, drop accumulation to A = 1 so 32 × 1 × 4 = 128. DDP's averaging changes the gradient's scale, not how many examples contribute, and dividing the loss by W would only shrink the gradient W times."
+  },
+  {
+    "id": "09.4-003",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Names: batch, mini-batch, micro-batch",
+    "question": "In a training loop with gradient accumulation and DDP, what is a micro-batch?",
+    "options": [
+      "The set of examples behind one optimizer update, summed across all of the ranks",
+      "The slice of the dataset that DistributedSampler assigns to one rank each epoch",
+      "A separate small weight update applied after each pass, before the window ends",
+      "The examples in one forward/backward pass on one GPU, whose gradients are summed"
+    ],
+    "answer_index": 3,
+    "explanation": "A micro-batch is what one forward/backward pass on one GPU sees; it exists because the full update batch does not fit in memory at once. Micro-batches are not separate updates: their gradients are added up and only the sum is used. The examples behind one update are the (global) batch, and a rank's slice of the dataset is its shard."
+  },
+  {
+    "id": "09.4-004",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Names: batch, mini-batch, micro-batch",
+    "question": "In a PyTorch accumulation loop, what does the batch_size argument of the DataLoader set, and a paper reporting 'batch size 4M tokens' refers to what?",
+    "options": [
+      "The global batch on every rank; the paper's 4M tokens is the per-GPU micro-batch",
+      "The micro-batch size; the paper's 4M tokens is the global batch behind one update",
+      "The accumulation window; the paper's 4M tokens is what one rank sees per window",
+      "The shard size per rank; the paper's 4M tokens is the full dataset of one epoch"
+    ],
+    "answer_index": 1,
+    "explanation": "DataLoader(batch_size=b) sets the micro-batch: the loader knows nothing about A or W. Reported batch sizes in papers such as 'batch size 4M tokens' are global batches, the examples behind one optimizer update, never what one GPU processes in a single pass. Some older notes call the per-GPU piece a 'mini-batch', so always check which one a number means."
+  },
+  {
+    "id": "09.4-005",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Accumulation: adding gradients over time on one worker",
+    "question": "With A = 2 accumulation steps and micro-batch gradients 4 and 6 on one scalar weight, why is each micro-batch loss divided by A before backward()?",
+    "options": [
+      "Because backward() overwrites .grad, so dividing keeps only the latest micro-batch",
+      "Because backward() adds into .grad, so without dividing it ends at 10, not the mean 5",
+      "Because DDP's all-reduce later multiplies gradients by A, which dividing cancels out",
+      "Because the optimizer divides by A at step time and expects a pre-scaled loss value"
+    ],
+    "answer_index": 1,
+    "explanation": "backward() accumulates into param.grad rather than overwriting it. Without dividing, .grad ends at 4 + 6 = 10, twice the mean; with dividing it ends at 4/2 + 6/2 = 5, which equals one backward on the combined batch. Forgetting the division acts like a learning rate A times too high."
+  },
+  {
+    "id": "09.4-006",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Accumulation: adding gradients over time on one worker",
+    "question": "When does dividing each micro-batch's mean loss by A fail to give the exact mean over the whole accumulation window?",
+    "options": [
+      "When the model is wrapped in DDP, because the all-reduce already divides by A",
+      "When A is larger than the world size W, because the averages then fail to commute",
+      "When gradients are stored in float32, because the division loses too much precision",
+      "When micro-batches hold different numbers of loss tokens, so the means are unequal"
+    ],
+    "answer_index": 3,
+    "explanation": "Averaging A equal-weight means equals the overall mean only if every micro-batch has the same size (examples, or loss tokens for a language model). With variable token counts, sum the per-token losses and divide by the window's total token count instead. DDP divides by W, not A, and the result has nothing to do with A versus W."
+  },
+  {
+    "id": "09.4-007",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Data parallelism: averaging gradients across workers",
+    "question": "How do the W model replicas in DDP stay identical without ever sending their weights to each other?",
+    "options": [
+      "All start from the same weights and apply the same all-reduced gradient and optimizer",
+      "Rank 0 broadcasts its freshly updated weights to all other ranks after every step",
+      "Each rank trains on the same micro-batch, so their local gradients always coincide",
+      "DDP periodically averages the weights themselves across ranks every few hundred steps"
+    ],
+    "answer_index": 0,
+    "explanation": "DDP all-reduces the gradients so every rank holds the same averaged gradient. Since every rank starts from the same weights and applies the same gradient with the same optimizer, the copies remain identical. Ranks see different shards, so their local gradients differ before the all-reduce, and no weight broadcast or weight averaging is needed."
+  },
+  {
+    "id": "09.4-008",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Data parallelism: averaging gradients across workers",
+    "question": "In ring all-reduce over W ranks, roughly how much data does each rank send, and how does that scale with W?",
+    "options": [
+      "About W times the gradient size, so the traffic per rank grows linearly as W rises",
+      "About 1/W of the gradient size, so each rank sends less as more ranks join the ring",
+      "About 2(W−1)/W times the gradient size, which is nearly constant as W grows large",
+      "About W² times the gradient size, since every rank sends a copy to each other rank"
+    ],
+    "answer_index": 2,
+    "explanation": "Ring all-reduce runs a reduce-scatter phase (W−1 steps) and an all-gather phase (W−1 more steps), each moving 1/W-sized chunks. In total each rank sends about 2(W−1)/W times the gradient size, which approaches 2× and is almost independent of W. That is why the ring scales well; NCCL picks ring or tree algorithms automatically."
+  },
+  {
+    "id": "09.4-009",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Data parallelism: averaging gradients across workers",
+    "question": "Which pairing of component and role is correct in a DDP training setup?",
+    "options": [
+      "DistributedSampler picks when gradients sync; DDP picks which examples each rank sees",
+      "Ring all-reduce picks the micro-batch size; DDP picks how bytes move between ranks",
+      "DDP picks the global batch; DistributedSampler picks how the gradient bytes move",
+      "DistributedSampler picks which examples a rank sees; ring all-reduce moves bytes"
+    ],
+    "answer_index": 3,
+    "explanation": "DistributedSampler decides which examples each rank sees, DDP decides when gradients are synchronized, and ring all-reduce is how the bytes move during that synchronization. None of them is a batching technique: the micro-batch, accumulation steps and world size are separate knobs. Swapping the roles of the sampler and DDP is the common confusion."
+  },
+  {
+    "id": "09.4-010",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Putting the two together, and what no_sync() changes",
+    "question": "What happens if a DDP accumulation loop never uses model.no_sync() during the first A−1 micro-batches?",
+    "options": [
+      "The gradient is still correct, but A all-reduces run per step instead of just one",
+      "The gradient is A times too large, since every micro-batch gets averaged separately",
+      "The ranks end with different gradients, so the replicas slowly drift apart over time",
+      "The run hangs, because ranks wait in an all-reduce that the other ranks never join"
+    ],
+    "answer_index": 0,
+    "explanation": "Averaging is linear, so all-reducing each micro-batch and then summing gives the same gradient as one all-reduce of the summed window. no_sync() is an optimization, not a correctness fix: without it you pay A full-gradient all-reduces per update. For a 1B-parameter fp32 model that is about 4 GB per micro-batch, so A = 8 moves 8× more data."
+  },
+  {
+    "id": "09.4-011",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Putting the two together, and what no_sync() changes",
+    "question": "A DDP loop wraps only loss.backward() in model.no_sync() and computes the forward pass outside it. What is the effect?",
+    "options": [
+      "The gradient becomes wrong, because the forward pass then reads stale weights",
+      "DDP raises an error, since no_sync() requires the forward pass to run inside it",
+      "DDP still syncs on every micro-batch, because it prepares its reducer in forward",
+      "Communication is skipped as intended, since only backward actually moves gradients"
+    ],
+    "answer_index": 2,
+    "explanation": "DDP prepares its reducer during the forward pass, so a forward run outside no_sync() schedules the all-reduce anyway. The gradient stays correct because averaging is linear, but the communication saving is lost: the all-reduce count goes back to A per step. Both forward and backward must be inside the no_sync() block."
+  },
+  {
+    "id": "09.4-012",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Putting the two together, and what no_sync() changes",
+    "question": "In a DDP accumulation loop, where should clip_grad_norm_ go?",
+    "options": [
+      "After every micro-batch's backward(), so each partial gradient stays within bounds",
+      "Before the first backward() of the window, so the accumulated sum starts out clipped",
+      "After optimizer.step(), so clipping limits the change that was applied to weights",
+      "After the last micro-batch's backward() and before optimizer.step(), once synced"
+    ],
+    "answer_index": 3,
+    "explanation": "Clipping must look at the norm of the averaged, synchronized gradient, which exists only after the last micro-batch's backward() has triggered the all-reduce. Before that, each rank holds a different, partial sum, so clipping or logging grad-norm inside the window acts on the wrong quantity. Clipping after step() is too late to affect the update."
+  },
+  {
+    "id": "09.4-013",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "The full loop",
+    "question": "Why does a DDP accumulation loop truncate each epoch to a multiple of A micro-batches?",
+    "options": [
+      "So every rank reaches the synchronizing micro-batch together and none hangs waiting",
+      "So the DistributedSampler can reshuffle the shards evenly at the start of each epoch",
+      "So the learning-rate schedule counts an integer number of steps within every epoch",
+      "So the final partial window is all-reduced twice and its gradient is not lost later"
+    ],
+    "answer_index": 0,
+    "explanation": "Every rank must hit the synchronizing micro-batch at the same step; if ranks disagree on which step is last, one waits forever in an all-reduce the others never join. DistributedSampler already gives every rank the same number of micro-batches, and truncating to a multiple of A ensures no rank ends the epoch with a half-filled .grad. Reshuffling is handled separately by sampler.set_epoch(epoch)."
+  },
+  {
+    "id": "09.4-014",
+    "chapter": "09.4",
+    "chapter_name": "Summary: batches, accumulation, and DDP",
+    "module": "9",
+    "module_name": "Distributed training",
+    "source": "lessons/module-09/lesson-04.md",
+    "section": "Common mistakes",
+    "question": "A DDP training loop divides each micro-batch loss by both A and the world size W. What is the result?",
+    "options": [
+      "The gradient is exactly right, since both averages have to be applied by hand",
+      "The gradient is W times too small, since DDP's all-reduce already divides by W",
+      "The gradient is A times too large, since dividing by W undoes the division by A",
+      "The gradient is unchanged but the all-reduce sends W times fewer bytes per step"
+    ],
+    "answer_index": 1,
+    "explanation": "DDP's all-reduce sums param.grad over ranks and divides by W, so the user only divides by A. Dividing by W as well averages over ranks twice and makes the gradient W times too small. The amount of data the all-reduce sends depends on the gradient's size in bytes, not on its values."
+  }
+]

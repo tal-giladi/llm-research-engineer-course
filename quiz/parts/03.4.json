@@ -1,0 +1,254 @@
+[
+  {
+    "id": "03.4-001",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "1. Intuition: a weight matrix is not a bag of numbers",
+    "question": "In the Muon optimizer, what is done to the momentum matrix M = U S V^T before it is used as the update?",
+    "options": [
+      "It is replaced by its rank-1 approximation, keeping only the top singular direction",
+      "It keeps the singular vectors U and V but sets every singular value to about 1",
+      "It is divided entrywise by the running RMS of past gradients, as in Adam",
+      "It keeps the singular values S but replaces U and V by random orthogonal bases"
+    ],
+    "answer_index": 1,
+    "explanation": "Muon keeps the directions of the momentum (its singular vectors U and V) and makes every direction equally large, replacing M by U V^T. Directions the gradient barely uses therefore get a full-size step and learn as fast as the dominant ones. Dividing entrywise by an RMS is Adam's per-entry scaling, which treats the matrix as a bag of independent numbers rather than as a map."
+  },
+  {
+    "id": "03.4-002",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "2.2 Steepest descent depends on how you measure the step",
+    "question": "Under which norm on the step Delta W is the update -eta U V^T (the orthogonal factor of the gradient) the steepest-descent step?",
+    "options": [
+      "The Frobenius norm, the square root of the sum of all squared entries",
+      "The max-entry norm, the largest absolute value of any single entry",
+      "The nuclear norm, the sum of all the singular values of the step",
+      "The spectral norm, the largest singular value of the step matrix"
+    ],
+    "answer_index": 3,
+    "explanation": "Steepest descent under a spectral-norm budget gives -eta U V^T, which is Muon without momentum. Under the Frobenius norm the answer is normalized SGD, -eta G/||G||_F, and under the max-entry norm it is sign descent, -eta sign(G), which is what Adam's first step does. The nuclear norm appears as the best achievable decrease, eta ||G||_*, not as the norm that defines the step size."
+  },
+  {
+    "id": "03.4-003",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "2.2 Steepest descent depends on how you measure the step",
+    "question": "Why is the spectral norm a natural way to measure the size of an update to the weight matrix of a linear layer y = Wx?",
+    "options": [
+      "It bounds the output change for any input: ||Delta W x|| <= ||Delta W||_op ||x||",
+      "It equals the sum of squared entries, so it matches the L2 weight-decay penalty exactly",
+      "It is the cheapest matrix norm to compute on a GPU, needing only one reduction pass",
+      "It counts how many entries change, so it keeps each update sparse and low-rank"
+    ],
+    "answer_index": 0,
+    "explanation": "The spectral norm is the largest stretch of a matrix, so it is exactly the most a step can change any output per unit of input. That is the quantity worth controlling when updating a map rather than a list of numbers. It is not cheap to compute (it needs an SVD or power iteration), which is why Newton-Schulz normalizes by the Frobenius norm instead."
+  },
+  {
+    "id": "03.4-004",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "2.2 Steepest descent depends on how you measure the step",
+    "question": "For the full-rank gradient G = [[2,1],[1,2]], why is the sign-descent step sign(G) a poor update compared with Muon's step?",
+    "options": [
+      "sign(G) is full-rank but its entries are larger than eta, so it overshoots the loss minimum",
+      "sign(G) equals the identity here, so it ignores the gradient's dominant direction",
+      "sign(G) = [[1,1],[1,1]] is rank-1, so it changes no output along the (1,-1) direction",
+      "sign(G) has negative singular values, so it moves the loss upward in one direction"
+    ],
+    "answer_index": 2,
+    "explanation": "sign(G) is the all-ones matrix, with singular values 2 and 0, so it is a rank-1 update. It does nothing along (1,-1), a direction the gradient asked to change with sigma_2 = 1, while Muon's step -I changes it by a full unit. Singular values are never negative, and the identity is Muon's answer here, not sign descent's."
+  },
+  {
+    "id": "03.4-005",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "3.1 The trick: odd polynomials act on singular values",
+    "question": "In Newton-Schulz iteration, why does applying aX + b(XX^T)X + c(XX^T)^2 X leave the singular vectors of X unchanged?",
+    "options": [
+      "Because the coefficients a, b and c sum to one, which preserves both of the orthonormal bases",
+      "Because X is normalized by its Frobenius norm first, which fixes the singular vectors",
+      "Because U^T U = V^T V = I, so the sum equals U(aS + bS^3 + cS^5)V^T with the same U, V",
+      "Because XX^T is always the identity matrix after the first step of the iteration"
+    ],
+    "answer_index": 2,
+    "explanation": "With X = U S V^T, the inner products V^T V and U^T U collapse to the identity, so (XX^T)X = U S^3 V^T and (XX^T)^2 X = U S^5 V^T. The sum is U p(S) V^T, which applies the odd polynomial to each singular value separately while keeping U and V. The coefficients do not sum to one (the quintic's sum to 0.701), and normalization only rescales the singular values."
+  },
+  {
+    "id": "03.4-006",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "3.1 The trick: odd polynomials act on singular values",
+    "question": "Why does Muon's Newton-Schulz iteration divide the matrix by its Frobenius norm instead of its spectral norm before iterating?",
+    "options": [
+      "The Frobenius norm is one cheap reduction and is always >= sigma_1, so all values end up <= 1",
+      "The Frobenius norm is exactly equal to the spectral norm for every square weight matrix",
+      "The spectral norm would make every singular value exactly 1, leaving nothing left to iterate on",
+      "The Frobenius norm makes the small singular values larger, which speeds up convergence"
+    ],
+    "answer_index": 0,
+    "explanation": "The polynomial is designed for singular values in (0, 1], so the largest must be at most 1. The spectral norm would be exact but needs an SVD or power iteration, while the Frobenius norm is one cheap reduction and always at least sigma_1. The cost is that small singular values start even smaller, not larger, and the quintic's large slope at 0 handles that."
+  },
+  {
+    "id": "03.4-007",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "3.3 The tuned quintic: fast and deliberately inexact",
+    "question": "Muon uses the quintic p(x) = 3.4445x - 4.7750x^3 + 2.0315x^5 instead of the cubic 1.5x - 0.5x^3. What is the trade-off?",
+    "options": [
+      "It converges exactly to U V^T in fewer steps, but it needs float64 to stay numerically stable",
+      "It has a smaller slope at zero, so it is slower on small values but never overshoots 1",
+      "It needs an SVD at the first step to choose its coefficients, but then runs with matmuls only",
+      "Slope 3.4445 at zero grows small values fast, but p(1) = 0.701, so values land in ~[0.7, 1.1]"
+    ],
+    "answer_index": 3,
+    "explanation": "The cubic has slope only 1.5 at zero, so tiny singular values take many steps to approach 1. The quintic's slope of 3.4445 grows them more than twice as fast, but because p(1) = 0.701, 1 is not a fixed point and values bounce in a band of roughly [0.68, 1.13] after five steps. This inexactness does not hurt quality: what matters is that no direction stays tiny, and the iteration even runs in bfloat16."
+  },
+  {
+    "id": "03.4-008",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "2.3 The Muon update",
+    "question": "Why does Moonlight scale Muon's orthogonalized update of an A x B matrix by 0.2 * sqrt(max(A, B))?",
+    "options": [
+      "To make the update's spectral norm equal 0.2 so attention logits cannot grow too large",
+      "An orthogonal A x B matrix has RMS entry 1/sqrt(max(A,B)), so this gives RMS ~0.2, like AdamW",
+      "To compensate for the (1 - mu) factor in the momentum EMA, which shrinks every update",
+      "To make wide and tall matrices take the same number of Newton-Schulz steps to converge"
+    ],
+    "answer_index": 1,
+    "explanation": "An orthogonal A x B matrix has min(A,B) singular values of 1, so its squared Frobenius norm is min(A,B) and its RMS entry is 1/sqrt(max(A,B)). Multiplying by 0.2 sqrt(max(A,B)) gives an RMS of about 0.2, roughly that of a typical AdamW update, which let Moonshot reuse AdamW's learning rate and weight decay. The (1 - mu) factor needs no correction because orthogonalization ignores positive constant factors."
+  },
+  {
+    "id": "03.4-009",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "2.3 The Muon update",
+    "question": "In a Muon training setup for a GPT, which parameters should be optimized by Muon rather than by an auxiliary AdamW?",
+    "options": [
+      "The 2-D hidden weight matrices of the transformer blocks, such as attention and MLP weights",
+      "All parameters including biases, after reshaping each 1-D tensor into a (1, n) matrix",
+      "Only the token embedding and the LM head, since they are the largest matrices in the whole model",
+      "Only the LayerNorm gains and biases, since they have the smallest and noisiest gradients"
+    ],
+    "answer_index": 0,
+    "explanation": "Every published Muon run is a hybrid: Muon for the 2-D hidden weights, AdamW for the rest. Biases and norm gains are 1-D, and reshaping them to (1, n) turns Muon into normalized SGD that moves them a fixed length per step. The embedding's sparse per-token gradients and the LM head's role as an output classifier also work better with AdamW's per-entry scaling."
+  },
+  {
+    "id": "03.4-010",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "6. Cost: compute, memory, and where the time goes",
+    "question": "For a d x d weight matrix trained with N tokens per optimizer step, five Newton-Schulz steps cost about 5d/N of that layer's forward+backward FLOPs. What follows?",
+    "options": [
+      "Muon's overhead grows with batch size, so it is cheapest for small models with small batches",
+      "Muon's overhead is fixed at about 5% of training time regardless of model and batch size",
+      "Muon's overhead shrinks with batch size, and is large for small models with small batches",
+      "Muon's overhead depends only on N, so a wider model never changes the cost of the optimizer"
+    ],
+    "answer_index": 2,
+    "explanation": "Newton-Schulz costs about 30d^3 FLOPs per matrix while forward+backward costs 6Nd^2, giving a ratio of 5d/N. Larger batches amortize it: d = 4096 with a million tokens per step gives about 2%, while a toy d = 128 with 1024 tokens gives 0.63. Under plain data parallelism N becomes the per-GPU batch, which is why Megatron Core gives each layer's Newton-Schulz to a single rank."
+  },
+  {
+    "id": "03.4-011",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "6. Cost: compute, memory, and where the time goes",
+    "question": "In fp32 training, how much memory do weights, gradients and optimizer state take per parameter for the matrices Muon handles, compared with AdamW?",
+    "options": [
+      "8 bytes with Muon versus 16 with AdamW, because Muon keeps no optimizer state at all",
+      "16 bytes with both, because Muon stores a momentum buffer and a Gram matrix per weight",
+      "20 bytes with Muon versus 16 with AdamW, because of the extra Newton-Schulz buffers",
+      "12 bytes with Muon versus 16 with AdamW, because Muon keeps one buffer instead of two"
+    ],
+    "answer_index": 3,
+    "explanation": "Muon keeps only one momentum buffer per matrix, so fp32 training needs 4 (weights) + 4 (grads) + 4 (momentum) = 12 bytes per parameter. AdamW keeps two moment buffers and needs 16 bytes, so Muon saves 25% on the largest part of the model. The Newton-Schulz Gram matrix is a small r x r temporary, not persistent per-parameter state."
+  },
+  {
+    "id": "03.4-012",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "7. At scale: what the evidence says",
+    "question": "What does QK-Clip (part of MuonClip) do when one attention head's maximum logit is 400 and the threshold tau is 100?",
+    "options": [
+      "It clips that head's gradients to norm 100 before the optimizer step, leaving all weights alone",
+      "After the step it multiplies that head's W_q and W_k by 0.5 each, so its logits scale by 0.25",
+      "It divides all heads' logits by 4 inside the softmax, leaving the weight matrices unchanged",
+      "It multiplies that head's W_q by 0.25 and leaves W_k unchanged, so the logits drop to 100"
+    ],
+    "answer_index": 1,
+    "explanation": "QK-Clip runs after each optimizer step: it sets gamma = tau/S_max = 0.25 and multiplies that head's W_q and W_k by sqrt(gamma) = 0.5 each, so q.k scales by 0.25 and the next forward is back near 100. Only heads over the threshold are touched and the step's own gradient is unchanged. Scaling only W_q by 0.25 would give the same logit change, but QK-Clip splits it evenly between the two matrices."
+  },
+  {
+    "id": "03.4-013",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "7. At scale: what the evidence says",
+    "question": "An independent budget-matched benchmark on small causal LMs found Muon better at equal data but AdamW better at equal wall-clock time. Why?",
+    "options": [
+      "Muon's full step took 56-70% of training time versus 6-9% for AdamW, cancelling its per-token gain",
+      "Muon overfit the small datasets after a few epochs, so its test loss rose late in training",
+      "AdamW was given a larger tuning budget, so its best configuration was tuned far more carefully than Muon's",
+      "Muon needed float64 Newton-Schulz on the A100, which ran far slower than bfloat16 AdamW"
+    ],
+    "answer_index": 0,
+    "explanation": "Muon reliably gets more out of each token, but on small models with a single-GPU reference implementation its overhead was large: the full Muon call took 56.1-69.6% of training time versus 6.1-9.1% for AdamW. That matches the 5d/N estimate for small models with small batches. Both optimizers had the same 23-configuration tuning budget, and at frontier scale with distributed Newton-Schulz the overhead drops to a few percent."
+  },
+  {
+    "id": "03.4-014",
+    "chapter": "03.4",
+    "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+    "module": "3",
+    "module_name": "Optimization",
+    "source": "lessons/module-03/lesson-04.md",
+    "section": "Common mistakes",
+    "question": "In a Muon implementation, what goes wrong if the gradient is orthogonalized first and the results are then averaged into momentum?",
+    "options": [
+      "Nothing changes, since orthogonalization is linear and commutes with the momentum average",
+      "The update becomes exactly sign descent, since averaged orthogonal matrices have ±1 entries",
+      "It gives a different and worse optimizer; momentum must be accumulated before orthogonalizing",
+      "Newton-Schulz fails to converge, because single-step gradients of weight matrices always have rank one"
+    ],
+    "answer_index": 2,
+    "explanation": "Muon orthogonalizes the momentum (or its Nesterov blend), not each raw gradient. Orthogonalization is not linear, so orthogonalize-then-average is a different optimizer, and it performs worse. Only positive constant factors pass through orthogonalization unchanged, which is why the (1 - mu) EMA form and the plain momentum sum give the same Muon step."
+  }
+]

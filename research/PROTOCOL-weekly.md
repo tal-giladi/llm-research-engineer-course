@@ -154,6 +154,18 @@ Links follow the repo convention docsify resolves: markdown links are root-relat
 (`<a href="#/lessons/module-16/lesson-01">`).
 Depth as needed for the concept — not a news summary, not artificially long.
 
+### Quiz questions (this course has a general quiz page)
+
+Every new lesson page gets questions in the general question bank (`quiz/`, served at the quiz
+page). Write `quiz/parts/<chapter>.json` (e.g. `quiz/parts/12.7.json`) following
+`quiz/GENERATION.md` exactly (format, self-contained questions, 4 options, length balance),
+except density: about **10 questions per page**, more (up to ~15–18) only when the page has
+many distinct key ideas. Then run `py quiz/lengthcheck.py quiz/parts/<chapter>.json` (0 flagged,
+correct-is-longest ≤ 35%) and `py quiz/build.py` (0 errors) to regenerate `quiz/questions.json`.
+An "Advanced extension" appended to an existing lesson gets ~3–5 questions appended to that
+lesson's existing parts file, continuing its id numbering; never edit or renumber existing
+questions. Commit the parts file and `questions.json` with the lesson.
+
 ### Code policy
 
 - **Never modify existing functions, classes, tests or exercises** in `code/`.

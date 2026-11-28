@@ -1,0 +1,236 @@
+[
+  {
+    "id": "14.4-001",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "1. Intuition: SFT data is a set of demonstrations you choose",
+    "question": "How do modern open SFT recipes (such as Tulu 3, OLMo 3 and SmolTalk) typically combine data sources?",
+    "options": [
+      "Real or persona-seeded prompts, strong open-model answers, verifiers where possible, heavy filtering",
+      "Human-written prompts and answers only, since synthetic responses are banned by most open licenses",
+      "Existing NLP tasks rewritten as instructions, since their short answers give the broadest chat style",
+      "Raw chatbot logs kept as-is, since the original responses best match how real users want answers"
+    ],
+    "answer_index": 0,
+    "explanation": "Modern recipes mix sources: real or persona-seeded prompts give diversity, a strong open-weight model writes responses, verifiers (unit tests, answer matching, format checkers) are used where they exist, and the result is heavily filtered and decontaminated. People are reserved for a small set of very high-quality examples and spot-checks. FLAN-style task data is cheap and accurate but its style is narrow, so it cannot carry a mixture alone."
+  },
+  {
+    "id": "14.4-002",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "1. Intuition: SFT data is a set of demonstrations you choose",
+    "question": "Why do teams such as OLMo 3 (Dolci) keep WildChat's user prompts but regenerate the assistant responses?",
+    "options": [
+      "The prompts are synthetic and must be paired with human answers to balance out the generator's style",
+      "The prompts contain benchmark items, and new responses make those items safe to keep in the mixture",
+      "The prompts are real and diverse, while old GPT-3.5/GPT-4 answers are weaker and carry OpenAI's terms",
+      "The responses are too short for SFT, so regeneration only pads them to a minimum token length"
+    ],
+    "answer_index": 2,
+    "explanation": "WildChat prompts were typed by many real users, giving messy, multilingual, varied requests that synthetic prompts lack. The responses came from the GPT-3.5/GPT-4 chatbot of the time, so they are weaker than what a current open model writes and carry OpenAI's terms. Regenerating keeps the diversity and raises answer quality; it does nothing about contamination."
+  },
+  {
+    "id": "14.4-003",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "1. Intuition: SFT data is a set of demonstrations you choose",
+    "question": "How does the Magpie method generate synthetic SFT prompts?",
+    "options": [
+      "It rewrites existing seed instructions step by step so that each new version is harder than the last one",
+      "It gives an aligned model only its chat template up to the user slot, so the model writes a user request",
+      "It conditions a generator on one of a billion personas, so each request reflects a different kind of user",
+      "It turns translation, summarisation and QA datasets into instructions by wrapping them in fixed templates"
+    ],
+    "answer_index": 1,
+    "explanation": "Magpie feeds an aligned model just the start of its chat template, ending where the user message would begin, and the model fills in a plausible user request itself. Rewriting instructions to be harder is Evol-Instruct, persona conditioning is Persona Hub, and templating NLP datasets is FLAN. All are ways to get diverse prompts, but only Magpie needs no seed tasks or personas."
+  },
+  {
+    "id": "14.4-004",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "1. Intuition: SFT data is a set of demonstrations you choose",
+    "question": "Before training a model you plan to ship on a public synthetic SFT dataset, what licensing check is needed?",
+    "options": [
+      "None beyond confirming the dataset is public on Hugging Face, since public hosting implies commercial use",
+      "Only the dataset card's license, since generator model terms never transfer to text that model produced",
+      "Only the generator model's license, since the dataset license is overridden by the model that wrote it",
+      "The dataset license and the terms of every model that generated its responses, both read from the card"
+    ],
+    "answer_index": 3,
+    "explanation": "A dataset's license covers the dataset, but synthetic responses can also carry the terms of the model that generated them (OpenAI, Llama, Gemma and Qwen outputs each have terms). So you read the card's license section and the license of every generator it names. Being hosted on Hugging Face does not mean commercial use is allowed; Alpaca, for example, is research-only."
+  },
+  {
+    "id": "14.4-005",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "3.1 Structure checks",
+    "question": "Why should an SFT chat that ends with a user turn be removed during cleaning?",
+    "options": [
+      "Chat templates cannot render a trailing user turn, so tokenization raises an error for the entire training batch",
+      "A trailing user turn leaks the next prompt into the loss, teaching the model to write user messages",
+      "Loss masking trains only assistant tokens, so it has no final answer and often adds zero loss for its cost",
+      "A trailing user turn doubles the sequence length after padding, which overflows the context window"
+    ],
+    "answer_index": 2,
+    "explanation": "SFT loss masking zeroes out every non-assistant token, so a chat with no final assistant answer gives little or nothing to learn. If it has no assistant turn at all, it contributes zero loss while still costing compute and padding, and a missing final answer usually signals a broken export. That is why the structure check requires every chat to end with an assistant turn."
+  },
+  {
+    "id": "14.4-006",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "3.3 Duplicate prompts",
+    "question": "When exact-deduplicating SFT prompts by hashing the normalised first user turn, why use blake2b instead of Python's built-in hash()?",
+    "options": [
+      "Python's hash() is salted per process, so the same prompt hashes differently between runs",
+      "Python's hash() only accepts ASCII strings, so it fails on prompts after NFKC normalisation",
+      "Python's hash() returns 8-bit values, so different prompts collide far too often to be useful",
+      "Python's hash() is a fuzzy hash, so it groups near-duplicates together with exact duplicates"
+    ],
+    "answer_index": 0,
+    "explanation": "Python's string hash() is randomised with a per-process salt, so a prompt's hash changes from one run to the next and dedup results are not reproducible or comparable across jobs. blake2b is a deterministic cryptographic hash, so the same normalised prompt always maps to the same digest. Near-duplicates are handled by a separate MinHash pass, not by the exact hash."
+  },
+  {
+    "id": "14.4-007",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "3.3 Duplicate prompts",
+    "question": "Why is SFT deduplication usually done on the prompt (keeping one chat per prompt) rather than on the whole chat?",
+    "options": [
+      "Whole-chat hashing is too slow for millions of rows, while prompt hashing can run in a Bloom filter",
+      "Prompts carry the license terms, so dropping repeated prompts also drops conflicting license terms",
+      "Responses are always regenerated later, so only prompts need to be unique at the time of cleaning",
+      "Tulu 3 found unique prompts helped, repeats with new answers did not; whole-chat hashes keep both"
+    ],
+    "answer_index": 3,
+    "explanation": "Two chats that share a prompt but differ in the answer are not exact duplicates as whole chats, so a whole-chat hash would keep both. Tulu 3 found that adding unique prompts helped while repeating prompts with new responses did not, so the default is one chat per prompt. It remains a choice: several good answers to one prompt can show the model that more than one answer is fine."
+  },
+  {
+    "id": "14.4-008",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "3.4 Benchmark decontamination",
+    "question": "With n = 8 and threshold 0.5, a 30-word training prompt shares 12 of its 8-grams with the benchmark index. Is it removed?",
+    "options": [
+      "No: it has 30 8-grams, so its contamination score is 12/30 = 0.40, which falls below 0.5",
+      "Yes: it has 23 8-grams, so its contamination score is 12/23, about 0.52, which reaches 0.5",
+      "No: it has 23 8-grams, but 12 matches must also exceed half of the benchmark item's 8-grams",
+      "Yes: any single shared 8-gram already marks a training prompt as contaminated at n = 8"
+    ],
+    "answer_index": 1,
+    "explanation": "A 30-word prompt has 30 - 8 + 1 = 23 word 8-grams. The score c(p) = |G_8(p) intersect B| / |G_8(p)| = 12/23, about 0.52, which is at least 0.5, so the prompt is removed. The score is measured against the training prompt's own n-grams, not the benchmark item's, and twelve shared 8-word runs is far more than chance."
+  },
+  {
+    "id": "14.4-009",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "3.4 Benchmark decontamination",
+    "question": "Why does n-gram benchmark decontamination of SFT prompts use n = 8 or more rather than a small n such as 3?",
+    "options": [
+      "Larger n makes the benchmark index smaller, since each question then yields far fewer n-grams to store",
+      "Larger n is needed to catch paraphrases, since reworded questions share long runs of the original words",
+      "Short n-grams are shared by chance, so unrelated prompts get flagged; an 8-word shared run is rarely chance",
+      "Short n-grams cannot be lower-cased consistently, so their matches depend on the tokenizer used"
+    ],
+    "answer_index": 2,
+    "explanation": "With 3-grams, an unrelated prompt like 'Ana has 3 red apples' scores 2/3 against 'Tom has 3 red apples and 2 green apples' and would be removed. An 8-word run shared by chance is rare, so n = 8 keeps false positives low. Long n-grams actually miss paraphrases rather than catch them, which is a known limitation of this method."
+  },
+  {
+    "id": "14.4-010",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "4. Mixing sources to a token budget",
+    "question": "Why is an SFT mixture budget set in tokens per source rather than in rows per source?",
+    "options": [
+      "Compute cost and gradient influence scale with tokens, and chat lengths differ hugely between sources",
+      "Row counts change after deduplication, while token counts stay fixed no matter which rows are removed",
+      "Token budgets let every source be repeated for exactly one epoch, which row budgets cannot guarantee",
+      "Tokenizers drop rows longer than the context window, so row counts overstate how much data is trained"
+    ],
+    "answer_index": 0,
+    "explanation": "Tokens, not rows, set training compute and how much each source pulls on the gradient. One 2,000-token code review counts as much as a hundred 20-token chit-chat replies, so equal row counts would give very unequal training signal. With budget T and weights w_s, each source gets T * w_s / sum of weights; for example 600,000 tokens at 0.7/0.3 gives 420,000 and 180,000."
+  },
+  {
+    "id": "14.4-011",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "6. Lab: build a clean SFT set from real data",
+    "question": "A boilerplate/refusal filter drops 225 of 3,000 Tulu 3 rows, and the fine-tuned model then refuses far fewer harmful requests. What most likely happened?",
+    "options": [
+      "The filter removed duplicate prompts across sources, so each safety prompt appeared once instead of many times",
+      "The filter truncated long refusals, so the model learned to stop answering before it reached the refusal",
+      "The filter removed rows with benchmark n-grams, and safety prompts happen to overlap with test questions",
+      "The filter ran on safety subsets like WildGuardMix, where refusing harmful requests is the taught behaviour"
+    ],
+    "answer_index": 3,
+    "explanation": "Most of the dropped rows came from safety subsets (WildGuardMix, WildJailbreak, CoCoNot), whose whole purpose is demonstrating refusals, so the model saw almost no refusal examples. Confirm by counting drops per source, then disable the refusal check for safety sources (only 13 rows were dropped after that). Filters should be configured per source rather than run uniformly over the whole mixture."
+  },
+  {
+    "id": "14.4-012",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "6. Lab: build a clean SFT set from real data",
+    "question": "What should you do before trusting a new SFT cleaning filter?",
+    "options": [
+      "Run it at two thresholds and keep whichever one removes more rows, since more removal means cleaner data",
+      "Read 20 to 50 of the rows it drops; if most are fine, it removes good data, often unevenly by source",
+      "Check that it removes about the same fraction of rows from every source, since even drops prove precision",
+      "Train a small model with and without it, since reading dropped rows by hand is too biased to be useful"
+    ],
+    "answer_index": 1,
+    "explanation": "Every filter needs a precision check: read a sample of the rows it drops. In practice an 'ends in a letter' truncation rule flagged mostly fine rows (list items, URLs, sign-offs without a final period), and a too-short rule dropped a correct one-character answer. A bad filter also tends to remove data unevenly, as when a refusal filter wiped out safety data, so removing more is not evidence of cleaner data."
+  },
+  {
+    "id": "14.4-013",
+    "chapter": "14.4",
+    "chapter_name": "Where SFT data comes from, and how to build a clean set",
+    "module": "14",
+    "module_name": "Supervised fine-tuning",
+    "source": "lessons/module-14/lesson-04.md",
+    "section": "6. Lab: build a clean SFT set from real data",
+    "question": "Why is taking the first 3,000 rows of a large SFT mixture like allenai/tulu-3-sft-mixture a mistake?",
+    "options": [
+      "The first rows are reserved as a held-out split, so training on them contaminates the official evaluation",
+      "The first rows are the longest chats, so a token budget is used up before any short chats are reached",
+      "Mixtures are stored grouped by source, so the first rows come from one source (all OASST in Tulu 3)",
+      "The first rows are never deduplicated, since dedup in published mixtures only starts after a warm-up block"
+    ],
+    "answer_index": 2,
+    "explanation": "Large mixtures are stored grouped by source, so the first 3,000 rows of the Tulu 3 mixture are all OASST. Shuffling the stream, for example ds.shuffle(seed=0, buffer_size=10_000), reads shards in random order and mixes rows in a buffer, which gave six different sources in a 3,000-row sample. The alternative is to sample per source explicitly."
+  }
+]

@@ -1,0 +1,254 @@
+[
+  {
+    "id": "08.6-001",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "1. Intuition: the loop of 06.3 does almost all of its work twice",
+    "question": "In a causal decoder-only transformer, why can the keys and values of already-processed tokens be stored in a KV cache and reused at later generation steps?",
+    "options": [
+      "Keys and values are normalized by LayerNorm, so their values stay fixed after the first generation step",
+      "The causal mask makes position j depend only on tokens 1..j, so appending a token cannot change its k_j or v_j",
+      "Keys and values come from the token embedding alone, so they never depend on any other token in the sequence",
+      "Each attention layer recomputes queries only, while keys and values are shared constants across all of the layers"
+    ],
+    "answer_index": 1,
+    "explanation": "In a causal decoder the representation of position j at every layer depends only on tokens 1..j, because the mask stops it from attending to later positions. So adding token t+1 cannot change any earlier k_j or v_j, and they can be computed once and cached. Keys and values do depend on earlier tokens (they come from layer inputs, not just embeddings), which is why a bidirectional encoder like BERT could not be cached this way."
+  },
+  {
+    "id": "08.6-002",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "1. Intuition: the loop of 06.3 does almost all of its work twice",
+    "question": "In LLM inference on a modern GPU, which resource limits the prefill phase and which limits the decode phase?",
+    "options": [
+      "Prefill is limited by HBM bandwidth because it streams the whole prompt; decode is limited by FLOPs",
+      "Both phases are limited by HBM bandwidth, because every forward pass must read all of the model weights",
+      "Prefill is limited by FLOPs because of its big matmuls; decode is limited by HBM bandwidth per step",
+      "Both phases are limited by FLOPs, because attention over the cached keys grows with the context length"
+    ],
+    "answer_index": 2,
+    "explanation": "Prefill processes the whole prompt in parallel, so its matmuls have many token rows and high arithmetic intensity: it is compute-bound, like training. Decode produces one token per sequence per step but must stream all weights and the whole KV cache from HBM, so it does little arithmetic per byte and is memory-bound. Most serving techniques are ways to do more useful work per byte read during decode."
+  },
+  {
+    "id": "08.6-003",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "2.3 Arithmetic intensity of a linear layer: prefill vs decode",
+    "question": "For a bf16 linear layer of size d×d applied to t token rows with t much smaller than d, the arithmetic intensity is approximately t FLOPs/byte. What is it during decode at batch size B?",
+    "options": [
+      "About B FLOPs/byte, since t = B and the weight read dominates the bytes moved",
+      "About B·d FLOPs/byte, since every sequence multiplies the full weight matrix",
+      "About d FLOPs/byte, since the weight matrix size sets the intensity regardless",
+      "About B·S FLOPs/byte, since each sequence also brings S cached context tokens"
+    ],
+    "answer_index": 0,
+    "explanation": "AI = t·d/(d + 2t) for a square bf16 layer, which is about t when t is much smaller than d. During decode each sequence contributes one token row, so t = B and AI is about B. At batch 1 that is about 1 FLOP/byte, roughly 150 times below the A100 ridge point of about 153, which is why decode is memory-bound. Cached context tokens do not add rows to the projection or MLP matmuls."
+  },
+  {
+    "id": "08.6-004",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "2.3 Arithmetic intensity of a linear layer: prefill vs decode",
+    "question": "For a 7B model decoding at context 1024 on an A100, raising the batch from 1 to 64 sequences gives about 19× the throughput rather than 64×. Why?",
+    "options": [
+      "Batching shares the weight read, but each sequence still reads its own KV cache every step",
+      "Larger batches push the decode step into the compute-bound regime, so FLOPs now set the time",
+      "The softmax over the vocabulary grows quadratically with batch size and dominates the step time",
+      "Batched sequences must be padded to the longest prompt, which wastes most of the extra slots"
+    ],
+    "answer_index": 0,
+    "explanation": "Batching amortizes the 14 GB weight read across all 64 sequences, but no two sequences share a cache, so the 64 caches add about 34 GB per step. Bytes per step grow from about 14.5 GB to 48.4 GB, and throughput rises by about 64 × 14.5 / 48.4 ≈ 19. The step is still memory-bound at batch 64 (23.7 ms of bytes versus 2.9 ms of FLOPs), so it is not compute that caps the gain."
+  },
+  {
+    "id": "08.6-005",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "2.2 Cache size",
+    "question": "In the KV-cache size formula KV bytes = 2 · n_layer · g · d_h · S · B · b, what does the leading factor 2 account for?",
+    "options": [
+      "Two copies of the cache kept for the forward pass and the backward pass of training",
+      "One key vector and one value vector stored per KV head, per layer, per token",
+      "The two bytes per number that bf16 needs for every cached element stored",
+      "Double buffering so the next token can be written while the cache is read"
+    ],
+    "answer_index": 1,
+    "explanation": "Per layer and per token, the cache holds one key and one value vector for each of the g KV heads, each of dimension d_h. The 2 counts those two tensors. Bytes per number are a separate factor b (2 for bf16), and inference has no backward pass, so nothing is stored for one."
+  },
+  {
+    "id": "08.6-006",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "Worked example: Continuous batching",
+    "question": "When serving requests with long-tailed output lengths, what does continuous (iteration-level) batching do differently from static batching?",
+    "options": [
+      "It schedules one iteration at a time, so finished requests leave and new ones join between steps",
+      "It sorts all queued requests by their prompt length so that every batch holds equally long sequences",
+      "It splits each long request across several GPUs so that the longest request finishes earliest",
+      "It runs every request alone at batch size one so that no request waits on any other request"
+    ],
+    "answer_index": 0,
+    "explanation": "Static batching runs a fixed group until its longest member finishes, so slots whose requests ended early sit idle. Continuous batching, introduced by Orca, schedules per model iteration: a finished request frees its slot and a waiting request takes it at the next step. In the eight-request example with lengths [10,1,1,1,10,1,1,1] at batch 4, static needs 20 steps and continuous needs 11."
+  },
+  {
+    "id": "08.6-007",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "5.2 Schedulers and paging",
+    "question": "With paged KV memory (vLLM's PagedAttention) using fixed-size blocks and a per-sequence block table, how much cache memory is wasted per sequence?",
+    "options": [
+      "About half of the maximum context length, reserved up front for every request",
+      "Zero, because each token gets its own slot allocated exactly when it arrives",
+      "Less than one block, since a new block is taken only when the last one fills",
+      "One full block per layer, kept free as a buffer for the next decode step"
+    ],
+    "answer_index": 2,
+    "explanation": "The allocator hands a sequence a new physical block only when its last block is full, so at most the unused tail of the final block is wasted. With block size 16, a 37-token sequence holds 3 blocks (48 slots) and wastes 11. A contiguous allocator that reserves the maximum length (for example 2048) would waste 2011 slots on the same sequence, and less waste means a bigger batch fits."
+  },
+  {
+    "id": "08.6-008",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "2.5 Speculative decoding: draft, verify, and why it is lossless",
+    "question": "In lossless speculative decoding with target p and draft q, what happens to a drafted token x_i at position i?",
+    "options": [
+      "It is accepted if p_i(x_i) exceeds q_i(x_i); otherwise the target's argmax token is emitted in its place",
+      "It is accepted if q_i(x_i) exceeds a threshold; otherwise the draft is asked to sample again",
+      "It is accepted with probability p_i(x_i); otherwise a token is resampled from p_i directly",
+      "It is accepted with probability min(1, p_i(x_i)/q_i(x_i)); otherwise one is drawn from the residual"
+    ],
+    "answer_index": 3,
+    "explanation": "Draw r ~ U(0,1) and accept x_i if r < min(1, p_i(x_i)/q_i(x_i)). At the first rejection, sample a replacement from the residual max(0, p_i − q_i), normalized, and stop; if all k drafts pass, sample a bonus token from p_{k+1}. Then Pr[emit x] = min(p, q) + max(0, p − q) = p(x), so the output distribution is exactly the target's whatever the draft. Resampling from p_i directly after a rejection would over-weight tokens the draft already covered."
+  },
+  {
+    "id": "08.6-009",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "2.5 Speculative decoding: draft, verify, and why it is lossless",
+    "question": "In speculative decoding, the acceptance rate at a position is α = Σ_x min(p(x), q(x)). With k drafted tokens per round and independent acceptances, what is the expected number of tokens emitted per target forward?",
+    "options": [
+      "(1 − α^(k+1)) / (1 − α), between 1 and k+1",
+      "k · α, between 0 and k drafted tokens",
+      "α^k / (1 − α), between 0 and k+1 tokens emitted",
+      "1 + k · (1 − α), between 1 and k+1"
+    ],
+    "answer_index": 0,
+    "explanation": "Each round emits at least one token (a residual sample or the bonus) and at most k+1, and the expected count is the geometric sum Σ_{i=0}^{k} α^i = (1 − α^(k+1))/(1 − α). Note α = 1 − TV(p, q), so a draft closer to the target accepts more. With α = 0.7 and k = 4 this gives about 2.77 tokens per target forward; dividing by the round cost kc + 1 gives the expected speedup."
+  },
+  {
+    "id": "08.6-010",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "6. What production engines do, and what it costs",
+    "question": "Why does speculative decoding give its largest gains at small batch sizes and shrink as the decode batch grows?",
+    "options": [
+      "Large batches raise the acceptance rate so far that the draft model becomes the step's bottleneck",
+      "Large batches force the target and draft to share a single KV cache, which corrupts the drafts",
+      "Large batches move decode toward the ridge, so verifying k+1 tokens and wasted drafts cost real time",
+      "Large batches make the residual distribution non-normalizable, so most drafts must be skipped"
+    ],
+    "answer_index": 2,
+    "explanation": "Speculative decoding relies on decode being memory-bound: a (k+1)-token verify costs about the same as a 1-token step because the weights are read once either way. As batch size grows, arithmetic intensity rises toward the ridge point, spare compute disappears, and the extra FLOPs on rejected drafts start to cost time. So the gain measured at batch 1 says little about batch 256, and a report should state batch size, context and acceptance rate."
+  },
+  {
+    "id": "08.6-011",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "Debugging exercise",
+    "question": "A cached generation function embeds new tokens with pos = torch.arange(T) on every call, using learned absolute position embeddings. Its first generated token matches the plain loop, then outputs drift. Why?",
+    "options": [
+      "The causal mask is applied to the cached keys twice, which zeros attention for every decode step",
+      "The cache is never truncated, so later decode steps attend to the prompt tokens a second time",
+      "The prompt was embedded with the wrong dtype, which only becomes visible after the first token",
+      "Positions restart at 0; prefill starts from an empty cache, but decode needs position s instead"
+    ],
+    "answer_index": 3,
+    "explanation": "During prefill the cache is empty, so arange(T) happens to give the correct positions and the first token, which comes from the prefill logits, is right. Every decode step then embeds its token at position 0 instead of at the cache length s, so its query, key and value come from the wrong input. The fix is pos = torch.arange(cache.length, cache.length + T); a test comparing prefill-then-decode logits with the full forward catches it, while a prefill-only test would not."
+  },
+  {
+    "id": "08.6-012",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "6. What production engines do, and what it costs",
+    "question": "In LLM serving metrics, what does goodput measure?",
+    "options": [
+      "The request rate served while meeting latency targets on both TTFT and TPOT",
+      "The total tokens per second generated across every request in the system",
+      "The fraction of drafted tokens accepted by the target in speculative decoding",
+      "The time from request arrival until the first output token is returned"
+    ],
+    "answer_index": 0,
+    "explanation": "Goodput, the metric used by DistServe, counts only requests served within their latency targets for both time to first token and time per output token. Throughput (tokens/s across all requests) can be high while many requests miss those targets, so a scheduler that maximizes throughput may still have poor goodput. TTFT is a separate metric, mostly prefill plus queueing time."
+  },
+  {
+    "id": "08.6-013",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "5.1 The cache and the chunked attention",
+    "question": "For a GPT with learned absolute position embeddings, why does a KV-cached forward refuse to run past block_size instead of cropping the context like the plain generation loop?",
+    "options": [
+      "Cropping would overflow the int64 position tensor once the context grows past block_size",
+      "Cropping shifts every token's position, so every cached key is wrong and must be recomputed",
+      "Cropping would force the cache into fp32, doubling its memory and overflowing the GPU",
+      "Cropping breaks the causal mask, since the mask is precomputed once for block_size tokens"
+    ],
+    "answer_index": 1,
+    "explanation": "When the plain loop crops to the last block_size tokens, every remaining token moves one position earlier. With learned absolute positions, each cached key and value was computed with the old position, so all of them become wrong and the whole cache would have to be rebuilt, which removes the benefit. RoPE models with sliding-window attention can evict old entries instead, because a key's rotation depends only on its own position."
+  },
+  {
+    "id": "08.6-014",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "6.1 Why rollouts dominate RL post-training cost",
+    "question": "Generating a token with a 7B model costs about 2N FLOPs versus about 6N for training on it, yet rollout generation is often the largest part of a GRPO step. Which reasons explain this?",
+    "options": [
+      "Rollouts are run in fp32 for accuracy, so each generated token needs several times the FLOPs of training",
+      "Decode runs far below peak because it is memory-bound, and synchronous batches wait for the longest output",
+      "Rollouts must recompute the full prefix for every token, because RL forbids KV caching for exact gradients",
+      "Generation uses a much larger vocabulary than training, so the output softmax dominates every decode step"
+    ],
+    "answer_index": 1,
+    "explanation": "Training is compute-bound and runs near 40% MFU, about 0.34 ms per token for a 7B model on an A100, while decode at batch 64 and context 1024 runs at about 12% of peak, about 0.37 ms per token. On top of that, the trainer cannot start until the longest completion in the batch finishes, and reasoning lengths are long-tailed, so many slots sit idle. RollPacker measured the rollout stage at about 70% of each step, which is why RL stacks use a dedicated serving engine."
+  }
+]

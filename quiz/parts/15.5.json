@@ -1,0 +1,254 @@
+[
+  {
+    "id": "15.5-001",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "1. Intuition: a preference is a comparison, and comparisons are noisy",
+    "question": "InstructGPT's trained labelers agreed with each other about 72.6% of the time on pairwise preferences. What does this imply for a reward model reaching 70-75% accuracy on such data?",
+    "options": [
+      "It is badly underfit and needs several more epochs before its accuracy can be trusted",
+      "It has memorized the labelers' quirks and will fail to generalize to any unseen prompts",
+      "It may already be near the ceiling that the noisy human labels themselves allow",
+      "It is learning response length only, since human labels carry no other usable signal"
+    ],
+    "answer_index": 2,
+    "explanation": "If humans disagree on roughly one pair in four, about a quarter of the labels are a matter of taste and no model can predict them reliably. A reward model at 70-75% may therefore be close to the best accuracy the labels permit. Low accuracy is not automatically underfitting when the labels themselves are noisy."
+  },
+  {
+    "id": "15.5-002",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "1. Intuition: a preference is a comparison, and comparisons are noisy",
+    "question": "A preference row consists of a prompt, two responses, and a judgment. Which statement about where these parts come from is correct?",
+    "options": [
+      "Each part can come from a different source, and which model wrote the responses matters about as much as who judged them",
+      "All three parts must always come from one single annotator team, otherwise the Bradley-Terry loss is undefined for that row",
+      "Only the judgment matters; the source of the prompt and the two responses has no measurable effect on training",
+      "The responses must always be human-written, because model-written responses make the pair unusable for DPO"
+    ],
+    "answer_index": 0,
+    "explanation": "Prompts can come from real users, SFT prompts or synthetic generation; responses from your own model, other models or edits; judgments from people or a model. Which model wrote the responses (on-policy vs off-policy) turns out to matter as much as who judged them. Model-written responses are standard in modern open preference sets."
+  },
+  {
+    "id": "15.5-003",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "1. Intuition: a preference is a comparison, and comparisons are noisy",
+    "question": "Which describes how most open preference data is produced today?",
+    "options": [
+      "Paid crowdworkers write a full ideal answer per prompt, which is then compared against a fixed baseline",
+      "Real users vote in a chat arena, and those votes are used directly with no filtering or guidelines at all",
+      "Annotators rate responses on a 0-4 scale, and the ratings are released without ever forming any pairs",
+      "An LLM judge rates or compares responses, while people write the guidelines and spot-check samples"
+    ],
+    "answer_index": 3,
+    "explanation": "Most open preference data today is model-judged: an LLM (for example GPT-4 in UltraFeedback, GPT-4o in Tulu 3) rates or compares responses guided by written principles. People write the guidelines and check samples. Human comparison and human rating also exist (HH-RLHF, HelpSteer) but are no longer the bulk of open data."
+  },
+  {
+    "id": "15.5-004",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "The public sets, as of November 2026",
+    "question": "Why is `argilla/ultrafeedback-binarized-preferences-cleaned` recommended over the original UltraFeedback-derived sets?",
+    "options": [
+      "It replaces GPT-4 ratings with fresh human ratings, making every one of its labels human-verified",
+      "It binarizes by the mean aspect rating and removes TruthfulQA prompts, which are a benchmark",
+      "It adds on-policy responses from the model being trained, so every pair is fully on-policy",
+      "It keeps all four responses per prompt so that a listwise loss can be used instead of pairs"
+    ],
+    "answer_index": 1,
+    "explanation": "The original UltraFeedback contains TruthfulQA prompts, which is an evaluation benchmark, so training on it contaminates TruthfulQA results. The Argilla cleaned version removes those prompts and binarizes by the mean of the four aspect ratings. HuggingFaceH4's binarized set, by contrast, notes wrong labels and TruthfulQA contamination on its card."
+  },
+  {
+    "id": "15.5-005",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "2. From ratings to pairs: binarization",
+    "question": "When binarizing N rated responses into one pair, why is 'best vs random lower' often preferred over 'best vs worst'?",
+    "options": [
+      "The worst response is often obviously bad, so the pair teaches little the model did not know already",
+      "Best vs worst cannot be computed when ratings are floats, so it only works with integer scales",
+      "Random lower always produces a larger margin, which makes the Bradley-Terry gradient steeper",
+      "Best vs worst duplicates the chosen response as the rejected one whenever two scores are tied"
+    ],
+    "answer_index": 0,
+    "explanation": "Best vs worst maximizes the margin, but the worst of several responses is often off-topic or broken, so the model already ranks it last. A random lower response is more often plausible but still worse, which is the distinction worth learning. The trade-off is smaller margins on average, usually handled with a minimum-margin filter."
+  },
+  {
+    "id": "15.5-006",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "2. From ratings to pairs: binarization",
+    "question": "During binarization, four responses have mean ratings (4.5, 2.0, 3.0, 4.5) and the first is chosen. Why is response 4 never used as the rejected response?",
+    "options": [
+      "Its text is longer than the chosen one, and binarization always skips longer rejected answers",
+      "It appears last in the list, and binarization only samples rejected answers from earlier indices",
+      "Its rating is above the dataset mean, so it is filtered out as a likely judging error by default",
+      "It is tied with the chosen score, and a pair of two equally rated responses has no preference"
+    ],
+    "answer_index": 3,
+    "explanation": "Rejected candidates are only responses with a strictly lower score than the chosen one. Response 4 has the same 4.5 rating, so pairing it with response 1 would express no preference and teach nothing. Prompts where all responses tie are dropped entirely for the same reason."
+  },
+  {
+    "id": "15.5-007",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "3. Pairwise judgments, and position bias",
+    "question": "How does `debiased_verdict` remove position bias from an LLM judge, and what does it cost?",
+    "options": [
+      "It asks twice with the order swapped and keeps the verdict only if both name the same response, costing one extra call",
+      "It averages the judge's logits across three temperature settings and keeps the argmax, tripling the judging cost",
+      "It always shows the shorter response first so that position and length biases cancel, at no additional judging cost per pair",
+      "It fine-tunes the judge on swapped pairs before labeling begins, a one-time cost of a few thousand training steps"
+    ],
+    "answer_index": 0,
+    "explanation": "The judge is queried in both orders. If the verdict names the same underlying response both times, it is kept; if it flips with the order, the judge was choosing by position and the pair becomes a tie. This costs two calls per pair instead of one but removes exactly the noisy pairs."
+  },
+  {
+    "id": "15.5-008",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "4. Do the labels mean anything? Annotator agreement",
+    "question": "Why can raw percent agreement between two annotators be misleading?",
+    "options": [
+      "It ignores the order the pairs were shown in, so it always overstates agreement on long responses",
+      "It counts ties as disagreements, so it systematically understates agreement on near-equal pairs",
+      "When one label dominates, two annotators agree often by chance without reading the responses",
+      "It can only be computed for binary labels, so it fails on any graded preference-strength scale"
+    ],
+    "answer_index": 2,
+    "explanation": "If both annotators say 'A' 90% of the time at random, they agree 0.9^2 + 0.1^2 = 82% of the time without reading anything. Percent agreement does not subtract this chance level. Cohen's kappa corrects for it using each annotator's own label frequencies."
+  },
+  {
+    "id": "15.5-009",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "4. Do the labels mean anything? Annotator agreement",
+    "question": "Two annotators agree on 90% of 200 pairs, but each chose 'A' 95% of the time. What is Cohen's kappa approximately, and what does it say?",
+    "options": [
+      "About 0.90, showing almost perfect agreement because the percent agreement is already very high",
+      "About 0.50, showing moderate agreement since half of the observed agreement is above chance",
+      "About 0.95, showing the annotators are reliable because they share the same label frequencies",
+      "About -0.05, showing no better than chance; the dominant 'A' may just be position bias"
+    ],
+    "answer_index": 3,
+    "explanation": "Chance agreement is p_e = 0.95^2 + 0.05^2 = 0.905, so kappa = (0.90 - 0.905)/(1 - 0.905), roughly -0.05. The annotators agree no more than chance would predict. Such a lopsided label often means the response shown first is being picked, so position bias should be checked too."
+  },
+  {
+    "id": "15.5-010",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "4. Do the labels mean anything? Annotator agreement",
+    "question": "HelpSteer3's first two annotators agree on direction 98.6% of the time, versus 72.6% for InstructGPT's labelers. What is the right conclusion?",
+    "options": [
+      "The numbers are not comparable: HelpSteer3 releases only the most-agreeing annotations after filtering",
+      "HelpSteer3's task is far easier, since its prompts are simpler and need no domain knowledge to judge",
+      "InstructGPT's labelers were poorly trained, which is why its reward model underperformed HelpSteer3's",
+      "Using a -3 to 3 strength scale instead of a binary choice mathematically raises agreement to near 100%"
+    ],
+    "answer_index": 0,
+    "explanation": "HelpSteer3 annotated each sample with three to five people, releases only the three most-agreeing annotations, and filtered out a substantial part of the data in quality assurance. Its agreement measures the filtered release, while InstructGPT's 72.6% is raw labeler agreement. Agreement figures should only be compared when measured the same way."
+  },
+  {
+    "id": "15.5-011",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "5. Length bias: the most common silent bug",
+    "question": "In a preference set, the chosen response is longer in about 70% of pairs. What is the danger, and what does `length_balanced_subset` do about it?",
+    "options": [
+      "The reward model overfits to short answers; the function truncates every chosen response to the rejected length",
+      "DPO diverges on long sequences; the function drops every pair whose chosen response exceeds a token budget",
+      "A reward model can score well by measuring length; the function equalizes chosen-longer and chosen-shorter counts",
+      "Judges penalize verbosity; the function pads each rejected response so both sides have exactly equal length"
+    ],
+    "answer_index": 2,
+    "explanation": "If length predicts the label, a reward model learns 'longer is better' and RL or DPO against it makes every answer longer. `length_balanced_subset` keeps all minority-side pairs (chosen shorter), samples the same number from the majority side, and keeps equal-length pairs, so length no longer predicts the label. It equalizes counts, not the size of the length gap, and it costs data."
+  },
+  {
+    "id": "15.5-012",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "6. On-policy data and the delta between responses",
+    "question": "What did 'The Delta Learning Hypothesis' find about preference pairs built from a 3B model's answer (chosen) and a 1.5B model's answer (rejected)?",
+    "options": [
+      "They hurt an 8B model, because both responses are weaker than what the 8B model already produces",
+      "They tuned an 8B model to match Tulu 3, even though SFT on the 3B answers alone made it worse",
+      "They only helped when the 8B model was first distilled from the 3B model's outputs via SFT",
+      "They matched Tulu 3 only after every rejected answer was replaced by a human-written response"
+    ],
+    "answer_index": 1,
+    "explanation": "The quality gap between chosen and rejected, not the absolute quality of the chosen response, drives preference tuning. Pairs of two weak responses still point the 8B model toward 'better', so DPO on them matched Tulu 3 on 11 benchmarks. Imitating the 3B answers directly with SFT made the 8B model worse, which is the tempting but wrong intuition."
+  },
+  {
+    "id": "15.5-013",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "6. On-policy data and the delta between responses",
+    "question": "Why are on-policy preference pairs, sampled from the model about to be trained, valuable?",
+    "options": [
+      "They teach the model to separate its own good outputs from its own bad ones, the choice it faces at inference",
+      "They remove the need for any judge, since the model's own log-probabilities already rank both of its responses",
+      "They guarantee zero length bias, because two samples from one model always have nearly identical lengths",
+      "They prevent benchmark contamination, since self-generated responses cannot contain any evaluation prompts"
+    ],
+    "answer_index": 0,
+    "explanation": "On-policy pairs come from your own model, so the model learns to distinguish its own better and worse outputs, which is exactly the decision it makes at inference. Off-policy responses from other models can differ in style in ways that are easy to tell apart but irrelevant to quality. On-policy pairs still need a judge and still need length and contamination checks."
+  },
+  {
+    "id": "15.5-014",
+    "chapter": "15.5",
+    "chapter_name": "Where preference data comes from, and how to build it",
+    "module": "15",
+    "module_name": "Preference learning / RLHF / DPO",
+    "source": "lessons/module-15/lesson-05.md",
+    "section": "7. Lab: build and audit preference pairs from real data",
+    "question": "Why do pairs where chosen and rejected are identical text break DPO and Bradley-Terry training?",
+    "options": [
+      "They produce an infinite loss, because the log-ratio of the two responses divides by zero",
+      "They give zero gradient: equal scores keep the loss at log 2 and the up and down pushes cancel",
+      "They flip the label sign, so the reward model learns to prefer the rejected side on average",
+      "They double the effective learning rate for that prompt, because the same tokens appear on both sides"
+    ],
+    "answer_index": 1,
+    "explanation": "Identical text gets identical scores, so the loss is stuck at log 2 and the push up on 'chosen' exactly cancels the push down on 'rejected' through the same weights. Such rows usually signal an upstream bug: duplicate samples at low temperature, tied answers in best vs worst, or an indexing or whitespace bug. `validate_pair` catches them."
+  }
+]

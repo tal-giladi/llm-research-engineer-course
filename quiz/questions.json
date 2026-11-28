@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 4584,
+  "count": 4713,
   "questions": [
     {
       "id": "00.1-001",
@@ -18127,6 +18127,258 @@
       ],
       "answer_index": 3,
       "explanation": "With the optimization toolkit complete (update rule and momentum, AdamW, schedule and clipping), the next module turns to how text becomes numbers the model can consume: tokenization, starting with characters, bytes and Unicode, then BPE."
+    },
+    {
+      "id": "03.4-001",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "1. Intuition: a weight matrix is not a bag of numbers",
+      "question": "In the Muon optimizer, what is done to the momentum matrix M = U S V^T before it is used as the update?",
+      "options": [
+        "It is replaced by its rank-1 approximation, keeping only the top singular direction",
+        "It keeps the singular vectors U and V but sets every singular value to about 1",
+        "It is divided entrywise by the running RMS of past gradients, as in Adam",
+        "It keeps the singular values S but replaces U and V by random orthogonal bases"
+      ],
+      "answer_index": 1,
+      "explanation": "Muon keeps the directions of the momentum (its singular vectors U and V) and makes every direction equally large, replacing M by U V^T. Directions the gradient barely uses therefore get a full-size step and learn as fast as the dominant ones. Dividing entrywise by an RMS is Adam's per-entry scaling, which treats the matrix as a bag of independent numbers rather than as a map."
+    },
+    {
+      "id": "03.4-002",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "2.2 Steepest descent depends on how you measure the step",
+      "question": "Under which norm on the step Delta W is the update -eta U V^T (the orthogonal factor of the gradient) the steepest-descent step?",
+      "options": [
+        "The Frobenius norm, the square root of the sum of all squared entries",
+        "The max-entry norm, the largest absolute value of any single entry",
+        "The nuclear norm, the sum of all the singular values of the step",
+        "The spectral norm, the largest singular value of the step matrix"
+      ],
+      "answer_index": 3,
+      "explanation": "Steepest descent under a spectral-norm budget gives -eta U V^T, which is Muon without momentum. Under the Frobenius norm the answer is normalized SGD, -eta G/||G||_F, and under the max-entry norm it is sign descent, -eta sign(G), which is what Adam's first step does. The nuclear norm appears as the best achievable decrease, eta ||G||_*, not as the norm that defines the step size."
+    },
+    {
+      "id": "03.4-003",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "2.2 Steepest descent depends on how you measure the step",
+      "question": "Why is the spectral norm a natural way to measure the size of an update to the weight matrix of a linear layer y = Wx?",
+      "options": [
+        "It bounds the output change for any input: ||Delta W x|| <= ||Delta W||_op ||x||",
+        "It equals the sum of squared entries, so it matches the L2 weight-decay penalty exactly",
+        "It is the cheapest matrix norm to compute on a GPU, needing only one reduction pass",
+        "It counts how many entries change, so it keeps each update sparse and low-rank"
+      ],
+      "answer_index": 0,
+      "explanation": "The spectral norm is the largest stretch of a matrix, so it is exactly the most a step can change any output per unit of input. That is the quantity worth controlling when updating a map rather than a list of numbers. It is not cheap to compute (it needs an SVD or power iteration), which is why Newton-Schulz normalizes by the Frobenius norm instead."
+    },
+    {
+      "id": "03.4-004",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "2.2 Steepest descent depends on how you measure the step",
+      "question": "For the full-rank gradient G = [[2,1],[1,2]], why is the sign-descent step sign(G) a poor update compared with Muon's step?",
+      "options": [
+        "sign(G) is full-rank but its entries are larger than eta, so it overshoots the loss minimum",
+        "sign(G) equals the identity here, so it ignores the gradient's dominant direction",
+        "sign(G) = [[1,1],[1,1]] is rank-1, so it changes no output along the (1,-1) direction",
+        "sign(G) has negative singular values, so it moves the loss upward in one direction"
+      ],
+      "answer_index": 2,
+      "explanation": "sign(G) is the all-ones matrix, with singular values 2 and 0, so it is a rank-1 update. It does nothing along (1,-1), a direction the gradient asked to change with sigma_2 = 1, while Muon's step -I changes it by a full unit. Singular values are never negative, and the identity is Muon's answer here, not sign descent's."
+    },
+    {
+      "id": "03.4-005",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "3.1 The trick: odd polynomials act on singular values",
+      "question": "In Newton-Schulz iteration, why does applying aX + b(XX^T)X + c(XX^T)^2 X leave the singular vectors of X unchanged?",
+      "options": [
+        "Because the coefficients a, b and c sum to one, which preserves both of the orthonormal bases",
+        "Because X is normalized by its Frobenius norm first, which fixes the singular vectors",
+        "Because U^T U = V^T V = I, so the sum equals U(aS + bS^3 + cS^5)V^T with the same U, V",
+        "Because XX^T is always the identity matrix after the first step of the iteration"
+      ],
+      "answer_index": 2,
+      "explanation": "With X = U S V^T, the inner products V^T V and U^T U collapse to the identity, so (XX^T)X = U S^3 V^T and (XX^T)^2 X = U S^5 V^T. The sum is U p(S) V^T, which applies the odd polynomial to each singular value separately while keeping U and V. The coefficients do not sum to one (the quintic's sum to 0.701), and normalization only rescales the singular values."
+    },
+    {
+      "id": "03.4-006",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "3.1 The trick: odd polynomials act on singular values",
+      "question": "Why does Muon's Newton-Schulz iteration divide the matrix by its Frobenius norm instead of its spectral norm before iterating?",
+      "options": [
+        "The Frobenius norm is one cheap reduction and is always >= sigma_1, so all values end up <= 1",
+        "The Frobenius norm is exactly equal to the spectral norm for every square weight matrix",
+        "The spectral norm would make every singular value exactly 1, leaving nothing left to iterate on",
+        "The Frobenius norm makes the small singular values larger, which speeds up convergence"
+      ],
+      "answer_index": 0,
+      "explanation": "The polynomial is designed for singular values in (0, 1], so the largest must be at most 1. The spectral norm would be exact but needs an SVD or power iteration, while the Frobenius norm is one cheap reduction and always at least sigma_1. The cost is that small singular values start even smaller, not larger, and the quintic's large slope at 0 handles that."
+    },
+    {
+      "id": "03.4-007",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "3.3 The tuned quintic: fast and deliberately inexact",
+      "question": "Muon uses the quintic p(x) = 3.4445x - 4.7750x^3 + 2.0315x^5 instead of the cubic 1.5x - 0.5x^3. What is the trade-off?",
+      "options": [
+        "It converges exactly to U V^T in fewer steps, but it needs float64 to stay numerically stable",
+        "It has a smaller slope at zero, so it is slower on small values but never overshoots 1",
+        "It needs an SVD at the first step to choose its coefficients, but then runs with matmuls only",
+        "Slope 3.4445 at zero grows small values fast, but p(1) = 0.701, so values land in ~[0.7, 1.1]"
+      ],
+      "answer_index": 3,
+      "explanation": "The cubic has slope only 1.5 at zero, so tiny singular values take many steps to approach 1. The quintic's slope of 3.4445 grows them more than twice as fast, but because p(1) = 0.701, 1 is not a fixed point and values bounce in a band of roughly [0.68, 1.13] after five steps. This inexactness does not hurt quality: what matters is that no direction stays tiny, and the iteration even runs in bfloat16."
+    },
+    {
+      "id": "03.4-008",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "2.3 The Muon update",
+      "question": "Why does Moonlight scale Muon's orthogonalized update of an A x B matrix by 0.2 * sqrt(max(A, B))?",
+      "options": [
+        "To make the update's spectral norm equal 0.2 so attention logits cannot grow too large",
+        "An orthogonal A x B matrix has RMS entry 1/sqrt(max(A,B)), so this gives RMS ~0.2, like AdamW",
+        "To compensate for the (1 - mu) factor in the momentum EMA, which shrinks every update",
+        "To make wide and tall matrices take the same number of Newton-Schulz steps to converge"
+      ],
+      "answer_index": 1,
+      "explanation": "An orthogonal A x B matrix has min(A,B) singular values of 1, so its squared Frobenius norm is min(A,B) and its RMS entry is 1/sqrt(max(A,B)). Multiplying by 0.2 sqrt(max(A,B)) gives an RMS of about 0.2, roughly that of a typical AdamW update, which let Moonshot reuse AdamW's learning rate and weight decay. The (1 - mu) factor needs no correction because orthogonalization ignores positive constant factors."
+    },
+    {
+      "id": "03.4-009",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "2.3 The Muon update",
+      "question": "In a Muon training setup for a GPT, which parameters should be optimized by Muon rather than by an auxiliary AdamW?",
+      "options": [
+        "The 2-D hidden weight matrices of the transformer blocks, such as attention and MLP weights",
+        "All parameters including biases, after reshaping each 1-D tensor into a (1, n) matrix",
+        "Only the token embedding and the LM head, since they are the largest matrices in the whole model",
+        "Only the LayerNorm gains and biases, since they have the smallest and noisiest gradients"
+      ],
+      "answer_index": 0,
+      "explanation": "Every published Muon run is a hybrid: Muon for the 2-D hidden weights, AdamW for the rest. Biases and norm gains are 1-D, and reshaping them to (1, n) turns Muon into normalized SGD that moves them a fixed length per step. The embedding's sparse per-token gradients and the LM head's role as an output classifier also work better with AdamW's per-entry scaling."
+    },
+    {
+      "id": "03.4-010",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "6. Cost: compute, memory, and where the time goes",
+      "question": "For a d x d weight matrix trained with N tokens per optimizer step, five Newton-Schulz steps cost about 5d/N of that layer's forward+backward FLOPs. What follows?",
+      "options": [
+        "Muon's overhead grows with batch size, so it is cheapest for small models with small batches",
+        "Muon's overhead is fixed at about 5% of training time regardless of model and batch size",
+        "Muon's overhead shrinks with batch size, and is large for small models with small batches",
+        "Muon's overhead depends only on N, so a wider model never changes the cost of the optimizer"
+      ],
+      "answer_index": 2,
+      "explanation": "Newton-Schulz costs about 30d^3 FLOPs per matrix while forward+backward costs 6Nd^2, giving a ratio of 5d/N. Larger batches amortize it: d = 4096 with a million tokens per step gives about 2%, while a toy d = 128 with 1024 tokens gives 0.63. Under plain data parallelism N becomes the per-GPU batch, which is why Megatron Core gives each layer's Newton-Schulz to a single rank."
+    },
+    {
+      "id": "03.4-011",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "6. Cost: compute, memory, and where the time goes",
+      "question": "In fp32 training, how much memory do weights, gradients and optimizer state take per parameter for the matrices Muon handles, compared with AdamW?",
+      "options": [
+        "8 bytes with Muon versus 16 with AdamW, because Muon keeps no optimizer state at all",
+        "16 bytes with both, because Muon stores a momentum buffer and a Gram matrix per weight",
+        "20 bytes with Muon versus 16 with AdamW, because of the extra Newton-Schulz buffers",
+        "12 bytes with Muon versus 16 with AdamW, because Muon keeps one buffer instead of two"
+      ],
+      "answer_index": 3,
+      "explanation": "Muon keeps only one momentum buffer per matrix, so fp32 training needs 4 (weights) + 4 (grads) + 4 (momentum) = 12 bytes per parameter. AdamW keeps two moment buffers and needs 16 bytes, so Muon saves 25% on the largest part of the model. The Newton-Schulz Gram matrix is a small r x r temporary, not persistent per-parameter state."
+    },
+    {
+      "id": "03.4-012",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "7. At scale: what the evidence says",
+      "question": "What does QK-Clip (part of MuonClip) do when one attention head's maximum logit is 400 and the threshold tau is 100?",
+      "options": [
+        "It clips that head's gradients to norm 100 before the optimizer step, leaving all weights alone",
+        "After the step it multiplies that head's W_q and W_k by 0.5 each, so its logits scale by 0.25",
+        "It divides all heads' logits by 4 inside the softmax, leaving the weight matrices unchanged",
+        "It multiplies that head's W_q by 0.25 and leaves W_k unchanged, so the logits drop to 100"
+      ],
+      "answer_index": 1,
+      "explanation": "QK-Clip runs after each optimizer step: it sets gamma = tau/S_max = 0.25 and multiplies that head's W_q and W_k by sqrt(gamma) = 0.5 each, so q.k scales by 0.25 and the next forward is back near 100. Only heads over the threshold are touched and the step's own gradient is unchanged. Scaling only W_q by 0.25 would give the same logit change, but QK-Clip splits it evenly between the two matrices."
+    },
+    {
+      "id": "03.4-013",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "7. At scale: what the evidence says",
+      "question": "An independent budget-matched benchmark on small causal LMs found Muon better at equal data but AdamW better at equal wall-clock time. Why?",
+      "options": [
+        "Muon's full step took 56-70% of training time versus 6-9% for AdamW, cancelling its per-token gain",
+        "Muon overfit the small datasets after a few epochs, so its test loss rose late in training",
+        "AdamW was given a larger tuning budget, so its best configuration was tuned far more carefully than Muon's",
+        "Muon needed float64 Newton-Schulz on the A100, which ran far slower than bfloat16 AdamW"
+      ],
+      "answer_index": 0,
+      "explanation": "Muon reliably gets more out of each token, but on small models with a single-GPU reference implementation its overhead was large: the full Muon call took 56.1-69.6% of training time versus 6.1-9.1% for AdamW. That matches the 5d/N estimate for small models with small batches. Both optimizers had the same 23-configuration tuning budget, and at frontier scale with distributed Newton-Schulz the overhead drops to a few percent."
+    },
+    {
+      "id": "03.4-014",
+      "chapter": "03.4",
+      "chapter_name": "Muon: orthogonalized momentum for weight matrices",
+      "module": "3",
+      "module_name": "Optimization",
+      "source": "lessons/module-03/lesson-04.md",
+      "section": "Common mistakes",
+      "question": "In a Muon implementation, what goes wrong if the gradient is orthogonalized first and the results are then averaged into momentum?",
+      "options": [
+        "Nothing changes, since orthogonalization is linear and commutes with the momentum average",
+        "The update becomes exactly sign descent, since averaged orthogonal matrices have ±1 entries",
+        "It gives a different and worse optimizer; momentum must be accumulated before orthogonalizing",
+        "Newton-Schulz fails to converge, because single-step gradients of weight matrices always have rank one"
+      ],
+      "answer_index": 2,
+      "explanation": "Muon orthogonalizes the momentum (or its Nesterov blend), not each raw gradient. Orthogonalization is not linear, so orthogonalize-then-average is a different optimizer, and it performs worse. Only positive constant factors pass through orthogonalization unchanged, which is why the (1 - mu) EMA form and the plain momentum sum give the same Muon step."
     },
     {
       "id": "04.1-001",
@@ -40665,6 +40917,510 @@
       "explanation": "FlashAttention avoids the T×T scores and fused cross-entropy avoids the N×V logits; both use online-softmax statistics and recomputation instead of storing the intermediate. The same trade reappears when scaling to many GPUs."
     },
     {
+      "id": "08.6-001",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "1. Intuition: the loop of 06.3 does almost all of its work twice",
+      "question": "In a causal decoder-only transformer, why can the keys and values of already-processed tokens be stored in a KV cache and reused at later generation steps?",
+      "options": [
+        "Keys and values are normalized by LayerNorm, so their values stay fixed after the first generation step",
+        "The causal mask makes position j depend only on tokens 1..j, so appending a token cannot change its k_j or v_j",
+        "Keys and values come from the token embedding alone, so they never depend on any other token in the sequence",
+        "Each attention layer recomputes queries only, while keys and values are shared constants across all of the layers"
+      ],
+      "answer_index": 1,
+      "explanation": "In a causal decoder the representation of position j at every layer depends only on tokens 1..j, because the mask stops it from attending to later positions. So adding token t+1 cannot change any earlier k_j or v_j, and they can be computed once and cached. Keys and values do depend on earlier tokens (they come from layer inputs, not just embeddings), which is why a bidirectional encoder like BERT could not be cached this way."
+    },
+    {
+      "id": "08.6-002",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "1. Intuition: the loop of 06.3 does almost all of its work twice",
+      "question": "In LLM inference on a modern GPU, which resource limits the prefill phase and which limits the decode phase?",
+      "options": [
+        "Prefill is limited by HBM bandwidth because it streams the whole prompt; decode is limited by FLOPs",
+        "Both phases are limited by HBM bandwidth, because every forward pass must read all of the model weights",
+        "Prefill is limited by FLOPs because of its big matmuls; decode is limited by HBM bandwidth per step",
+        "Both phases are limited by FLOPs, because attention over the cached keys grows with the context length"
+      ],
+      "answer_index": 2,
+      "explanation": "Prefill processes the whole prompt in parallel, so its matmuls have many token rows and high arithmetic intensity: it is compute-bound, like training. Decode produces one token per sequence per step but must stream all weights and the whole KV cache from HBM, so it does little arithmetic per byte and is memory-bound. Most serving techniques are ways to do more useful work per byte read during decode."
+    },
+    {
+      "id": "08.6-003",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "2.3 Arithmetic intensity of a linear layer: prefill vs decode",
+      "question": "For a bf16 linear layer of size d×d applied to t token rows with t much smaller than d, the arithmetic intensity is approximately t FLOPs/byte. What is it during decode at batch size B?",
+      "options": [
+        "About B FLOPs/byte, since t = B and the weight read dominates the bytes moved",
+        "About B·d FLOPs/byte, since every sequence multiplies the full weight matrix",
+        "About d FLOPs/byte, since the weight matrix size sets the intensity regardless",
+        "About B·S FLOPs/byte, since each sequence also brings S cached context tokens"
+      ],
+      "answer_index": 0,
+      "explanation": "AI = t·d/(d + 2t) for a square bf16 layer, which is about t when t is much smaller than d. During decode each sequence contributes one token row, so t = B and AI is about B. At batch 1 that is about 1 FLOP/byte, roughly 150 times below the A100 ridge point of about 153, which is why decode is memory-bound. Cached context tokens do not add rows to the projection or MLP matmuls."
+    },
+    {
+      "id": "08.6-004",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "2.3 Arithmetic intensity of a linear layer: prefill vs decode",
+      "question": "For a 7B model decoding at context 1024 on an A100, raising the batch from 1 to 64 sequences gives about 19× the throughput rather than 64×. Why?",
+      "options": [
+        "Batching shares the weight read, but each sequence still reads its own KV cache every step",
+        "Larger batches push the decode step into the compute-bound regime, so FLOPs now set the time",
+        "The softmax over the vocabulary grows quadratically with batch size and dominates the step time",
+        "Batched sequences must be padded to the longest prompt, which wastes most of the extra slots"
+      ],
+      "answer_index": 0,
+      "explanation": "Batching amortizes the 14 GB weight read across all 64 sequences, but no two sequences share a cache, so the 64 caches add about 34 GB per step. Bytes per step grow from about 14.5 GB to 48.4 GB, and throughput rises by about 64 × 14.5 / 48.4 ≈ 19. The step is still memory-bound at batch 64 (23.7 ms of bytes versus 2.9 ms of FLOPs), so it is not compute that caps the gain."
+    },
+    {
+      "id": "08.6-005",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "2.2 Cache size",
+      "question": "In the KV-cache size formula KV bytes = 2 · n_layer · g · d_h · S · B · b, what does the leading factor 2 account for?",
+      "options": [
+        "Two copies of the cache kept for the forward pass and the backward pass of training",
+        "One key vector and one value vector stored per KV head, per layer, per token",
+        "The two bytes per number that bf16 needs for every cached element stored",
+        "Double buffering so the next token can be written while the cache is read"
+      ],
+      "answer_index": 1,
+      "explanation": "Per layer and per token, the cache holds one key and one value vector for each of the g KV heads, each of dimension d_h. The 2 counts those two tensors. Bytes per number are a separate factor b (2 for bf16), and inference has no backward pass, so nothing is stored for one."
+    },
+    {
+      "id": "08.6-006",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "Worked example: Continuous batching",
+      "question": "When serving requests with long-tailed output lengths, what does continuous (iteration-level) batching do differently from static batching?",
+      "options": [
+        "It schedules one iteration at a time, so finished requests leave and new ones join between steps",
+        "It sorts all queued requests by their prompt length so that every batch holds equally long sequences",
+        "It splits each long request across several GPUs so that the longest request finishes earliest",
+        "It runs every request alone at batch size one so that no request waits on any other request"
+      ],
+      "answer_index": 0,
+      "explanation": "Static batching runs a fixed group until its longest member finishes, so slots whose requests ended early sit idle. Continuous batching, introduced by Orca, schedules per model iteration: a finished request frees its slot and a waiting request takes it at the next step. In the eight-request example with lengths [10,1,1,1,10,1,1,1] at batch 4, static needs 20 steps and continuous needs 11."
+    },
+    {
+      "id": "08.6-007",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "5.2 Schedulers and paging",
+      "question": "With paged KV memory (vLLM's PagedAttention) using fixed-size blocks and a per-sequence block table, how much cache memory is wasted per sequence?",
+      "options": [
+        "About half of the maximum context length, reserved up front for every request",
+        "Zero, because each token gets its own slot allocated exactly when it arrives",
+        "Less than one block, since a new block is taken only when the last one fills",
+        "One full block per layer, kept free as a buffer for the next decode step"
+      ],
+      "answer_index": 2,
+      "explanation": "The allocator hands a sequence a new physical block only when its last block is full, so at most the unused tail of the final block is wasted. With block size 16, a 37-token sequence holds 3 blocks (48 slots) and wastes 11. A contiguous allocator that reserves the maximum length (for example 2048) would waste 2011 slots on the same sequence, and less waste means a bigger batch fits."
+    },
+    {
+      "id": "08.6-008",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "2.5 Speculative decoding: draft, verify, and why it is lossless",
+      "question": "In lossless speculative decoding with target p and draft q, what happens to a drafted token x_i at position i?",
+      "options": [
+        "It is accepted if p_i(x_i) exceeds q_i(x_i); otherwise the target's argmax token is emitted in its place",
+        "It is accepted if q_i(x_i) exceeds a threshold; otherwise the draft is asked to sample again",
+        "It is accepted with probability p_i(x_i); otherwise a token is resampled from p_i directly",
+        "It is accepted with probability min(1, p_i(x_i)/q_i(x_i)); otherwise one is drawn from the residual"
+      ],
+      "answer_index": 3,
+      "explanation": "Draw r ~ U(0,1) and accept x_i if r < min(1, p_i(x_i)/q_i(x_i)). At the first rejection, sample a replacement from the residual max(0, p_i − q_i), normalized, and stop; if all k drafts pass, sample a bonus token from p_{k+1}. Then Pr[emit x] = min(p, q) + max(0, p − q) = p(x), so the output distribution is exactly the target's whatever the draft. Resampling from p_i directly after a rejection would over-weight tokens the draft already covered."
+    },
+    {
+      "id": "08.6-009",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "2.5 Speculative decoding: draft, verify, and why it is lossless",
+      "question": "In speculative decoding, the acceptance rate at a position is α = Σ_x min(p(x), q(x)). With k drafted tokens per round and independent acceptances, what is the expected number of tokens emitted per target forward?",
+      "options": [
+        "(1 − α^(k+1)) / (1 − α), between 1 and k+1",
+        "k · α, between 0 and k drafted tokens",
+        "α^k / (1 − α), between 0 and k+1 tokens emitted",
+        "1 + k · (1 − α), between 1 and k+1"
+      ],
+      "answer_index": 0,
+      "explanation": "Each round emits at least one token (a residual sample or the bonus) and at most k+1, and the expected count is the geometric sum Σ_{i=0}^{k} α^i = (1 − α^(k+1))/(1 − α). Note α = 1 − TV(p, q), so a draft closer to the target accepts more. With α = 0.7 and k = 4 this gives about 2.77 tokens per target forward; dividing by the round cost kc + 1 gives the expected speedup."
+    },
+    {
+      "id": "08.6-010",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "6. What production engines do, and what it costs",
+      "question": "Why does speculative decoding give its largest gains at small batch sizes and shrink as the decode batch grows?",
+      "options": [
+        "Large batches raise the acceptance rate so far that the draft model becomes the step's bottleneck",
+        "Large batches force the target and draft to share a single KV cache, which corrupts the drafts",
+        "Large batches move decode toward the ridge, so verifying k+1 tokens and wasted drafts cost real time",
+        "Large batches make the residual distribution non-normalizable, so most drafts must be skipped"
+      ],
+      "answer_index": 2,
+      "explanation": "Speculative decoding relies on decode being memory-bound: a (k+1)-token verify costs about the same as a 1-token step because the weights are read once either way. As batch size grows, arithmetic intensity rises toward the ridge point, spare compute disappears, and the extra FLOPs on rejected drafts start to cost time. So the gain measured at batch 1 says little about batch 256, and a report should state batch size, context and acceptance rate."
+    },
+    {
+      "id": "08.6-011",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "Debugging exercise",
+      "question": "A cached generation function embeds new tokens with pos = torch.arange(T) on every call, using learned absolute position embeddings. Its first generated token matches the plain loop, then outputs drift. Why?",
+      "options": [
+        "The causal mask is applied to the cached keys twice, which zeros attention for every decode step",
+        "The cache is never truncated, so later decode steps attend to the prompt tokens a second time",
+        "The prompt was embedded with the wrong dtype, which only becomes visible after the first token",
+        "Positions restart at 0; prefill starts from an empty cache, but decode needs position s instead"
+      ],
+      "answer_index": 3,
+      "explanation": "During prefill the cache is empty, so arange(T) happens to give the correct positions and the first token, which comes from the prefill logits, is right. Every decode step then embeds its token at position 0 instead of at the cache length s, so its query, key and value come from the wrong input. The fix is pos = torch.arange(cache.length, cache.length + T); a test comparing prefill-then-decode logits with the full forward catches it, while a prefill-only test would not."
+    },
+    {
+      "id": "08.6-012",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "6. What production engines do, and what it costs",
+      "question": "In LLM serving metrics, what does goodput measure?",
+      "options": [
+        "The request rate served while meeting latency targets on both TTFT and TPOT",
+        "The total tokens per second generated across every request in the system",
+        "The fraction of drafted tokens accepted by the target in speculative decoding",
+        "The time from request arrival until the first output token is returned"
+      ],
+      "answer_index": 0,
+      "explanation": "Goodput, the metric used by DistServe, counts only requests served within their latency targets for both time to first token and time per output token. Throughput (tokens/s across all requests) can be high while many requests miss those targets, so a scheduler that maximizes throughput may still have poor goodput. TTFT is a separate metric, mostly prefill plus queueing time."
+    },
+    {
+      "id": "08.6-013",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "5.1 The cache and the chunked attention",
+      "question": "For a GPT with learned absolute position embeddings, why does a KV-cached forward refuse to run past block_size instead of cropping the context like the plain generation loop?",
+      "options": [
+        "Cropping would overflow the int64 position tensor once the context grows past block_size",
+        "Cropping shifts every token's position, so every cached key is wrong and must be recomputed",
+        "Cropping would force the cache into fp32, doubling its memory and overflowing the GPU",
+        "Cropping breaks the causal mask, since the mask is precomputed once for block_size tokens"
+      ],
+      "answer_index": 1,
+      "explanation": "When the plain loop crops to the last block_size tokens, every remaining token moves one position earlier. With learned absolute positions, each cached key and value was computed with the old position, so all of them become wrong and the whole cache would have to be rebuilt, which removes the benefit. RoPE models with sliding-window attention can evict old entries instead, because a key's rotation depends only on its own position."
+    },
+    {
+      "id": "08.6-014",
+      "chapter": "08.6",
+      "chapter_name": "Inference serving: KV cache, batching, speculative decoding",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-06.md",
+      "section": "6.1 Why rollouts dominate RL post-training cost",
+      "question": "Generating a token with a 7B model costs about 2N FLOPs versus about 6N for training on it, yet rollout generation is often the largest part of a GRPO step. Which reasons explain this?",
+      "options": [
+        "Rollouts are run in fp32 for accuracy, so each generated token needs several times the FLOPs of training",
+        "Decode runs far below peak because it is memory-bound, and synchronous batches wait for the longest output",
+        "Rollouts must recompute the full prefix for every token, because RL forbids KV caching for exact gradients",
+        "Generation uses a much larger vocabulary than training, so the output softmax dominates every decode step"
+      ],
+      "answer_index": 1,
+      "explanation": "Training is compute-bound and runs near 40% MFU, about 0.34 ms per token for a 7B model on an A100, while decode at batch 64 and context 1024 runs at about 12% of peak, about 0.37 ms per token. On top of that, the trainer cannot start until the longest completion in the batch finishes, and reasoning lengths are long-tailed, so many slots sit idle. RollPacker measured the rollout stage at about 70% of each step, which is why RL stacks use a dedicated serving engine."
+    },
+    {
+      "id": "08.7-001",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "1. Intuition: the decode step pays for bytes, so store fewer bytes",
+      "question": "Why does weight-only post-training quantization to 4 bits speed up batch-1 decoding of a 7B LLM?",
+      "options": [
+        "Small-batch decode time is set by the weight bytes streamed from HBM, so fewer bytes give a shorter step",
+        "Integer matmuls in 4 bits run four times as many operations per cycle as bf16 matmuls on the tensor cores",
+        "Quantized weights let the KV cache be skipped entirely, so attention no longer reads past keys and values",
+        "Fewer bits per weight reduce the number of layers that must be executed for each newly generated token"
+      ],
+      "answer_index": 0,
+      "explanation": "At small batch the decode step reads every weight once and does little arithmetic per byte, so its time is roughly bytes / bandwidth. Storing weights in 4 instead of 16 bits cuts those bytes about 4x. W4A16 kernels still run an fp16 matmul, so the gain comes from memory traffic, not faster integer arithmetic."
+    },
+    {
+      "id": "08.7-002",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.1 The integer grid: scale and zero-point",
+      "question": "In symmetric (absmax) b-bit quantization of a group of weights w, how is the scale s chosen?",
+      "options": [
+        "s = (max_j w_j − min_j w_j) / (2^b − 1), so every one of the 2^b levels spans the observed range",
+        "s = max_j |w_j| / (2^(b−1) − 1), so the largest magnitude in the group lands on the top integer code",
+        "s = mean_j |w_j| / (2^(b−1) − 1), so the typical weight in the group lands near the top integer code",
+        "s = std_j(w_j) / (2^(b−1) − 1), so roughly one standard deviation of the weights maps to the top code"
+      ],
+      "answer_index": 1,
+      "explanation": "Symmetric quantization uses s = max|w| / q_max with q_max = 2^(b−1) − 1, then q = clamp(round(w/s)) and the dequantized value is s·q. The (max − min)/(2^b − 1) rule is the asymmetric grid, which also stores a zero-point. Using the mean or standard deviation would clip the largest weights."
+    },
+    {
+      "id": "08.7-003",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.1 The integer grid: scale and zero-point",
+      "question": "In asymmetric int4 quantization with scale s and zero-point z, which formula correctly dequantizes a stored code q?",
+      "options": [
+        "ŵ = s · q, since the zero-point only affects how the codes are chosen and not how they are read back",
+        "ŵ = s · q − z, subtracting the zero-point after rescaling so real 0 maps back to the value zero",
+        "ŵ = (q − z) / s, dividing the shifted code by the scale to recover the original real-valued weight",
+        "ŵ = s · (q − z), subtracting the zero-point code first and then multiplying by the scale"
+      ],
+      "answer_index": 3,
+      "explanation": "The zero-point z is the integer code that represents real 0, so the dequantized value is s(q − z). Forgetting the zero-point and computing s·q shifts every weight by s·z, a common bug. Dividing by s inverts the wrong direction, since codes were obtained as round(w/s) + z."
+    },
+    {
+      "id": "08.7-004",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.1 The integer grid: scale and zero-point",
+      "question": "A weight matrix has one row whose entries are about 100x larger than all others. Why does per-tensor int4 quantization fail badly while per-output-channel int4 does not?",
+      "options": [
+        "Per-tensor quantization must use an asymmetric grid, which cannot represent rows with mixed signs well",
+        "Per-channel quantization stores the outlier row in fp16 and quantizes only the remaining ordinary rows",
+        "The single shared scale is set by the outlier, so the small weights in every other row round to zero",
+        "Per-tensor quantization clips the outlier row at the top code, destroying the most important feature"
+      ],
+      "answer_index": 2,
+      "explanation": "Rounding error is up to s/2 and s is set by the largest |w| in the group. One outlier makes the per-tensor step so large that every small weight in the other rows rounds to 0. Per-channel gives each row its own scale, confining the damage to the outlier's own row; nothing is kept in fp16."
+    },
+    {
+      "id": "08.7-005",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.2 The objective: output error on calibration inputs",
+      "question": "For one output row w of a linear layer with calibration inputs X (N × d_in) and weight error δ = ŵ − w, what is the squared output error?",
+      "options": [
+        "δᵀ H δ with H = X Xᵀ, an N × N matrix over token positions measuring how similar the positions are",
+        "‖δ‖² · trace(H) with H = Xᵀ X, so every weight coordinate is scaled by the same total input energy",
+        "δᵀ H δ with H = Xᵀ X, a d_in × d_in matrix whose diagonal is input size and off-diagonal is correlation",
+        "‖δ‖² with no dependence on X, since rounding each weight to the nearest level minimizes the output error"
+      ],
+      "answer_index": 2,
+      "explanation": "‖Xŵ − Xw‖² = δᵀXᵀXδ = δᵀHδ with H = XᵀX of shape (d_in, d_in), shared by every row. H_jj = Σ x_nj² measures how large input j is and H_jk how correlated inputs j and k are. Round-to-nearest only minimizes ‖δ‖ per coordinate and ignores H, which is why it can leave error on the table."
+    },
+    {
+      "id": "08.7-006",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.3 GPTQ: quantize one column, compensate the rest",
+      "question": "What does GPTQ do immediately after rounding column i of a weight matrix?",
+      "options": [
+        "It subtracts e·U_ij from each not-yet-quantized column j > i, with U the upper Cholesky factor of H⁻¹",
+        "It re-runs round-to-nearest on all earlier columns using a scale refit to include the new rounding error",
+        "It adds the rounding error e to the bias of the layer so the mean output on calibration data is unchanged",
+        "It subtracts e·L_ij from each not-yet-quantized column j > i, where L is the lower Cholesky factor of H"
+      ],
+      "answer_index": 0,
+      "explanation": "GPTQ quantizes columns left to right and, with e = (w_i − quant(w_i))/U_ii, updates w_j ← w_j − e·U_ij for j > i, applied to all rows at once. U must come from the inverse Hessian, H⁻¹ = UᵀU. Using a factor of H itself gets the sign of the correlations wrong, so errors add instead of cancelling."
+    },
+    {
+      "id": "08.7-007",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.3 GPTQ: quantize one column, compensate the rest",
+      "question": "Under what condition does GPTQ produce exactly the same result as round-to-nearest?",
+      "options": [
+        "When the group size equals the full row width, so every column of the row shares a single scale",
+        "When the Hessian H = XᵀX is diagonal, so the Cholesky factor of H⁻¹ is diagonal as well",
+        "When the bit width is 8 or more, because the rounding errors are then too small to be compensated",
+        "When the calibration set has fewer token positions than the layer has input features, making H singular"
+      ],
+      "answer_index": 1,
+      "explanation": "With uncorrelated inputs H is diagonal, so H⁻¹ and its Cholesky factor U are diagonal, U_ij = 0 for j > i, and no compensation is applied. Group size and bit width do not remove the compensation step. A singular H is handled with damping λ = 0.01·mean(diag H), not by falling back to RTN."
+    },
+    {
+      "id": "08.7-008",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "3. Worked examples with tiny numbers",
+      "question": "On correlated inputs, GPTQ can yield quantized weights with a larger weight error ‖ŵ − w‖² than round-to-nearest. Why is that not a contradiction?",
+      "options": [
+        "GPTQ deliberately uses a coarser grid than round-to-nearest so that it can save extra bits on its scales",
+        "GPTQ measures weight error after damping H, so its reported weight error is inflated by the damping term",
+        "The larger weight error only appears on the last column, which GPTQ leaves unquantized in full precision",
+        "GPTQ minimizes the output error δᵀHδ, so correlated weight errors that cancel in the output are fine"
+      ],
+      "answer_index": 3,
+      "explanation": "GPTQ keeps the outputs close, not the weights. In a 2-weight example with correlation 0.9, RTN gives weight error 0.08 and output error 0.152, while GPTQ gives weight error 0.13 but output error 0.022, about 7x lower, on the same grid. This is why quantized models should be judged by output error, KL, or accuracy, never by weight error."
+    },
+    {
+      "id": "08.7-009",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.4 AWQ: give the important channels a finer grid",
+      "question": "How does AWQ protect weights that multiply input channels with large activations, without mixed-precision kernels?",
+      "options": [
+        "It keeps those salient weight columns in fp16 and packs only the remaining columns into int4 codes",
+        "It multiplies those weight columns by s_j > 1 before rounding and folds 1/s_j into the previous op",
+        "It assigns those weight columns a separate group with its own zero-point so their codes become asymmetric",
+        "It runs a gradient-based fine-tune of those weight columns on calibration data after the initial rounding"
+      ],
+      "answer_index": 1,
+      "explanation": "Because xWᵀ = (x ⊘ s)(W diag(s))ᵀ exactly, AWQ quantizes W diag(s) and divides by s afterwards, so channels with s_j > 1 get a finer effective grid. The x ⊘ s is folded into the preceding norm gain or linear layer, so it is free at inference. Keeping salient weights in fp16 is the option AWQ avoids; there is no gradient and no Hessian inverse."
+    },
+    {
+      "id": "08.7-010",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.4 AWQ: give the important channels a finer grid",
+      "question": "How does AWQ choose its per-channel scales s, and why can its result never be worse than round-to-nearest on the calibration set?",
+      "options": [
+        "s is the inverse Hessian diagonal raised to α, and α = 1 reproduces round-to-nearest exactly in the search",
+        "s is learned by gradient descent from s = 1, and the first iterate of the descent is round-to-nearest",
+        "s_j = mean|x_j|^α with α grid-searched in [0, 1), and α = 0 gives s = 1, which is round-to-nearest",
+        "s_j = max|w_j|^α with α grid-searched in [0, 1), and α = 1 gives s = 1, which is round-to-nearest"
+      ],
+      "answer_index": 2,
+      "explanation": "AWQ sets s_j to the mean absolute activation of channel j raised to α, normalized so max s · min s = 1, and grid-searches about 20 values of α for the smallest output error. Since α = 0 makes every s_j = 1, plain RTN is one candidate in the search. The scales come from activations, not weights, and no gradients or Hessian inverses are used."
+    },
+    {
+      "id": "08.7-011",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "2.5 Block floating point: MXFP4",
+      "question": "What characterizes the MXFP4 microscaling format?",
+      "options": [
+        "Blocks of 32 FP4 E2M1 elements share one power-of-two scale stored as an 8-bit exponent (E8M0)",
+        "Blocks of 128 int4 elements share one fp16 scale plus one fp16 zero-point stored next to the codes",
+        "Each FP4 E2M1 element carries its own 4-bit exponent, so no scale is stored for any block of weights",
+        "Blocks of 32 int4 elements share one fp8 E4M3 scale that is learned during the calibration pass"
+      ],
+      "answer_index": 0,
+      "explanation": "MXFP4 stores elements in E2M1, which hold ±{0, 0.5, 1, 1.5, 2, 3, 4, 6}, with one shared 2^e scale per block of 32 stored as E8M0. A power-of-two scale is applied as an exponent addition, which is why hardware supports it natively. Its non-uniform levels, denser near zero, suit bell-shaped weight distributions better than an even int4 grid."
+    },
+    {
+      "id": "08.7-012",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "3. Worked examples with tiny numbers",
+      "question": "How many bits per weight does int4 symmetric quantization with group size 128 and one fp16 scale per group actually cost?",
+      "options": [
+        "4.0 bits, because the fp16 scales are stored on the CPU and never counted in the GPU checkpoint",
+        "4.5 bits, because each group stores both an fp16 scale and an fp16 zero-point next to its codes",
+        "5.0 bits, because the packed codes are padded to int32 words that hold only six 4-bit codes each",
+        "4.125 bits, because one 16-bit scale per 128 weights adds 0.125 bits to each 4-bit code"
+      ],
+      "answer_index": 3,
+      "explanation": "Codes cost 4 bits each and one fp16 scale per 128 weights adds 16/128 = 0.125 bits, so 4.125 bits; with an fp16 zero-point too it is 4.25. For a 7B model that is about 3.61 GB versus 14 GB in bf16. The 4.5 figure would be group size 64 with both a scale and a zero-point."
+    },
+    {
+      "id": "08.7-013",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "6. What the production tools do, and what it costs",
+      "question": "Why can a W4A16 (int4 weights, 16-bit activations) model be no faster, or even slower, than bf16 at large batch size?",
+      "options": [
+        "At large batch the KV cache is also stored in int4, and dequantizing it dominates the step time",
+        "At large batch the step is compute-bound, and W4A16 runs the same fp16 FLOPs plus unpacking work",
+        "At large batch the int4 codes no longer fit in the L2 cache, so every weight is read from HBM twice",
+        "At large batch the scales must be recomputed per request, adding a full calibration pass per step"
+      ],
+      "answer_index": 1,
+      "explanation": "W4A16 unpacks int4 codes to fp16 in registers and runs an ordinary fp16 matmul, so it saves bytes but not FLOPs. At small batch the step is memory-bound and follows the bytes; at large batch it is compute-bound, so the unpacking overhead can make it slower. Saving compute requires low-bit activations too (W8A8, FP8, FP4)."
+    },
+    {
+      "id": "08.7-014",
+      "chapter": "08.7",
+      "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+      "module": "8",
+      "module_name": "GPU performance & memory",
+      "source": "lessons/module-08/lesson-07.md",
+      "section": "6. What the production tools do, and what it costs",
+      "question": "What distinguishes quantization-aware training (QAT) from post-training quantization (PTQ)?",
+      "options": [
+        "QAT rounds a finished model using a few hundred calibration sequences, while PTQ needs a full training run",
+        "QAT quantizes only the activations, while PTQ quantizes only the weights of a finished model to 4 bits",
+        "QAT simulates rounding during training with straight-through gradients, so the weights adapt to the grid",
+        "QAT keeps an fp32 master copy during inference, while PTQ discards it and serves only the integer codes"
+      ],
+      "answer_index": 2,
+      "explanation": "QAT simulates quantization in the forward pass during training and passes gradients through the rounding with a straight-through estimator, so the weights settle where rounding hurts least. PTQ never changes training: it rounds a finished model in minutes using calibration data. A model card saying MXFP4 (QAT) therefore makes a different claim from one offering a GPTQ int4 checkpoint."
+    },
+    {
       "id": "09.1-001",
       "chapter": "09.1",
       "chapter_name": "Data parallelism, all-reduce, DDP",
@@ -44839,6 +45595,258 @@
       ],
       "answer_index": 2,
       "explanation": "Parallelism is about how to train a given model fast. Scaling laws step back to ask how to choose model size and token count so that a compute budget yields the best model."
+    },
+    {
+      "id": "09.4-001",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "The three questions",
+      "question": "A DDP run uses micro-batch size b = 32, A = 4 gradient-accumulation steps and W = 4 GPUs. How many examples are behind one optimizer update?",
+      "options": [
+        "128, because accumulation and world size are alternative ways to reach the same batch",
+        "32, because each optimizer update only ever uses the latest micro-batch's gradient",
+        "512, because the global batch is b × A × W and every factor multiplies the count",
+        "36, because each extra GPU or accumulation step adds one micro-batch's worth of data"
+      ],
+      "answer_index": 2,
+      "explanation": "The global batch is B_global = b × A × W = 32 × 4 × 4 = 512. Each GPU sees b × A = 128 examples per update, and the four GPUs together contribute 512. Accumulation and data parallelism are independent knobs whose effects multiply; they are not alternatives that give the same total."
+    },
+    {
+      "id": "09.4-002",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "The three questions",
+      "question": "A 1-GPU run with micro-batch 32 and A = 4 accumulation steps is moved to 4 GPUs. What change keeps the global batch at 128?",
+      "options": [
+        "Set A = 1 on the 4-GPU run, so the global batch is 32 × 1 × 4 = 128 examples",
+        "Keep A = 4 unchanged, since DDP averages gradients and so the batch stays at 128",
+        "Raise the micro-batch to 128 so that each GPU's single pass matches the old update",
+        "Divide the loss by 4 on every rank so the four GPUs together count as a single one"
+      ],
+      "answer_index": 0,
+      "explanation": "Adding GPUs without changing b or A grows the global batch: 32 × 4 × 4 = 512. To keep 128, drop accumulation to A = 1 so 32 × 1 × 4 = 128. DDP's averaging changes the gradient's scale, not how many examples contribute, and dividing the loss by W would only shrink the gradient W times."
+    },
+    {
+      "id": "09.4-003",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Names: batch, mini-batch, micro-batch",
+      "question": "In a training loop with gradient accumulation and DDP, what is a micro-batch?",
+      "options": [
+        "The set of examples behind one optimizer update, summed across all of the ranks",
+        "The slice of the dataset that DistributedSampler assigns to one rank each epoch",
+        "A separate small weight update applied after each pass, before the window ends",
+        "The examples in one forward/backward pass on one GPU, whose gradients are summed"
+      ],
+      "answer_index": 3,
+      "explanation": "A micro-batch is what one forward/backward pass on one GPU sees; it exists because the full update batch does not fit in memory at once. Micro-batches are not separate updates: their gradients are added up and only the sum is used. The examples behind one update are the (global) batch, and a rank's slice of the dataset is its shard."
+    },
+    {
+      "id": "09.4-004",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Names: batch, mini-batch, micro-batch",
+      "question": "In a PyTorch accumulation loop, what does the batch_size argument of the DataLoader set, and a paper reporting 'batch size 4M tokens' refers to what?",
+      "options": [
+        "The global batch on every rank; the paper's 4M tokens is the per-GPU micro-batch",
+        "The micro-batch size; the paper's 4M tokens is the global batch behind one update",
+        "The accumulation window; the paper's 4M tokens is what one rank sees per window",
+        "The shard size per rank; the paper's 4M tokens is the full dataset of one epoch"
+      ],
+      "answer_index": 1,
+      "explanation": "DataLoader(batch_size=b) sets the micro-batch: the loader knows nothing about A or W. Reported batch sizes in papers such as 'batch size 4M tokens' are global batches, the examples behind one optimizer update, never what one GPU processes in a single pass. Some older notes call the per-GPU piece a 'mini-batch', so always check which one a number means."
+    },
+    {
+      "id": "09.4-005",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Accumulation: adding gradients over time on one worker",
+      "question": "With A = 2 accumulation steps and micro-batch gradients 4 and 6 on one scalar weight, why is each micro-batch loss divided by A before backward()?",
+      "options": [
+        "Because backward() overwrites .grad, so dividing keeps only the latest micro-batch",
+        "Because backward() adds into .grad, so without dividing it ends at 10, not the mean 5",
+        "Because DDP's all-reduce later multiplies gradients by A, which dividing cancels out",
+        "Because the optimizer divides by A at step time and expects a pre-scaled loss value"
+      ],
+      "answer_index": 1,
+      "explanation": "backward() accumulates into param.grad rather than overwriting it. Without dividing, .grad ends at 4 + 6 = 10, twice the mean; with dividing it ends at 4/2 + 6/2 = 5, which equals one backward on the combined batch. Forgetting the division acts like a learning rate A times too high."
+    },
+    {
+      "id": "09.4-006",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Accumulation: adding gradients over time on one worker",
+      "question": "When does dividing each micro-batch's mean loss by A fail to give the exact mean over the whole accumulation window?",
+      "options": [
+        "When the model is wrapped in DDP, because the all-reduce already divides by A",
+        "When A is larger than the world size W, because the averages then fail to commute",
+        "When gradients are stored in float32, because the division loses too much precision",
+        "When micro-batches hold different numbers of loss tokens, so the means are unequal"
+      ],
+      "answer_index": 3,
+      "explanation": "Averaging A equal-weight means equals the overall mean only if every micro-batch has the same size (examples, or loss tokens for a language model). With variable token counts, sum the per-token losses and divide by the window's total token count instead. DDP divides by W, not A, and the result has nothing to do with A versus W."
+    },
+    {
+      "id": "09.4-007",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Data parallelism: averaging gradients across workers",
+      "question": "How do the W model replicas in DDP stay identical without ever sending their weights to each other?",
+      "options": [
+        "All start from the same weights and apply the same all-reduced gradient and optimizer",
+        "Rank 0 broadcasts its freshly updated weights to all other ranks after every step",
+        "Each rank trains on the same micro-batch, so their local gradients always coincide",
+        "DDP periodically averages the weights themselves across ranks every few hundred steps"
+      ],
+      "answer_index": 0,
+      "explanation": "DDP all-reduces the gradients so every rank holds the same averaged gradient. Since every rank starts from the same weights and applies the same gradient with the same optimizer, the copies remain identical. Ranks see different shards, so their local gradients differ before the all-reduce, and no weight broadcast or weight averaging is needed."
+    },
+    {
+      "id": "09.4-008",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Data parallelism: averaging gradients across workers",
+      "question": "In ring all-reduce over W ranks, roughly how much data does each rank send, and how does that scale with W?",
+      "options": [
+        "About W times the gradient size, so the traffic per rank grows linearly as W rises",
+        "About 1/W of the gradient size, so each rank sends less as more ranks join the ring",
+        "About 2(W−1)/W times the gradient size, which is nearly constant as W grows large",
+        "About W² times the gradient size, since every rank sends a copy to each other rank"
+      ],
+      "answer_index": 2,
+      "explanation": "Ring all-reduce runs a reduce-scatter phase (W−1 steps) and an all-gather phase (W−1 more steps), each moving 1/W-sized chunks. In total each rank sends about 2(W−1)/W times the gradient size, which approaches 2× and is almost independent of W. That is why the ring scales well; NCCL picks ring or tree algorithms automatically."
+    },
+    {
+      "id": "09.4-009",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Data parallelism: averaging gradients across workers",
+      "question": "Which pairing of component and role is correct in a DDP training setup?",
+      "options": [
+        "DistributedSampler picks when gradients sync; DDP picks which examples each rank sees",
+        "Ring all-reduce picks the micro-batch size; DDP picks how bytes move between ranks",
+        "DDP picks the global batch; DistributedSampler picks how the gradient bytes move",
+        "DistributedSampler picks which examples a rank sees; ring all-reduce moves bytes"
+      ],
+      "answer_index": 3,
+      "explanation": "DistributedSampler decides which examples each rank sees, DDP decides when gradients are synchronized, and ring all-reduce is how the bytes move during that synchronization. None of them is a batching technique: the micro-batch, accumulation steps and world size are separate knobs. Swapping the roles of the sampler and DDP is the common confusion."
+    },
+    {
+      "id": "09.4-010",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Putting the two together, and what no_sync() changes",
+      "question": "What happens if a DDP accumulation loop never uses model.no_sync() during the first A−1 micro-batches?",
+      "options": [
+        "The gradient is still correct, but A all-reduces run per step instead of just one",
+        "The gradient is A times too large, since every micro-batch gets averaged separately",
+        "The ranks end with different gradients, so the replicas slowly drift apart over time",
+        "The run hangs, because ranks wait in an all-reduce that the other ranks never join"
+      ],
+      "answer_index": 0,
+      "explanation": "Averaging is linear, so all-reducing each micro-batch and then summing gives the same gradient as one all-reduce of the summed window. no_sync() is an optimization, not a correctness fix: without it you pay A full-gradient all-reduces per update. For a 1B-parameter fp32 model that is about 4 GB per micro-batch, so A = 8 moves 8× more data."
+    },
+    {
+      "id": "09.4-011",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Putting the two together, and what no_sync() changes",
+      "question": "A DDP loop wraps only loss.backward() in model.no_sync() and computes the forward pass outside it. What is the effect?",
+      "options": [
+        "The gradient becomes wrong, because the forward pass then reads stale weights",
+        "DDP raises an error, since no_sync() requires the forward pass to run inside it",
+        "DDP still syncs on every micro-batch, because it prepares its reducer in forward",
+        "Communication is skipped as intended, since only backward actually moves gradients"
+      ],
+      "answer_index": 2,
+      "explanation": "DDP prepares its reducer during the forward pass, so a forward run outside no_sync() schedules the all-reduce anyway. The gradient stays correct because averaging is linear, but the communication saving is lost: the all-reduce count goes back to A per step. Both forward and backward must be inside the no_sync() block."
+    },
+    {
+      "id": "09.4-012",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Putting the two together, and what no_sync() changes",
+      "question": "In a DDP accumulation loop, where should clip_grad_norm_ go?",
+      "options": [
+        "After every micro-batch's backward(), so each partial gradient stays within bounds",
+        "Before the first backward() of the window, so the accumulated sum starts out clipped",
+        "After optimizer.step(), so clipping limits the change that was applied to weights",
+        "After the last micro-batch's backward() and before optimizer.step(), once synced"
+      ],
+      "answer_index": 3,
+      "explanation": "Clipping must look at the norm of the averaged, synchronized gradient, which exists only after the last micro-batch's backward() has triggered the all-reduce. Before that, each rank holds a different, partial sum, so clipping or logging grad-norm inside the window acts on the wrong quantity. Clipping after step() is too late to affect the update."
+    },
+    {
+      "id": "09.4-013",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "The full loop",
+      "question": "Why does a DDP accumulation loop truncate each epoch to a multiple of A micro-batches?",
+      "options": [
+        "So every rank reaches the synchronizing micro-batch together and none hangs waiting",
+        "So the DistributedSampler can reshuffle the shards evenly at the start of each epoch",
+        "So the learning-rate schedule counts an integer number of steps within every epoch",
+        "So the final partial window is all-reduced twice and its gradient is not lost later"
+      ],
+      "answer_index": 0,
+      "explanation": "Every rank must hit the synchronizing micro-batch at the same step; if ranks disagree on which step is last, one waits forever in an all-reduce the others never join. DistributedSampler already gives every rank the same number of micro-batches, and truncating to a multiple of A ensures no rank ends the epoch with a half-filled .grad. Reshuffling is handled separately by sampler.set_epoch(epoch)."
+    },
+    {
+      "id": "09.4-014",
+      "chapter": "09.4",
+      "chapter_name": "Summary: batches, accumulation, and DDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-04.md",
+      "section": "Common mistakes",
+      "question": "A DDP training loop divides each micro-batch loss by both A and the world size W. What is the result?",
+      "options": [
+        "The gradient is exactly right, since both averages have to be applied by hand",
+        "The gradient is W times too small, since DDP's all-reduce already divides by W",
+        "The gradient is A times too large, since dividing by W undoes the division by A",
+        "The gradient is unchanged but the all-reduce sends W times fewer bytes per step"
+      ],
+      "answer_index": 1,
+      "explanation": "DDP's all-reduce sums param.grad over ranks and divides by W, so the user only divides by A. Dividing by W as well averages over ranks twice and makes the gradient W times too small. The amount of data the all-reduce sends depends on the gradient's size in bytes, not on its values."
     },
     {
       "id": "10.1-001",
@@ -57999,6 +59007,258 @@
       "explanation": "$2\\cdot12\\cdot2\\cdot256\\cdot262{,}144\\cdot2 \\approx 6.44$ GB from the full layers' bf16 KV cache, plus a constant 75.5 MB of fp32 states. The states do not grow with context."
     },
     {
+      "id": "12.6-001",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "1. Intuition: most of a long context gets almost no attention",
+      "question": "In DeepSeek Sparse Attention (DSA), how does the layer decide which past tokens each query attends to, given that true importance is only known after computing attention scores?",
+      "options": [
+        "A small lightning indexer scores every past token cheaply, and each query keeps its top-k tokens for full softmax attention",
+        "A fixed sliding window keeps the most recent k tokens plus a few sink tokens, and softmax attention runs over that fixed window only",
+        "The previous decode step's softmax weights are cached, and each query reuses the k tokens that received the most weight one step earlier",
+        "A learned router assigns each past token to one of k buckets, and each query attends to the centroid of the bucket it hashes into"
+      ],
+      "answer_index": 0,
+      "explanation": "DSA computes scores twice: a cheap lightning indexer (few heads, width 128, ReLU, FP8) scores every past token, then each query keeps the top k = 2048 and runs ordinary softmax attention over just those. The selection is content-based and learned, not a fixed sliding window. It also does not reuse earlier steps' weights or attend to bucket centroids; the selected tokens are attended exactly."
+    },
+    {
+      "id": "12.6-002",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "1. Intuition / callout",
+      "question": "How does DeepSeek Sparse Attention differ from linear attention (e.g. Gated DeltaNet) as a way to make long context cheaper?",
+      "options": [
+        "DSA compresses the past into a fixed-size state like linear attention, but it updates that state with a top-k rule instead of a delta rule",
+        "DSA removes the KV cache entirely and recomputes keys on demand, while linear attention keeps the full cache but reads it in chunks",
+        "DSA keeps exact softmax lookup over a learned subset of tokens, while linear attention replaces exact lookup with a fixed-size summary",
+        "DSA approximates softmax with a kernel feature map over all tokens, while linear attention restricts each query to a local token window"
+      ],
+      "answer_index": 2,
+      "explanation": "Linear attention makes each step cheaper by replacing exact lookup with a fixed-size summary, which is lossy for far-away tokens. DSA keeps exact softmax attention but lets each query look at only k chosen tokens. Its KV cache is still stored in full and grows with T; only the computation and bytes read per step shrink."
+    },
+    {
+      "id": "12.6-003",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "2.2 The lightning indexer",
+      "question": "In the lightning-indexer score $I_{t,s} = \\sum_j w^I_{t,j}\\,\\mathrm{ReLU}(q^I_{t,j} \\cdot k^I_s)$, which statement about its parts is correct?",
+      "options": [
+        "Each indexer head has its own key $k^I_{s,j}$, the weights $w^I_{t,j}$ are softmax-normalized so they sum to one, and $I_{t,s}$ is a probability over s",
+        "The key $k^I_s$ is shared by all indexer heads, the weights $w^I_{t,j}$ can be negative, and $I_{t,s}$ is an unnormalized ranking score",
+        "The key $k^I_s$ is the main attention's key reused directly, the weights $w^I_{t,j}$ are fixed constants, and ReLU normalizes the scores over s",
+        "The query $q^I_{t,j}$ is shared by all indexer heads, the weights $w^I_{t,j}$ must be positive, and $I_{t,s}$ is renormalized with a softmax over s"
+      ],
+      "answer_index": 1,
+      "explanation": "Each token has one indexer key $k^I_s$ (a 128-vector) shared by all indexer heads, so the indexer cache is small. The per-query head weights $w^I_{t,j}$ are projected from the hidden state and can be negative, letting a head vote against a token. ReLU replaces softmax, so there is no normalization over s: $I_{t,s}$ is a ranking score and only its order matters for top-k."
+    },
+    {
+      "id": "12.6-004",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "2.3 Top-k selection and the sparse output",
+      "question": "In DeepSeek Sparse Attention on DeepSeek-V3.2, how is the top-k selection organized across the main attention heads?",
+      "options": [
+        "Each of the 128 main heads makes its own top-k selection, so different heads read different subsets of the latent KV cache at each step",
+        "Selections are made once per sequence block of 2048 tokens, and every query inside the block reuses that block's selected token set",
+        "Heads are split into groups matching the KV groups, and each group of heads makes a separate top-k selection over its own key cache",
+        "One selection is made per query token and shared by all heads, matching MLA's MQA mode where each token has one shared latent KV vector"
+      ],
+      "answer_index": 3,
+      "explanation": "DSA makes one top-k selection per query token, shared by all H main heads. This matches DeepSeek-V3.2 running MLA in MQA mode, with one shared latent key-value vector per token (the g = 1 case of GQA), so a kernel can gather one set of latent rows. Per-head selection is a different design with different kernels and memory traffic."
+    },
+    {
+      "id": "12.6-005",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "2.3 Top-k selection and the sparse output",
+      "question": "Why is DeepSeek Sparse Attention cheaper in prefill even though its lightning indexer still scores all $T(T+1)/2$ causal pairs?",
+      "options": [
+        "Each indexer pair costs $H^I d^I$ MACs in FP8, much less than the main $H(d_{qk}+d_v)$ in bf16, and the main attention scores only about Tk pairs",
+        "The indexer reuses the main attention's query-key dot products, so its quadratic term is free and only the O(Tk) value-weighted sum remains",
+        "The indexer is evaluated only on every 64th query position, so its quadratic term shrinks by a factor of 64 before the main attention runs",
+        "The indexer runs only during training to pick a fixed sparsity pattern, which inference then reuses, so serving never pays a quadratic cost"
+      ],
+      "answer_index": 0,
+      "explanation": "The indexer is still O(T^2), but for DeepSeek-V3.2 each pair costs 64 x 128 = 8,192 MACs in FP8 versus 128 x (576 + 512) = 139,264 in bf16 for the main attention, about 17x cheaper. The expensive main attention now scores about Tk pairs instead of T^2/2. At 128K this gives about 11x fewer prefill attention MACs; the indexer runs at inference for every query, not just in training."
+    },
+    {
+      "id": "12.6-006",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "2.4 Training the indexer: imitate the attention you replace",
+      "question": "Why can't the language-modeling loss alone train the DSA lightning indexer, and what signal is used instead?",
+      "options": [
+        "The indexer has no parameters of its own, so it is trained indirectly through the main attention's query and key projections instead",
+        "The indexer's scores pass through a ReLU that kills all gradients, so it is trained with reinforcement learning on downstream reward",
+        "Top-k selection is piecewise constant so its gradient is zero almost everywhere; the indexer is trained by KL to the head-summed attention",
+        "The LM loss gradient is too large for an FP8 module, so the indexer is trained with a separate MSE loss on the main attention logits"
+      ],
+      "answer_index": 2,
+      "explanation": "The indexer only affects the LM loss through top-k selection, which is piecewise constant: small changes in scores leave the selected set unchanged, so the gradient is zero almost everywhere. DeepSeek instead distills: it sums the main attention's probabilities over heads, L1-normalizes along s, and minimizes KL from that target to Softmax(I_t,:). The indexer has its own projections (idx_q, idx_k, idx_w)."
+    },
+    {
+      "id": "12.6-007",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "2.4 Training the indexer: imitate the attention you replace",
+      "question": "Why does the DSA indexer-training target sum the main attention probabilities over all heads before normalizing?",
+      "options": [
+        "Summing over heads cancels the positional bias that each individual head carries, giving a target that is invariant to token position",
+        "Because one selection is shared by all heads, the target must reflect the total attention mass each past token receives across heads",
+        "Summing makes the target sparse, so the KL divergence only needs to be computed on the few tokens where any head has nonzero weight",
+        "The indexer has exactly one head per main head, so summing aligns each indexer head with the average of its matching main heads"
+      ],
+      "answer_index": 1,
+      "explanation": "DSA makes one selection per query token, shared across all main heads, so the selected set must serve every head at once. The natural target is therefore the total attention mass each past token receives summed across heads, then L1-normalized. A token that one head relies on heavily still gets a large share of that target."
+    },
+    {
+      "id": "12.6-008",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "2.4 Training the indexer: imitate the attention you replace",
+      "question": "In DeepSeek's two-stage conversion of a dense model to DSA, what happens in the dense warm-up stage and why is it needed?",
+      "options": [
+        "Attention stays dense, everything but the indexer is frozen, and only the KL trains, since a random indexer would pick random tokens",
+        "Attention is sparse with k = T, all parameters train on the LM loss, so the main model learns to tolerate sparsity before k is reduced",
+        "The indexer is frozen at its initialization while the main model trains densely, so the main attention can adapt to the indexer's ranking",
+        "Attention stays dense, the indexer is trained on the LM loss through a straight-through estimator, so selection is learned end to end"
+      ],
+      "answer_index": 0,
+      "explanation": "In the warm-up, attention remains dense, every parameter except the indexer is frozen, and only the indexer KL loss trains (1,000 steps, 2.1B tokens). This matters because a random indexer picks random tokens; switching sparsity on immediately would train the main model on garbage contexts. Only afterwards does sparse training switch selection on and train all parameters."
+    },
+    {
+      "id": "12.6-009",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "2.4 Training the indexer / Common mistakes",
+      "question": "During DSA's sparse-training stage, why is the indexer fed a detached copy of the hidden states, `index_scores(x.detach())`?",
+      "options": [
+        "Detaching stops the selection mask from carrying LM gradients into the indexer, which would otherwise make top-k selection unstable",
+        "Detaching casts the hidden states to FP8 for the indexer, which halves the indexer's memory traffic without changing any gradients",
+        "Detaching freezes the indexer's own projections during sparse training, so only the main model learns once selection is switched on",
+        "Without it the KL gradient would flow into the residual stream and train the main model to ease the indexer's job, not predict tokens"
+      ],
+      "answer_index": 3,
+      "explanation": "With x.detach(), the KL loss trains only the indexer's projections and the LM loss trains only the main model, since the boolean selection mask carries no gradient to the indexer anyway. Without the detach, the KL pulls the shared hidden states toward whatever the indexer can predict easily. Detach does not freeze the indexer or change dtype."
+    },
+    {
+      "id": "12.6-010",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "6.1 DeepSeek-V3.2, worked from its config",
+      "question": "At 128K context, what does DeepSeek Sparse Attention save compared with dense attention in DeepSeek-V3.2?",
+      "options": [
+        "It cuts the stored KV cache by about 8x, since only 2048 latent entries per query are kept, while compute per decode step is unchanged",
+        "It cuts compute and bytes read per decode step, but KV storage grows by about 11% because indexer keys are cached next to the full cache",
+        "It cuts compute per decode step by about 13x and the stored KV cache by the same factor, since unselected tokens are evicted permanently",
+        "It cuts prefill compute by about 11x but leaves decode unchanged, because decode must still read every cached key with the main attention"
+      ],
+      "answer_index": 1,
+      "explanation": "DSA never shrinks KV storage: any later query may select any token, so every latent entry is kept, and the indexer adds a 128-byte FP8 key per token per layer (about 11% more). What drops is computation (about 11x in prefill and 13x per decode step at 128K) and bytes read per decode step (about 7.9x per layer). Memory capacity planning still uses the full cache plus the indexer keys."
+    },
+    {
+      "id": "12.6-011",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "6.1 DeepSeek-V3.2 / Exercise: where does DSA start to pay?",
+      "question": "For DeepSeek-V3.2's sizes (main 139,264 MACs per pair, indexer 8,192, k = 2048), how does DSA compare with dense attention at short context?",
+      "options": [
+        "DSA is cheaper at every length, since the indexer's 17x lower per-pair cost alone outweighs the extra top-k selection step it adds",
+        "DSA breaks even near 32K tokens, since below that the FP8 indexer cannot saturate tensor cores and its cost exceeds the main attention's",
+        "Below about 2,200 tokens DSA does more work than dense, so DeepSeek runs a masked dense kernel that simulates DSA for short prefills",
+        "Below 2048 tokens DSA switches to linear attention layers, since selecting all tokens makes softmax attention numerically unstable there"
+      ],
+      "answer_index": 2,
+      "explanation": "Setting a dense decode step equal to a DSA step, 139,264 T = 8,192 T + 2048 x 139,264, gives T = 2,176 tokens. Below that DSA costs more, and for T up to 2048 it selects everything anyway, so the indexer is pure overhead. DeepSeek's paper says it runs a masked dense (MHA-mode) kernel that simulates DSA for short prefills."
+    },
+    {
+      "id": "12.6-012",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "6.1 DeepSeek-V3.2, worked from its config",
+      "question": "At 128K context in DeepSeek-V3.2, which part of DeepSeek Sparse Attention dominates the prefill attention cost, and where does follow-up work focus?",
+      "options": [
+        "The gather of 2048 selected latent rows dominates, so follow-up work focuses on caching gathered rows across neighbouring query positions",
+        "The top-k sort dominates, so follow-up work replaces the exact top-k with an approximate threshold that avoids sorting each score row",
+        "The main attention over 2048 tokens dominates, so follow-up work focuses on shrinking k toward 512 while preserving long-context recall",
+        "The quadratic indexer is about 65% of the MACs, so follow-up work targets the indexer, for example reusing one layer's selection later"
+      ],
+      "answer_index": 3,
+      "explanation": "At 128K, the indexer is about 65% of DSA's prefill attention MACs because it is the only part still quadratic; the main attention is O(Tk). That is why much follow-up work targets the indexer, for example reusing one layer's selection in the next few layers. Gathering and top-k are real costs but not the dominant MACs."
+    },
+    {
+      "id": "12.6-013",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "Common mistakes",
+      "question": "In a from-scratch DSA implementation, what goes wrong if the indexer scores are not set to $-\\infty$ above the diagonal before calling `topk`?",
+      "options": [
+        "A query can select future tokens, so training loss looks excellent because the model sees the answer it is supposed to predict",
+        "Topk returns duplicate indices for early rows, so the scatter into the selection mask silently drops some of the causal positions",
+        "The ReLU in the indexer turns the future scores negative, so they are never selected and the only cost is some wasted compute",
+        "The KL loss becomes infinite on future positions, so training diverges immediately and the error is caught on the first step"
+      ],
+      "answer_index": 0,
+      "explanation": "If future positions are not masked before top-k, the indexer can select tokens after t, leaking the answer. The training loss then looks excellent for the wrong reason. The reference masks with triu before topk and then also ANDs the selection with a lower-triangular mask, so early rows drop the -inf future slots that topk must pick when t + 1 < k."
+    },
+    {
+      "id": "12.6-014",
+      "chapter": "12.6",
+      "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+      "module": "12",
+      "module_name": "Modern architectures",
+      "source": "lessons/module-12/lesson-06.md",
+      "section": "7. Side by side, and when to keep dense attention",
+      "question": "What is the main silent failure mode of DeepSeek Sparse Attention on long-context tasks?",
+      "options": [
+        "The indexer cache overflows HBM at 1M tokens, so the serving engine silently truncates the oldest tokens from the selection pool",
+        "FP8 indexer scores saturate at long context, so all far tokens tie and top-k silently falls back to selecting the most recent tokens",
+        "The answer lives in a token the indexer did not select, and nothing in the output signals that the needed token was left out",
+        "The sparse softmax over k tokens becomes too peaked, so the output silently collapses onto the single highest-scoring selected token"
+      ],
+      "answer_index": 2,
+      "explanation": "DSA keeps exact recall of a far token only if the indexer selects it. When a query's answer lives in an unselected token, the output is simply wrong and nothing flags that the token was dropped. That is why dense attention remains the reference that sparse models are measured against."
+    },
+    {
       "id": "13.1-001",
       "chapter": "13.1",
       "chapter_name": "Loss, perplexity, zero-/few-shot",
@@ -63201,6 +64461,240 @@
       "explanation": "A is 16 x 1024 and B is 1024 x 16, so 2 x 16 x 1024 = 32,768. Full is 1,048,576. 1,048,576 / 32,768 = 32."
     },
     {
+      "id": "14.4-001",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "1. Intuition: SFT data is a set of demonstrations you choose",
+      "question": "How do modern open SFT recipes (such as Tulu 3, OLMo 3 and SmolTalk) typically combine data sources?",
+      "options": [
+        "Real or persona-seeded prompts, strong open-model answers, verifiers where possible, heavy filtering",
+        "Human-written prompts and answers only, since synthetic responses are banned by most open licenses",
+        "Existing NLP tasks rewritten as instructions, since their short answers give the broadest chat style",
+        "Raw chatbot logs kept as-is, since the original responses best match how real users want answers"
+      ],
+      "answer_index": 0,
+      "explanation": "Modern recipes mix sources: real or persona-seeded prompts give diversity, a strong open-weight model writes responses, verifiers (unit tests, answer matching, format checkers) are used where they exist, and the result is heavily filtered and decontaminated. People are reserved for a small set of very high-quality examples and spot-checks. FLAN-style task data is cheap and accurate but its style is narrow, so it cannot carry a mixture alone."
+    },
+    {
+      "id": "14.4-002",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "1. Intuition: SFT data is a set of demonstrations you choose",
+      "question": "Why do teams such as OLMo 3 (Dolci) keep WildChat's user prompts but regenerate the assistant responses?",
+      "options": [
+        "The prompts are synthetic and must be paired with human answers to balance out the generator's style",
+        "The prompts contain benchmark items, and new responses make those items safe to keep in the mixture",
+        "The prompts are real and diverse, while old GPT-3.5/GPT-4 answers are weaker and carry OpenAI's terms",
+        "The responses are too short for SFT, so regeneration only pads them to a minimum token length"
+      ],
+      "answer_index": 2,
+      "explanation": "WildChat prompts were typed by many real users, giving messy, multilingual, varied requests that synthetic prompts lack. The responses came from the GPT-3.5/GPT-4 chatbot of the time, so they are weaker than what a current open model writes and carry OpenAI's terms. Regenerating keeps the diversity and raises answer quality; it does nothing about contamination."
+    },
+    {
+      "id": "14.4-003",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "1. Intuition: SFT data is a set of demonstrations you choose",
+      "question": "How does the Magpie method generate synthetic SFT prompts?",
+      "options": [
+        "It rewrites existing seed instructions step by step so that each new version is harder than the last one",
+        "It gives an aligned model only its chat template up to the user slot, so the model writes a user request",
+        "It conditions a generator on one of a billion personas, so each request reflects a different kind of user",
+        "It turns translation, summarisation and QA datasets into instructions by wrapping them in fixed templates"
+      ],
+      "answer_index": 1,
+      "explanation": "Magpie feeds an aligned model just the start of its chat template, ending where the user message would begin, and the model fills in a plausible user request itself. Rewriting instructions to be harder is Evol-Instruct, persona conditioning is Persona Hub, and templating NLP datasets is FLAN. All are ways to get diverse prompts, but only Magpie needs no seed tasks or personas."
+    },
+    {
+      "id": "14.4-004",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "1. Intuition: SFT data is a set of demonstrations you choose",
+      "question": "Before training a model you plan to ship on a public synthetic SFT dataset, what licensing check is needed?",
+      "options": [
+        "None beyond confirming the dataset is public on Hugging Face, since public hosting implies commercial use",
+        "Only the dataset card's license, since generator model terms never transfer to text that model produced",
+        "Only the generator model's license, since the dataset license is overridden by the model that wrote it",
+        "The dataset license and the terms of every model that generated its responses, both read from the card"
+      ],
+      "answer_index": 3,
+      "explanation": "A dataset's license covers the dataset, but synthetic responses can also carry the terms of the model that generated them (OpenAI, Llama, Gemma and Qwen outputs each have terms). So you read the card's license section and the license of every generator it names. Being hosted on Hugging Face does not mean commercial use is allowed; Alpaca, for example, is research-only."
+    },
+    {
+      "id": "14.4-005",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "3.1 Structure checks",
+      "question": "Why should an SFT chat that ends with a user turn be removed during cleaning?",
+      "options": [
+        "Chat templates cannot render a trailing user turn, so tokenization raises an error for the entire training batch",
+        "A trailing user turn leaks the next prompt into the loss, teaching the model to write user messages",
+        "Loss masking trains only assistant tokens, so it has no final answer and often adds zero loss for its cost",
+        "A trailing user turn doubles the sequence length after padding, which overflows the context window"
+      ],
+      "answer_index": 2,
+      "explanation": "SFT loss masking zeroes out every non-assistant token, so a chat with no final assistant answer gives little or nothing to learn. If it has no assistant turn at all, it contributes zero loss while still costing compute and padding, and a missing final answer usually signals a broken export. That is why the structure check requires every chat to end with an assistant turn."
+    },
+    {
+      "id": "14.4-006",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "3.3 Duplicate prompts",
+      "question": "When exact-deduplicating SFT prompts by hashing the normalised first user turn, why use blake2b instead of Python's built-in hash()?",
+      "options": [
+        "Python's hash() is salted per process, so the same prompt hashes differently between runs",
+        "Python's hash() only accepts ASCII strings, so it fails on prompts after NFKC normalisation",
+        "Python's hash() returns 8-bit values, so different prompts collide far too often to be useful",
+        "Python's hash() is a fuzzy hash, so it groups near-duplicates together with exact duplicates"
+      ],
+      "answer_index": 0,
+      "explanation": "Python's string hash() is randomised with a per-process salt, so a prompt's hash changes from one run to the next and dedup results are not reproducible or comparable across jobs. blake2b is a deterministic cryptographic hash, so the same normalised prompt always maps to the same digest. Near-duplicates are handled by a separate MinHash pass, not by the exact hash."
+    },
+    {
+      "id": "14.4-007",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "3.3 Duplicate prompts",
+      "question": "Why is SFT deduplication usually done on the prompt (keeping one chat per prompt) rather than on the whole chat?",
+      "options": [
+        "Whole-chat hashing is too slow for millions of rows, while prompt hashing can run in a Bloom filter",
+        "Prompts carry the license terms, so dropping repeated prompts also drops conflicting license terms",
+        "Responses are always regenerated later, so only prompts need to be unique at the time of cleaning",
+        "Tulu 3 found unique prompts helped, repeats with new answers did not; whole-chat hashes keep both"
+      ],
+      "answer_index": 3,
+      "explanation": "Two chats that share a prompt but differ in the answer are not exact duplicates as whole chats, so a whole-chat hash would keep both. Tulu 3 found that adding unique prompts helped while repeating prompts with new responses did not, so the default is one chat per prompt. It remains a choice: several good answers to one prompt can show the model that more than one answer is fine."
+    },
+    {
+      "id": "14.4-008",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "3.4 Benchmark decontamination",
+      "question": "With n = 8 and threshold 0.5, a 30-word training prompt shares 12 of its 8-grams with the benchmark index. Is it removed?",
+      "options": [
+        "No: it has 30 8-grams, so its contamination score is 12/30 = 0.40, which falls below 0.5",
+        "Yes: it has 23 8-grams, so its contamination score is 12/23, about 0.52, which reaches 0.5",
+        "No: it has 23 8-grams, but 12 matches must also exceed half of the benchmark item's 8-grams",
+        "Yes: any single shared 8-gram already marks a training prompt as contaminated at n = 8"
+      ],
+      "answer_index": 1,
+      "explanation": "A 30-word prompt has 30 - 8 + 1 = 23 word 8-grams. The score c(p) = |G_8(p) intersect B| / |G_8(p)| = 12/23, about 0.52, which is at least 0.5, so the prompt is removed. The score is measured against the training prompt's own n-grams, not the benchmark item's, and twelve shared 8-word runs is far more than chance."
+    },
+    {
+      "id": "14.4-009",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "3.4 Benchmark decontamination",
+      "question": "Why does n-gram benchmark decontamination of SFT prompts use n = 8 or more rather than a small n such as 3?",
+      "options": [
+        "Larger n makes the benchmark index smaller, since each question then yields far fewer n-grams to store",
+        "Larger n is needed to catch paraphrases, since reworded questions share long runs of the original words",
+        "Short n-grams are shared by chance, so unrelated prompts get flagged; an 8-word shared run is rarely chance",
+        "Short n-grams cannot be lower-cased consistently, so their matches depend on the tokenizer used"
+      ],
+      "answer_index": 2,
+      "explanation": "With 3-grams, an unrelated prompt like 'Ana has 3 red apples' scores 2/3 against 'Tom has 3 red apples and 2 green apples' and would be removed. An 8-word run shared by chance is rare, so n = 8 keeps false positives low. Long n-grams actually miss paraphrases rather than catch them, which is a known limitation of this method."
+    },
+    {
+      "id": "14.4-010",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "4. Mixing sources to a token budget",
+      "question": "Why is an SFT mixture budget set in tokens per source rather than in rows per source?",
+      "options": [
+        "Compute cost and gradient influence scale with tokens, and chat lengths differ hugely between sources",
+        "Row counts change after deduplication, while token counts stay fixed no matter which rows are removed",
+        "Token budgets let every source be repeated for exactly one epoch, which row budgets cannot guarantee",
+        "Tokenizers drop rows longer than the context window, so row counts overstate how much data is trained"
+      ],
+      "answer_index": 0,
+      "explanation": "Tokens, not rows, set training compute and how much each source pulls on the gradient. One 2,000-token code review counts as much as a hundred 20-token chit-chat replies, so equal row counts would give very unequal training signal. With budget T and weights w_s, each source gets T * w_s / sum of weights; for example 600,000 tokens at 0.7/0.3 gives 420,000 and 180,000."
+    },
+    {
+      "id": "14.4-011",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "6. Lab: build a clean SFT set from real data",
+      "question": "A boilerplate/refusal filter drops 225 of 3,000 Tulu 3 rows, and the fine-tuned model then refuses far fewer harmful requests. What most likely happened?",
+      "options": [
+        "The filter removed duplicate prompts across sources, so each safety prompt appeared once instead of many times",
+        "The filter truncated long refusals, so the model learned to stop answering before it reached the refusal",
+        "The filter removed rows with benchmark n-grams, and safety prompts happen to overlap with test questions",
+        "The filter ran on safety subsets like WildGuardMix, where refusing harmful requests is the taught behaviour"
+      ],
+      "answer_index": 3,
+      "explanation": "Most of the dropped rows came from safety subsets (WildGuardMix, WildJailbreak, CoCoNot), whose whole purpose is demonstrating refusals, so the model saw almost no refusal examples. Confirm by counting drops per source, then disable the refusal check for safety sources (only 13 rows were dropped after that). Filters should be configured per source rather than run uniformly over the whole mixture."
+    },
+    {
+      "id": "14.4-012",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "6. Lab: build a clean SFT set from real data",
+      "question": "What should you do before trusting a new SFT cleaning filter?",
+      "options": [
+        "Run it at two thresholds and keep whichever one removes more rows, since more removal means cleaner data",
+        "Read 20 to 50 of the rows it drops; if most are fine, it removes good data, often unevenly by source",
+        "Check that it removes about the same fraction of rows from every source, since even drops prove precision",
+        "Train a small model with and without it, since reading dropped rows by hand is too biased to be useful"
+      ],
+      "answer_index": 1,
+      "explanation": "Every filter needs a precision check: read a sample of the rows it drops. In practice an 'ends in a letter' truncation rule flagged mostly fine rows (list items, URLs, sign-offs without a final period), and a too-short rule dropped a correct one-character answer. A bad filter also tends to remove data unevenly, as when a refusal filter wiped out safety data, so removing more is not evidence of cleaner data."
+    },
+    {
+      "id": "14.4-013",
+      "chapter": "14.4",
+      "chapter_name": "Where SFT data comes from, and how to build a clean set",
+      "module": "14",
+      "module_name": "Supervised fine-tuning",
+      "source": "lessons/module-14/lesson-04.md",
+      "section": "6. Lab: build a clean SFT set from real data",
+      "question": "Why is taking the first 3,000 rows of a large SFT mixture like allenai/tulu-3-sft-mixture a mistake?",
+      "options": [
+        "The first rows are reserved as a held-out split, so training on them contaminates the official evaluation",
+        "The first rows are the longest chats, so a token budget is used up before any short chats are reached",
+        "Mixtures are stored grouped by source, so the first rows come from one source (all OASST in Tulu 3)",
+        "The first rows are never deduplicated, since dedup in published mixtures only starts after a warm-up block"
+      ],
+      "answer_index": 2,
+      "explanation": "Large mixtures are stored grouped by source, so the first 3,000 rows of the Tulu 3 mixture are all OASST. Shuffling the stream, for example ds.shuffle(seed=0, buffer_size=10_000), reads shards in random order and mixes rows in a buffer, which gave six different sources in a 3,000-row sample. The alternative is to sample per source explicitly."
+    },
+    {
       "id": "15.1-001",
       "chapter": "15.1",
       "chapter_name": "Bradley-Terry & the reward model",
@@ -66639,6 +68133,258 @@
       "explanation": "The constitution substitutes for many human harm labels. In the supervised phase it guides self-critique and revision; in the RLAIF phase it guides AI-generated preference labels for a reward model. The values become an explicit, editable document."
     },
     {
+      "id": "15.5-001",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "1. Intuition: a preference is a comparison, and comparisons are noisy",
+      "question": "InstructGPT's trained labelers agreed with each other about 72.6% of the time on pairwise preferences. What does this imply for a reward model reaching 70-75% accuracy on such data?",
+      "options": [
+        "It is badly underfit and needs several more epochs before its accuracy can be trusted",
+        "It has memorized the labelers' quirks and will fail to generalize to any unseen prompts",
+        "It may already be near the ceiling that the noisy human labels themselves allow",
+        "It is learning response length only, since human labels carry no other usable signal"
+      ],
+      "answer_index": 2,
+      "explanation": "If humans disagree on roughly one pair in four, about a quarter of the labels are a matter of taste and no model can predict them reliably. A reward model at 70-75% may therefore be close to the best accuracy the labels permit. Low accuracy is not automatically underfitting when the labels themselves are noisy."
+    },
+    {
+      "id": "15.5-002",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "1. Intuition: a preference is a comparison, and comparisons are noisy",
+      "question": "A preference row consists of a prompt, two responses, and a judgment. Which statement about where these parts come from is correct?",
+      "options": [
+        "Each part can come from a different source, and which model wrote the responses matters about as much as who judged them",
+        "All three parts must always come from one single annotator team, otherwise the Bradley-Terry loss is undefined for that row",
+        "Only the judgment matters; the source of the prompt and the two responses has no measurable effect on training",
+        "The responses must always be human-written, because model-written responses make the pair unusable for DPO"
+      ],
+      "answer_index": 0,
+      "explanation": "Prompts can come from real users, SFT prompts or synthetic generation; responses from your own model, other models or edits; judgments from people or a model. Which model wrote the responses (on-policy vs off-policy) turns out to matter as much as who judged them. Model-written responses are standard in modern open preference sets."
+    },
+    {
+      "id": "15.5-003",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "1. Intuition: a preference is a comparison, and comparisons are noisy",
+      "question": "Which describes how most open preference data is produced today?",
+      "options": [
+        "Paid crowdworkers write a full ideal answer per prompt, which is then compared against a fixed baseline",
+        "Real users vote in a chat arena, and those votes are used directly with no filtering or guidelines at all",
+        "Annotators rate responses on a 0-4 scale, and the ratings are released without ever forming any pairs",
+        "An LLM judge rates or compares responses, while people write the guidelines and spot-check samples"
+      ],
+      "answer_index": 3,
+      "explanation": "Most open preference data today is model-judged: an LLM (for example GPT-4 in UltraFeedback, GPT-4o in Tulu 3) rates or compares responses guided by written principles. People write the guidelines and check samples. Human comparison and human rating also exist (HH-RLHF, HelpSteer) but are no longer the bulk of open data."
+    },
+    {
+      "id": "15.5-004",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "The public sets, as of November 2026",
+      "question": "Why is `argilla/ultrafeedback-binarized-preferences-cleaned` recommended over the original UltraFeedback-derived sets?",
+      "options": [
+        "It replaces GPT-4 ratings with fresh human ratings, making every one of its labels human-verified",
+        "It binarizes by the mean aspect rating and removes TruthfulQA prompts, which are a benchmark",
+        "It adds on-policy responses from the model being trained, so every pair is fully on-policy",
+        "It keeps all four responses per prompt so that a listwise loss can be used instead of pairs"
+      ],
+      "answer_index": 1,
+      "explanation": "The original UltraFeedback contains TruthfulQA prompts, which is an evaluation benchmark, so training on it contaminates TruthfulQA results. The Argilla cleaned version removes those prompts and binarizes by the mean of the four aspect ratings. HuggingFaceH4's binarized set, by contrast, notes wrong labels and TruthfulQA contamination on its card."
+    },
+    {
+      "id": "15.5-005",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "2. From ratings to pairs: binarization",
+      "question": "When binarizing N rated responses into one pair, why is 'best vs random lower' often preferred over 'best vs worst'?",
+      "options": [
+        "The worst response is often obviously bad, so the pair teaches little the model did not know already",
+        "Best vs worst cannot be computed when ratings are floats, so it only works with integer scales",
+        "Random lower always produces a larger margin, which makes the Bradley-Terry gradient steeper",
+        "Best vs worst duplicates the chosen response as the rejected one whenever two scores are tied"
+      ],
+      "answer_index": 0,
+      "explanation": "Best vs worst maximizes the margin, but the worst of several responses is often off-topic or broken, so the model already ranks it last. A random lower response is more often plausible but still worse, which is the distinction worth learning. The trade-off is smaller margins on average, usually handled with a minimum-margin filter."
+    },
+    {
+      "id": "15.5-006",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "2. From ratings to pairs: binarization",
+      "question": "During binarization, four responses have mean ratings (4.5, 2.0, 3.0, 4.5) and the first is chosen. Why is response 4 never used as the rejected response?",
+      "options": [
+        "Its text is longer than the chosen one, and binarization always skips longer rejected answers",
+        "It appears last in the list, and binarization only samples rejected answers from earlier indices",
+        "Its rating is above the dataset mean, so it is filtered out as a likely judging error by default",
+        "It is tied with the chosen score, and a pair of two equally rated responses has no preference"
+      ],
+      "answer_index": 3,
+      "explanation": "Rejected candidates are only responses with a strictly lower score than the chosen one. Response 4 has the same 4.5 rating, so pairing it with response 1 would express no preference and teach nothing. Prompts where all responses tie are dropped entirely for the same reason."
+    },
+    {
+      "id": "15.5-007",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "3. Pairwise judgments, and position bias",
+      "question": "How does `debiased_verdict` remove position bias from an LLM judge, and what does it cost?",
+      "options": [
+        "It asks twice with the order swapped and keeps the verdict only if both name the same response, costing one extra call",
+        "It averages the judge's logits across three temperature settings and keeps the argmax, tripling the judging cost",
+        "It always shows the shorter response first so that position and length biases cancel, at no additional judging cost per pair",
+        "It fine-tunes the judge on swapped pairs before labeling begins, a one-time cost of a few thousand training steps"
+      ],
+      "answer_index": 0,
+      "explanation": "The judge is queried in both orders. If the verdict names the same underlying response both times, it is kept; if it flips with the order, the judge was choosing by position and the pair becomes a tie. This costs two calls per pair instead of one but removes exactly the noisy pairs."
+    },
+    {
+      "id": "15.5-008",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "4. Do the labels mean anything? Annotator agreement",
+      "question": "Why can raw percent agreement between two annotators be misleading?",
+      "options": [
+        "It ignores the order the pairs were shown in, so it always overstates agreement on long responses",
+        "It counts ties as disagreements, so it systematically understates agreement on near-equal pairs",
+        "When one label dominates, two annotators agree often by chance without reading the responses",
+        "It can only be computed for binary labels, so it fails on any graded preference-strength scale"
+      ],
+      "answer_index": 2,
+      "explanation": "If both annotators say 'A' 90% of the time at random, they agree 0.9^2 + 0.1^2 = 82% of the time without reading anything. Percent agreement does not subtract this chance level. Cohen's kappa corrects for it using each annotator's own label frequencies."
+    },
+    {
+      "id": "15.5-009",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "4. Do the labels mean anything? Annotator agreement",
+      "question": "Two annotators agree on 90% of 200 pairs, but each chose 'A' 95% of the time. What is Cohen's kappa approximately, and what does it say?",
+      "options": [
+        "About 0.90, showing almost perfect agreement because the percent agreement is already very high",
+        "About 0.50, showing moderate agreement since half of the observed agreement is above chance",
+        "About 0.95, showing the annotators are reliable because they share the same label frequencies",
+        "About -0.05, showing no better than chance; the dominant 'A' may just be position bias"
+      ],
+      "answer_index": 3,
+      "explanation": "Chance agreement is p_e = 0.95^2 + 0.05^2 = 0.905, so kappa = (0.90 - 0.905)/(1 - 0.905), roughly -0.05. The annotators agree no more than chance would predict. Such a lopsided label often means the response shown first is being picked, so position bias should be checked too."
+    },
+    {
+      "id": "15.5-010",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "4. Do the labels mean anything? Annotator agreement",
+      "question": "HelpSteer3's first two annotators agree on direction 98.6% of the time, versus 72.6% for InstructGPT's labelers. What is the right conclusion?",
+      "options": [
+        "The numbers are not comparable: HelpSteer3 releases only the most-agreeing annotations after filtering",
+        "HelpSteer3's task is far easier, since its prompts are simpler and need no domain knowledge to judge",
+        "InstructGPT's labelers were poorly trained, which is why its reward model underperformed HelpSteer3's",
+        "Using a -3 to 3 strength scale instead of a binary choice mathematically raises agreement to near 100%"
+      ],
+      "answer_index": 0,
+      "explanation": "HelpSteer3 annotated each sample with three to five people, releases only the three most-agreeing annotations, and filtered out a substantial part of the data in quality assurance. Its agreement measures the filtered release, while InstructGPT's 72.6% is raw labeler agreement. Agreement figures should only be compared when measured the same way."
+    },
+    {
+      "id": "15.5-011",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "5. Length bias: the most common silent bug",
+      "question": "In a preference set, the chosen response is longer in about 70% of pairs. What is the danger, and what does `length_balanced_subset` do about it?",
+      "options": [
+        "The reward model overfits to short answers; the function truncates every chosen response to the rejected length",
+        "DPO diverges on long sequences; the function drops every pair whose chosen response exceeds a token budget",
+        "A reward model can score well by measuring length; the function equalizes chosen-longer and chosen-shorter counts",
+        "Judges penalize verbosity; the function pads each rejected response so both sides have exactly equal length"
+      ],
+      "answer_index": 2,
+      "explanation": "If length predicts the label, a reward model learns 'longer is better' and RL or DPO against it makes every answer longer. `length_balanced_subset` keeps all minority-side pairs (chosen shorter), samples the same number from the majority side, and keeps equal-length pairs, so length no longer predicts the label. It equalizes counts, not the size of the length gap, and it costs data."
+    },
+    {
+      "id": "15.5-012",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "6. On-policy data and the delta between responses",
+      "question": "What did 'The Delta Learning Hypothesis' find about preference pairs built from a 3B model's answer (chosen) and a 1.5B model's answer (rejected)?",
+      "options": [
+        "They hurt an 8B model, because both responses are weaker than what the 8B model already produces",
+        "They tuned an 8B model to match Tulu 3, even though SFT on the 3B answers alone made it worse",
+        "They only helped when the 8B model was first distilled from the 3B model's outputs via SFT",
+        "They matched Tulu 3 only after every rejected answer was replaced by a human-written response"
+      ],
+      "answer_index": 1,
+      "explanation": "The quality gap between chosen and rejected, not the absolute quality of the chosen response, drives preference tuning. Pairs of two weak responses still point the 8B model toward 'better', so DPO on them matched Tulu 3 on 11 benchmarks. Imitating the 3B answers directly with SFT made the 8B model worse, which is the tempting but wrong intuition."
+    },
+    {
+      "id": "15.5-013",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "6. On-policy data and the delta between responses",
+      "question": "Why are on-policy preference pairs, sampled from the model about to be trained, valuable?",
+      "options": [
+        "They teach the model to separate its own good outputs from its own bad ones, the choice it faces at inference",
+        "They remove the need for any judge, since the model's own log-probabilities already rank both of its responses",
+        "They guarantee zero length bias, because two samples from one model always have nearly identical lengths",
+        "They prevent benchmark contamination, since self-generated responses cannot contain any evaluation prompts"
+      ],
+      "answer_index": 0,
+      "explanation": "On-policy pairs come from your own model, so the model learns to distinguish its own better and worse outputs, which is exactly the decision it makes at inference. Off-policy responses from other models can differ in style in ways that are easy to tell apart but irrelevant to quality. On-policy pairs still need a judge and still need length and contamination checks."
+    },
+    {
+      "id": "15.5-014",
+      "chapter": "15.5",
+      "chapter_name": "Where preference data comes from, and how to build it",
+      "module": "15",
+      "module_name": "Preference learning / RLHF / DPO",
+      "source": "lessons/module-15/lesson-05.md",
+      "section": "7. Lab: build and audit preference pairs from real data",
+      "question": "Why do pairs where chosen and rejected are identical text break DPO and Bradley-Terry training?",
+      "options": [
+        "They produce an infinite loss, because the log-ratio of the two responses divides by zero",
+        "They give zero gradient: equal scores keep the loss at log 2 and the up and down pushes cancel",
+        "They flip the label sign, so the reward model learns to prefer the rejected side on average",
+        "They double the effective learning rate for that prompt, because the same tokens appear on both sides"
+      ],
+      "answer_index": 1,
+      "explanation": "Identical text gets identical scores, so the loss is stuck at log 2 and the push up on 'chosen' exactly cancels the push down on 'rejected' through the same weights. Such rows usually signal an upstream bug: duplicate samples at low temperature, tied answers in best vs worst, or an indexing or whitespace bug. `validate_pair` catches them."
+    },
+    {
       "id": "16.1-001",
       "chapter": "16.1",
       "chapter_name": "From PPO to GRPO",
@@ -69679,6 +71425,582 @@
       ],
       "answer_index": 2,
       "explanation": "An outcome reward gives the same score to lucky-right and genuinely-right chains, and to a mostly-right chain that derails at the end versus one wrong throughout. A process reward scores each step, so it credits valid steps and penalizes invalid ones."
+    },
+    {
+      "id": "16.4-001",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "1. Intuition: two programs, one set of weights",
+      "question": "In a production LLM RL stack, the trainer copies its updated weights into the inference engine after every step. Why can the two still assign different probabilities to the same sampled token?",
+      "options": [
+        "The weight copy is lossy, so the engine always holds a slightly older and rounded version of the parameters",
+        "The engine samples with a different random seed, which changes the logits it computes for each token",
+        "They do the arithmetic differently: reduction order, batch layout, kernels, precision and sampling transforms",
+        "The trainer applies dropout during its forward pass while the engine runs the model in evaluation mode"
+      ],
+      "answer_index": 2,
+      "explanation": "The weights are identical, but the engine (vLLM, SGLang) and the trainer (FSDP, Megatron) are different programs. They split sums in different orders, see different batch shapes, use different fused kernels and precisions, and the engine samples after temperature/top-k/top-p. Each of these makes the engine's distribution mu differ from the trainer's pi_old, so the GRPO update is silently off-policy. The seed only chooses which token is drawn; it does not change the probabilities."
+    },
+    {
+      "id": "16.4-002",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "1. Intuition: two programs, one set of weights",
+      "question": "How do the guarantees of torch.use_deterministic_algorithms(True), batch invariance, and engine-trainer agreement relate to each other?",
+      "options": [
+        "Each is stronger: same inputs and batch, then independence from the batch, then two programs giving the same bits",
+        "Batch invariance is the weakest; determinism implies it, and engine-trainer agreement follows from determinism",
+        "Engine-trainer agreement implies determinism, but batch invariance is unrelated and can only be had by itself",
+        "They are the same property; deterministic kernels give batch invariance and make the engine agree with the trainer"
+      ],
+      "answer_index": 0,
+      "explanation": "Determinism promises the same output for the same inputs and the same batch. Batch invariance promises that one request's output does not depend on what else is in its batch. Engine-trainer agreement is stronger still: two different programs produce identical bits. You can have the first without the second and the second without the third, so making a run repeatable does not fix the mismatch."
+    },
+    {
+      "id": "16.4-003",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "2.2 Why the uncorrected gradient is wrong",
+      "question": "Rollouts are sampled from the engine's distribution mu, but GRPO uses only the ratio pi_theta / pi_old. Why does that ratio not correct for the engine-trainer mismatch?",
+      "options": [
+        "It is clipped to [1 - eps, 1 + eps], which removes exactly the part of the ratio that would carry the engine correction",
+        "It only corrects for the policy change during the update; it never sees mu, so the expectation is still under mu",
+        "It is computed in bf16, so the small engine-trainer difference is rounded away before it can reach the gradient",
+        "It is detached from the graph, so the trainer receives no gradient signal about the engine's probabilities at all"
+      ],
+      "answer_index": 1,
+      "explanation": "Importance sampling turns an expectation under pi into one under mu only if each sample is multiplied by pi/mu. GRPO's ratio pi_theta / pi_old accounts for movement during the update, anchored at the trainer's pi_old, and mu never appears. Without the extra factor pi_old/mu the estimator computes E under mu of R times grad log pi_theta, which is a different vector from the true policy gradient. The clip is unrelated: it bounds the update size."
+    },
+    {
+      "id": "16.4-004",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "2.3 Decoupled objective and truncated importance sampling",
+      "question": "In the decoupled PPO/GRPO objective with truncated importance sampling, each sample is multiplied by w = min(pi_old / mu, C). What is the purpose of the cap C?",
+      "options": [
+        "It limits how far a single update can move pi_theta away from pi_old, replacing the role of the PPO clip",
+        "It keeps the weight differentiable so that gradients can flow back into the engine's sampling distribution",
+        "It bounds the variance from tokens the engine thought unlikely, at the price of a small bias in the estimate",
+        "It makes the weight exactly unbiased for long sequences, where the product of per-token ratios is too small"
+      ],
+      "answer_index": 2,
+      "explanation": "A plain importance weight can be huge for a token the engine rarely samples, e.g. mu = 0.001 and pi_old = 0.02 gives 20, letting one token dominate the batch gradient. Capping trades a little bias for bounded variance; that is truncated importance sampling (TIS). The weight is treated as a detached constant, and the PPO clip on r = pi_theta / pi_old still limits the update size separately."
+    },
+    {
+      "id": "16.4-005",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "2.3 Decoupled objective and truncated importance sampling",
+      "question": "What is the trade-off between token-level weights min(rho_t, C) and the sequence-level weight min(prod_t rho_t, C) for correcting engine-trainer mismatch?",
+      "options": [
+        "Token-level weights are unbiased but high-variance; sequence-level weights are biased but have low variance",
+        "Token-level weights need a second forward pass in the engine, while sequence-level weights need no extra work",
+        "Both are unbiased before truncation, but only token-level weights stay unbiased once the cap C is applied",
+        "Token-level weights have low variance but are biased; sequence-level ones are exact but explode with length"
+      ],
+      "answer_index": 3,
+      "explanation": "Token-level weights ignore that earlier tokens changed which prefix you are in, so they are biased (verl's notes give a bias growing like O(T^2 Delta_max)), but each weight is a single ratio with low variance. The sequence-level weight is the exact importance weight of the whole completion before truncation, but it is a product of T ratios, so its variance explodes with length. The first option reverses the two."
+    },
+    {
+      "id": "16.4-006",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "2.4 Measuring the mismatch",
+      "question": "The K3 estimator of KL(mu || pi_old) averages rho_t - log(rho_t) - 1 over sampled response tokens, with rho_t = pi_old / mu. Why is every term non-negative?",
+      "options": [
+        "Because rho_t is always at least 1, since the trainer computes its probabilities in higher precision than the engine",
+        "Because x - 1 >= log x for every positive x, so each term rho_t - log(rho_t) - 1 is at least zero",
+        "Because the terms are squared log-ratios in disguise, and any squared real number cannot be negative",
+        "Because the estimator clamps negative terms to zero before averaging, discarding tokens where mu exceeds pi_old"
+      ],
+      "answer_index": 1,
+      "explanation": "The inequality x - 1 >= log x holds for all x > 0, with equality at x = 1, so each term is non-negative; for example rho = 0.5 gives 0.5 + 0.693 - 1 = 0.193. Because the tokens were sampled from mu, the average is an unbiased estimate of KL(mu || pi_old). rho_t can be below 1, and no clamping is involved."
+    },
+    {
+      "id": "16.4-007",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "3. Worked examples with tiny numbers",
+      "question": "If each token's log-ratio log(pi_old / mu) is independent noise with standard deviation 0.01, how does the spread of the sequence-level log-weight grow with response length T?",
+      "options": [
+        "As 0.01 * sqrt(T), so it is about 1.0 at T = 10,000 and the sequence weight typically lies between 0.37 and 2.7",
+        "As 0.01 * T, so it is about 100 at T = 10,000 and the sequence weight is almost always capped at the limit",
+        "It stays at 0.01 for any T, because independent per-token errors cancel out when they are summed over a sequence",
+        "As 0.01 / sqrt(T), so long reasoning traces give sequence weights that are closer to 1 than short responses do"
+      ],
+      "answer_index": 0,
+      "explanation": "The sequence log-ratio is a sum of T independent terms, so its standard deviation is sigma * sqrt(T): 0.1 at T = 100, 0.32 at T = 1000, 1.0 at T = 10,000. A typical weight of e^(+-1) spans 0.37 to 2.7, which is why the cap fires more often on long responses. Independent errors do not cancel; their variances add."
+    },
+    {
+      "id": "16.4-008",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "5.1 A toy engine with batch variance",
+      "question": "In a toy engine whose matmul splits the hidden-dimension reduction into a number of chunks chosen from the batch size, why does the same request get different log-probabilities alone versus inside a batch of 64?",
+      "options": [
+        "The batch of 64 is padded to a longer sequence length, which changes the softmax normalization for each row",
+        "Larger batches use a lower-precision accumulator automatically, so the request is computed in bf16 instead",
+        "Requests in the same batch attend to each other's tokens, so neighbouring prompts leak into the logits",
+        "The batch size changes the split, so the sum is added in a different order and float addition is not associative"
+      ],
+      "answer_index": 3,
+      "explanation": "The kernel heuristic picks more splits for small batches, so the same row is reduced in a different order, and floating-point addition is not associative (in bf16, (1 + 2^-8) + 2^-8 = 1 but 1 + (2^-8 + 2^-8) = 1.0078125). That is batch variance. Fixing the split regardless of batch size makes the result batch-invariant, with identical bits. Requests do not attend to one another."
+    },
+    {
+      "id": "16.4-009",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "5.3 The consequence, computed exactly",
+      "question": "In an exact KL-regularized bandit where the engine under-samples the best action, what does the policy-gradient update do without importance correction?",
+      "options": [
+        "It diverges, with the logits growing without bound, because the gradient no longer matches any objective",
+        "It converges smoothly to a wrong policy with too much mass on the actions the engine over-samples",
+        "It converges to the correct optimum, only more slowly, because the bias averages out over many steps",
+        "It oscillates between the optimum and the engine's distribution, never settling at either of them"
+      ],
+      "answer_index": 1,
+      "explanation": "The uncorrected expected gradient is a smooth vector field with its own fixed point, which is not where the true gradient is zero. In the toy it reaches pi = (0.486, 0.209, 0.153, 0.153) instead of the optimum (0.711, 0.096, 0.096, 0.096). Nothing diverges and no loss curve warns you, which is what makes the bug dangerous. Full importance weights, or a cap that never fires, reach the optimum."
+    },
+    {
+      "id": "16.4-010",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "5.3 The consequence, computed exactly",
+      "question": "The engine samples with top-p truncation, so some tokens have mu(a) = 0 while the trainer's pi(a) > 0. What should be done about this mismatch?",
+      "options": [
+        "Use full, uncapped importance weights, since they exactly recover the missing tokens' gradient contribution",
+        "Raise the TIS cap C until it no longer fires, so the truncated tokens regain their share of the gradient",
+        "Add a larger KL penalty to the reference policy, which pulls probability back onto the truncated tokens",
+        "Apply the same truncation and renormalization in the trainer, or sample without truncation during RL"
+      ],
+      "answer_index": 3,
+      "explanation": "Importance sampling is exact only where mu > 0 wherever pi > 0. A token the engine never samples never appears in the batch, so no weight can bring its term back; in the toy, full IS ends at the same wrong policy as no correction. The fix is to score under the same truncated distribution in the trainer, or to sample without truncation."
+    },
+    {
+      "id": "16.4-011",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "Debugging exercise",
+      "question": "An RL loop sets both old_logprobs and rollout_logprobs to the engine's returned log-probabilities before calling decoupled_grpo_objective. It logs a mean weight of exactly 1.000 and zero K3. What is wrong?",
+      "options": [
+        "Nothing; a weight of exactly 1 and zero K3 show that the engine and the trainer agree perfectly on this setup",
+        "The weight compares a tensor with itself, so it is 1 by construction; pi_old must be the trainer's recomputation",
+        "The weight should be computed against pi_theta instead of pi_old, since only pi_theta carries the gradient",
+        "The engine log-probabilities are in bf16, which rounds every per-token log-ratio to zero before it is logged"
+      ],
+      "answer_index": 1,
+      "explanation": "With both arguments equal, w = exp(0) = 1 and K3 = 0 by construction, so the metric cannot see the mismatch it is meant to measure. pi_old must come from one no-grad trainer forward pass with the current weights and the same temperature. Then mismatch_metrics(train_logp, rollout_logp) shows the real disagreement. Using mu as the anchor is verl's deliberate 'bypass' mode, which then weights against pi_theta."
+    },
+    {
+      "id": "16.4-012",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "Implementation exercise",
+      "question": "The engine samples at temperature 0.8, drawing from softmax(z / 0.8), while the trainer scores tokens with log_softmax(z). How should the trainer compute log-probabilities?",
+      "options": [
+        "Divide the logits by 0.8 before log_softmax, in fp32, so it scores the distribution actually sampled from",
+        "Multiply the trainer's log-probabilities by 0.8 after log_softmax, which rescales them onto the engine's scale",
+        "Keep plain log_softmax(z) and rely on truncated importance weights to absorb the temperature difference",
+        "Sample at temperature 1.0 in the trainer as well, so both programs see the same logits before any scaling"
+      ],
+      "answer_index": 0,
+      "explanation": "Temperature is a property of mu, so it must be applied wherever log mu or log pi_old is computed: log_softmax(logits.float() / temperature). Without it, the mean |log rho| on unit-scale logits is about 0.2, five orders of magnitude above fp32 rounding. Scaling log-probabilities after the softmax is not the same distribution, and weights should not be used to paper over a known transform."
+    },
+    {
+      "id": "16.4-013",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "E.1 Intuition: a push that ignores the rewards",
+      "question": "Every completion gets the same reward +1, and the engine's distribution differs from the trainer's. What does the uncorrected policy gradient do?",
+      "options": [
+        "It pulls the trainer toward the engine, like distillation, because its expected value is the expected score",
+        "It pushes the trainer away from the engine, because the engine's frequent tokens receive negative advantage",
+        "It only increases the entropy of the trainer, because every sampled token is pushed up by the same amount",
+        "It produces a zero update, because a constant reward carries no information about which completion is better"
+      ],
+      "answer_index": 0,
+      "explanation": "The uncorrected update decomposes into drift E_q[R] * s_bar plus a covariance signal. With constant reward the signal is zero but the drift is not: s_bar = sum_v q_v grad log p_v is nonzero off-policy, so the trainer is distilled toward the engine regardless of the task. On-policy (q = p) s_bar = grad 1 = 0 and the update really is zero. Score centering subtracts s_bar, giving an expected update of zero."
+    },
+    {
+      "id": "16.4-014",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "E.2 Mathematics",
+      "question": "GRPO's group-relative advantages sum to zero over each group. Why does that not remove the drift term E_q[R] * s_bar under engine-trainer mismatch?",
+      "options": [
+        "Because the advantages are normalized by the group standard deviation, which reintroduces a nonzero mean",
+        "Because the group mean is computed by the engine in bf16, so it is never exactly zero in the trainer",
+        "Because drift is computed at each prefix, where the mean advantage after a good early token is positive",
+        "Because the KL penalty adds a constant to every advantage, shifting the group mean away from zero"
+      ],
+      "answer_index": 2,
+      "explanation": "Drift uses E_q[R | prefix] at each token position, not the group mean. In a two-token example where the first token decides the advantage (+1 or -1), the second token cannot change the reward, yet after a good first token its uncorrected update is +1 * (q - p) = (0.3, -0.3), pure drift. Centering the score gives (0, 0)."
+    },
+    {
+      "id": "16.4-015",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "E.2 Mathematics",
+      "question": "Why does score centering do nothing when combined with exact importance weights w_v = p_v / q_v?",
+      "options": [
+        "The weighted expected score sum_v p_v s_v is zero, so there is no drift left for centering to subtract",
+        "Exact importance weights already detach the score, so the subtracted centering vector has no gradient",
+        "Centering divides by the weights, so exact weights cancel the correction term at every token position",
+        "Exact weights make the sampler's head mass equal to 1, which turns the top-k correction into a no-op"
+      ],
+      "answer_index": 0,
+      "explanation": "Weight first, then center: the subtracted vector is sum_v q_v w_v s_v. With w_v = p_v / q_v it becomes sum_v p_v grad log p_v = grad of sum_v p_v = 0. Truncated, masked or absent weights leave a nonzero remainder, which is where centering earns its place."
+    },
+    {
+      "id": "16.4-016",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "E.2 Mathematics",
+      "question": "With top-k score centering, the engine logs only its k most likely tokens per position. How is the sampler's probability for tokens outside that head estimated?",
+      "options": [
+        "As zero, since tokens outside the head are assumed to be sampled with negligible probability by the engine",
+        "As a uniform share of the remaining mass, spread evenly over every vocabulary token outside the head",
+        "As the trainer's own probability for that token, rescaled so the tail carries the sampler's missing mass",
+        "As the engine's probability recomputed by the trainer in a second forward pass over the full vocabulary"
+      ],
+      "answer_index": 2,
+      "explanation": "The unknown tail is modelled as rho * p_v, with rho = (1 - sum_head q) / (1 - sum_head p), so the trainer's tail shape is rescaled to the sampler's tail mass. Because sum_v p_v s_v = 0, only head tokens then appear in the correction. This is an approximation, since the real sampler tail need not have the trainer's shape; a falling head mass means it is doing more of the work."
+    },
+    {
+      "id": "16.4-017",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "Debugging exercise",
+      "question": "After adding top-k score centering, a run computes coef = q_head - rho * train_head.exp() and then correction = (coef * train_head).sum(-1). Training diverges. What is the bug?",
+      "options": [
+        "q_head is taken from the engine before temperature, so the coefficients describe the wrong sampling distribution",
+        "The correction should be multiplied into the clipped GRPO surrogate rather than the plain policy-gradient loss",
+        "The head should be chosen from the trainer's top-k tokens, not the engine's, so the two sets of ids must match",
+        "coef depends on trainer probabilities that are not detached, so backprop adds a term not in the estimator"
+      ],
+      "answer_index": 3,
+      "explanation": "coef must be a constant: train_head.exp() (and possibly rho) carries gradient, so autograd differentiates the coefficient too and adds a spurious term. Compute p_head and rho from detached values or detach coef, then check that a full-vocabulary head reproduces exact centering. The other options are real mistakes in general but would not explain this code."
+    },
+    {
+      "id": "16.4-018",
+      "chapter": "16.4",
+      "chapter_name": "Training–inference mismatch",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-04.md",
+      "section": "E.5 From scratch: llmre.rl.score_centering",
+      "question": "Why can score centering alone be a weaker choice than centering composed with importance weights when the sampler is far from the trainer, such as with very stale rollouts?",
+      "options": [
+        "Centering doubles the variance of the gradient whenever the sampler and the trainer have different head mass",
+        "Centering requires the sampler and the trainer to share weights, which stale rollouts by definition violate",
+        "The leftover covariance is measured under the sampler, so tokens it rarely picks get little signal",
+        "The centered score grows without bound as the mismatch grows, so updates eventually overflow in bf16"
+      ],
+      "answer_index": 2,
+      "explanation": "Centering removes drift but keeps Cov_q(R, s_y), computed under the sampler q. When q is far from the trainer, that covariance can point away from the on-policy direction; in a toy, its cosine with the true gradient fell to 0.378 at a large bias. Marek and Ryabinin report that under staleness centering composed with importance sampling beat centering alone."
+    },
+    {
+      "id": "16.5-001",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "1. Intuition: what an RL prompt needs",
+      "question": "In RL with verifiable rewards (RLVR), what does each training row minimally need to contain?",
+      "options": [
+        "A prompt plus one high-quality reference demonstration for the model to imitate",
+        "A prompt plus two ranked model answers and a human judgment of which is better",
+        "A prompt plus a way for a program to check any answer the model produces",
+        "A prompt plus a learned reward model fine-tuned on human ratings of answers"
+      ],
+      "answer_index": 2,
+      "explanation": "An RLVR row needs neither a demonstration (as in SFT) nor a pair with a judgment (as in preference data). The model writes its own answers during training, so the data only has to make checking possible: a final value to compare, unit tests to run, or constraints to verify. A learned reward model is exactly what verifiable rewards replace."
+    },
+    {
+      "id": "16.5-002",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "1. Intuition: what an RL prompt needs",
+      "question": "In an RLVR math set, why is a row with a wrong reference answer worse than having no row at all?",
+      "options": [
+        "The verifier punishes correct answers, actively training the model away from them",
+        "It adds only small random noise to the reward, which averages out over many steps",
+        "It lowers the pass rate slightly, so the difficulty filter keeps a few extra prompts",
+        "It forces the trainer to raise the KL penalty, which slows down learning on all rows"
+      ],
+      "answer_index": 0,
+      "explanation": "When the reference is wrong, a correct answer fails the comparison and gets reward 0, while answers matching the wrong reference are rewarded. That is a systematic push toward wrong answers, not noise that averages out. Public sets were built by scraping, OCR and model generation, so some references are wrong and must be spot-checked."
+    },
+    {
+      "id": "16.5-003",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "3. Is the answer checkable? The verifiability filter",
+      "question": "Why should multiple-choice problems with a letter answer be dropped from an RLVR prompt set, even when the letter is correct?",
+      "options": [
+        "A single letter is too short for math-verify to parse into a SymPy expression reliably",
+        "A policy can earn reward by guessing one time in four or five, with no real reasoning",
+        "Letter answers make the completions too short, so the GRPO group mean is unstable",
+        "Multiple-choice problems are always copies of benchmark items and cause contamination"
+      ],
+      "answer_index": 1,
+      "explanation": "A letter can be guessed correctly one time in four or five without any reasoning, so the reward stops being a signal of correct reasoning and starts rewarding guessing strategies. The issue is not parsing: a letter is trivially string-matched. That is why both labelled MCQ rows and letters that slip past the labels are filtered out."
+    },
+    {
+      "id": "16.5-004",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "3. Is the answer checkable? The verifiability filter",
+      "question": "A single-answer math verifier sees three gold answers: `x_1=-9, x_2=2`, `(2, 3)` and `C`. Which should a verifiability filter keep?",
+      "options": [
+        "All three, because each one is a correct reference answer that a string can match",
+        "Only `x_1=-9, x_2=2`, because equations are the easiest form to verify symbolically",
+        "Only `C`, because a single letter is the simplest and least ambiguous string to match",
+        "Only `(2, 3)`, because a comma inside brackets is one value, unlike the other two"
+      ],
+      "answer_index": 3,
+      "explanation": "A comma inside brackets denotes one answer, such as a point or an interval, so `(2, 3)` is kept. A top-level comma means several answers that one string match cannot grade, so `x_1=-9, x_2=2` is dropped. `C` is a multiple-choice letter, which rewards guessing."
+    },
+    {
+      "id": "16.5-005",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "3. Is the answer checkable? The verifiability filter",
+      "question": "When building an RLVR math set, why drop a row whose gold answer the `math-verify` library cannot parse?",
+      "options": [
+        "The verifier will mark every response to that problem wrong, including correct ones",
+        "Unparseable answers are always proofs, which belong in a separate proof-writing set",
+        "Parsing failures crash the trainer, so the whole RL run stops at that batch's step",
+        "The row will be counted as too easy by the difficulty filter and skew its statistics"
+      ],
+      "answer_index": 0,
+      "explanation": "If the reference cannot be parsed, no prediction can ever match it, so every response, correct or not, gets reward 0. The row then gives no useful signal and can punish correct reasoning. Checking that every kept gold answer parses is a cheap final step of the verifiability filter."
+    },
+    {
+      "id": "16.5-006",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "4. Difficulty: why the right prompts are the ones the model sometimes solves",
+      "question": "With GRPO using G = 8 samples per prompt, a prompt has pass rate p = 0.9. Roughly what share of its groups produce no gradient?",
+      "options": [
+        "About 10%, the share of groups that contain at least one wrong answer",
+        "About 43%, the chance that all eight samples come back correct together",
+        "About 1%, since mixed groups are by far the most likely outcome here",
+        "About 90%, because each advantage is scaled down by the pass rate p"
+      ],
+      "answer_index": 1,
+      "explanation": "A group gives no signal when all rewards are equal, because then every r_i minus the mean is 0 and all advantages are 0. The probability is p^G + (1-p)^G = 0.9^8 + 0.1^8, about 0.430, so 43%. Those groups still cost the full price of generating eight long answers."
+    },
+    {
+      "id": "16.5-007",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "4.4 Measuring difficulty, and the noise in the measurement",
+      "question": "A prompt has true pass rate 0.05. Its pass rate is estimated from k = 8 samples and prompts with 0 of 8 correct are dropped. What happens?",
+      "options": [
+        "It is kept almost always, because eight samples are enough to see one success",
+        "It is dropped about one time in twenty, matching the 5% pass rate of the prompt",
+        "It is dropped about two times in three, although it would sometimes give signal",
+        "It is kept and marked too easy, because the estimate is biased upward at small k"
+      ],
+      "answer_index": 2,
+      "explanation": "The chance of zero successes in 8 samples is 0.95^8, about 0.66, so the prompt is usually dropped as too hard even though it would sometimes produce a mixed group. The estimate is noisy, not biased upward. Larger k (Skywork-OR1 used 16 for math) and re-estimating during training both reduce this loss."
+    },
+    {
+      "id": "16.5-008",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "4.5 What the published recipes do",
+      "question": "Skywork-OR1 ships difficulty scores measured on three model sizes instead of one difficulty per problem. Why?",
+      "options": [
+        "The three scores are averaged into one difficulty value to reduce measurement noise",
+        "Each size was trained on different problems, and the scores record which ones they were",
+        "Larger models need longer prompts, so every size is paired with its own problem subset",
+        "Whether a problem gives signal depends on the pass rate of the specific model trained"
+      ],
+      "answer_index": 3,
+      "explanation": "Difficulty is a property of a (prompt, model) pair, not of a prompt. In a 5,000-problem sample the 32B model solved 43% of problems every time versus 15% for the 1.5B model, so their useful subsets differ greatly. Filter with the model you are about to train and refilter as it improves."
+    },
+    {
+      "id": "16.5-009",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "4.5 What the published recipes do",
+      "question": "What did POLARIS report about how aggressively to filter math prompts by the trained model's 8-sample pass rate?",
+      "options": [
+        "Removing only the 8/8 problems helped; removing all above 4/8 left too little data",
+        "Removing all problems above 4/8 helped most, because hard problems give more signal",
+        "Removing both 0/8 and 8/8 problems made no measurable difference to the final model",
+        "Keeping only problems at exactly 4/8 worked best, since that maximises group variance"
+      ],
+      "answer_index": 0,
+      "explanation": "POLARIS measured pass rate from 8 samples of the model being trained. Dropping just the always-solved problems helped, but dropping everything above 4/8 left too little data and hurt. Their target distribution keeps most problems on the hard side without discarding the set."
+    },
+    {
+      "id": "16.5-010",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "4.5 What the published recipes do",
+      "question": "What does DAPO's dynamic sampling do to keep GRPO batches useful?",
+      "options": [
+        "Before training, it drops every prompt the base model solves in all 16 samples",
+        "During training, it oversamples prompts and discards all-correct or all-wrong groups",
+        "During training, it raises the temperature on prompts whose groups are all correct",
+        "Before training, it repeats hard prompts about 100 times so they appear more often"
+      ],
+      "answer_index": 1,
+      "explanation": "Dynamic sampling works online: it over-samples prompts and throws away any whose group has identical rewards, until the batch is filled with prompts that carry signal. The pre-training filter with 16 samples describes Skywork-OR1. The roughly 100-fold repetition is a flaw of the original DAPO-Math-17k file, not a technique."
+    },
+    {
+      "id": "16.5-011",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "3. Is the answer checkable? The verifiability filter",
+      "question": "Why do a math verifier's false negatives, such as rejecting `x = 1/2` against gold `\\frac{1}{2}`, hurt more late in RL training than early?",
+      "options": [
+        "Late in training the learning rate is higher, so each wrong reward moves weights more",
+        "Late in training the KL penalty is off, so verifier errors can no longer be corrected",
+        "Late in training more answers are correct, so the same error punishes more of them",
+        "Late in training answers are shorter, so formatting mismatches become more frequent"
+      ],
+      "answer_index": 2,
+      "explanation": "False negatives scale with the number of correct answers, and a stronger policy writes more correct answers in varied forms. A fixed rejection rate then punishes more correct work and pushes the model toward the narrow formats the verifier accepts rather than toward correctness. False positives, such as accepting the last number in the text, are worse still."
+    },
+    {
+      "id": "16.5-012",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "5. Shapes and cost",
+      "question": "Why do RL recipes often filter by difficulty once with a cheap model, or reuse shipped difficulty columns, rather than re-measuring everything with the full policy?",
+      "options": [
+        "Pass-rate filtering needs a separate learned reward model, which is costly to train",
+        "Verifying math answers with SymPy takes seconds each, which dominates the total cost",
+        "Shipped difficulty columns are measured on the same model that will be trained later",
+        "Generating N prompts times k samples of long answers can cost days of GPU time"
+      ],
+      "answer_index": 3,
+      "explanation": "The cost is generation: 50,000 prompts with k = 8 and 2,000-token answers is 8e8 tokens, days on one GPU and comparable to a short RL run. Math verification is cheap (milliseconds). Shipped columns were measured on someone else's model, which is why recipes add dynamic sampling during training."
+    },
+    {
+      "id": "16.5-013",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "7. Into TRL's GRPOTrainer",
+      "question": "In TRL 1.17.1, how does `GRPOTrainer` call a custom reward function such as `boxed_answer_reward(completions, solution, **kwargs)`?",
+      "options": [
+        "With completions and every dataset column except prompt as kwargs, expecting one float per completion",
+        "With prompts and completions only, expecting one float per prompt that averages its whole group",
+        "With completions and a gold column fixed by name, expecting one tensor of shape (B, G) per batch",
+        "With tokenized completions and the reference model logits, expecting per-token reward values"
+      ],
+      "answer_index": 0,
+      "explanation": "TRL passes the batch's completions plus every dataset column other than `prompt` as keyword arguments, so a `solution` column arrives as the `solution` argument. It expects one float per completion, or None to skip that function for a sample. Group normalisation into advantages happens inside the trainer, not in the reward function."
+    },
+    {
+      "id": "16.5-014",
+      "chapter": "16.5",
+      "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+      "module": "16",
+      "module_name": "RL for reasoning",
+      "source": "lessons/module-16/lesson-05.md",
+      "section": "Debugging exercise",
+      "question": "A GRPO run on a new math set shows mean reward near 0.92 from step 1, loss near zero, no eval gains after 500 steps, and about 60% of groups with zero reward variance. What is the likely data problem?",
+      "options": [
+        "The verifier accepts the last number in the text, so most answers are false positives",
+        "The prompt set is too easy for this model, so most groups give zero advantage and no gradient",
+        "The set is contaminated with the evaluation benchmark, so the eval cannot show any gain",
+        "The reference answers are wrong, so the verifier rewards incorrect answers most of the time"
+      ],
+      "answer_index": 1,
+      "explanation": "With p near 0.92 and G = 8, p^8 + (1-p)^8 is about 0.51, and prompts at p = 1 push the zero-variance share to the observed 60%. Those groups have zero advantage, so almost nothing is learned. Fix it by dropping prompts solved k/k, adding harder ones, or enabling dynamic sampling; a mean reward near 1 at step 1 is itself the warning sign."
     },
     {
       "id": "17.1-001",

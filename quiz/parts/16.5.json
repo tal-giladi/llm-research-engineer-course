@@ -1,0 +1,254 @@
+[
+ {
+  "id": "16.5-001",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "1. Intuition: what an RL prompt needs",
+  "question": "In RL with verifiable rewards (RLVR), what does each training row minimally need to contain?",
+  "options": [
+   "A prompt plus one high-quality reference demonstration for the model to imitate",
+   "A prompt plus two ranked model answers and a human judgment of which is better",
+   "A prompt plus a way for a program to check any answer the model produces",
+   "A prompt plus a learned reward model fine-tuned on human ratings of answers"
+  ],
+  "answer_index": 2,
+  "explanation": "An RLVR row needs neither a demonstration (as in SFT) nor a pair with a judgment (as in preference data). The model writes its own answers during training, so the data only has to make checking possible: a final value to compare, unit tests to run, or constraints to verify. A learned reward model is exactly what verifiable rewards replace."
+ },
+ {
+  "id": "16.5-002",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "1. Intuition: what an RL prompt needs",
+  "question": "In an RLVR math set, why is a row with a wrong reference answer worse than having no row at all?",
+  "options": [
+   "The verifier punishes correct answers, actively training the model away from them",
+   "It adds only small random noise to the reward, which averages out over many steps",
+   "It lowers the pass rate slightly, so the difficulty filter keeps a few extra prompts",
+   "It forces the trainer to raise the KL penalty, which slows down learning on all rows"
+  ],
+  "answer_index": 0,
+  "explanation": "When the reference is wrong, a correct answer fails the comparison and gets reward 0, while answers matching the wrong reference are rewarded. That is a systematic push toward wrong answers, not noise that averages out. Public sets were built by scraping, OCR and model generation, so some references are wrong and must be spot-checked."
+ },
+ {
+  "id": "16.5-003",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "3. Is the answer checkable? The verifiability filter",
+  "question": "Why should multiple-choice problems with a letter answer be dropped from an RLVR prompt set, even when the letter is correct?",
+  "options": [
+   "A single letter is too short for math-verify to parse into a SymPy expression reliably",
+   "A policy can earn reward by guessing one time in four or five, with no real reasoning",
+   "Letter answers make the completions too short, so the GRPO group mean is unstable",
+   "Multiple-choice problems are always copies of benchmark items and cause contamination"
+  ],
+  "answer_index": 1,
+  "explanation": "A letter can be guessed correctly one time in four or five without any reasoning, so the reward stops being a signal of correct reasoning and starts rewarding guessing strategies. The issue is not parsing: a letter is trivially string-matched. That is why both labelled MCQ rows and letters that slip past the labels are filtered out."
+ },
+ {
+  "id": "16.5-004",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "3. Is the answer checkable? The verifiability filter",
+  "question": "A single-answer math verifier sees three gold answers: `x_1=-9, x_2=2`, `(2, 3)` and `C`. Which should a verifiability filter keep?",
+  "options": [
+   "All three, because each one is a correct reference answer that a string can match",
+   "Only `x_1=-9, x_2=2`, because equations are the easiest form to verify symbolically",
+   "Only `C`, because a single letter is the simplest and least ambiguous string to match",
+   "Only `(2, 3)`, because a comma inside brackets is one value, unlike the other two"
+  ],
+  "answer_index": 3,
+  "explanation": "A comma inside brackets denotes one answer, such as a point or an interval, so `(2, 3)` is kept. A top-level comma means several answers that one string match cannot grade, so `x_1=-9, x_2=2` is dropped. `C` is a multiple-choice letter, which rewards guessing."
+ },
+ {
+  "id": "16.5-005",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "3. Is the answer checkable? The verifiability filter",
+  "question": "When building an RLVR math set, why drop a row whose gold answer the `math-verify` library cannot parse?",
+  "options": [
+   "The verifier will mark every response to that problem wrong, including correct ones",
+   "Unparseable answers are always proofs, which belong in a separate proof-writing set",
+   "Parsing failures crash the trainer, so the whole RL run stops at that batch's step",
+   "The row will be counted as too easy by the difficulty filter and skew its statistics"
+  ],
+  "answer_index": 0,
+  "explanation": "If the reference cannot be parsed, no prediction can ever match it, so every response, correct or not, gets reward 0. The row then gives no useful signal and can punish correct reasoning. Checking that every kept gold answer parses is a cheap final step of the verifiability filter."
+ },
+ {
+  "id": "16.5-006",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "4. Difficulty: why the right prompts are the ones the model sometimes solves",
+  "question": "With GRPO using G = 8 samples per prompt, a prompt has pass rate p = 0.9. Roughly what share of its groups produce no gradient?",
+  "options": [
+   "About 10%, the share of groups that contain at least one wrong answer",
+   "About 43%, the chance that all eight samples come back correct together",
+   "About 1%, since mixed groups are by far the most likely outcome here",
+   "About 90%, because each advantage is scaled down by the pass rate p"
+  ],
+  "answer_index": 1,
+  "explanation": "A group gives no signal when all rewards are equal, because then every r_i minus the mean is 0 and all advantages are 0. The probability is p^G + (1-p)^G = 0.9^8 + 0.1^8, about 0.430, so 43%. Those groups still cost the full price of generating eight long answers."
+ },
+ {
+  "id": "16.5-007",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "4.4 Measuring difficulty, and the noise in the measurement",
+  "question": "A prompt has true pass rate 0.05. Its pass rate is estimated from k = 8 samples and prompts with 0 of 8 correct are dropped. What happens?",
+  "options": [
+   "It is kept almost always, because eight samples are enough to see one success",
+   "It is dropped about one time in twenty, matching the 5% pass rate of the prompt",
+   "It is dropped about two times in three, although it would sometimes give signal",
+   "It is kept and marked too easy, because the estimate is biased upward at small k"
+  ],
+  "answer_index": 2,
+  "explanation": "The chance of zero successes in 8 samples is 0.95^8, about 0.66, so the prompt is usually dropped as too hard even though it would sometimes produce a mixed group. The estimate is noisy, not biased upward. Larger k (Skywork-OR1 used 16 for math) and re-estimating during training both reduce this loss."
+ },
+ {
+  "id": "16.5-008",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "4.5 What the published recipes do",
+  "question": "Skywork-OR1 ships difficulty scores measured on three model sizes instead of one difficulty per problem. Why?",
+  "options": [
+   "The three scores are averaged into one difficulty value to reduce measurement noise",
+   "Each size was trained on different problems, and the scores record which ones they were",
+   "Larger models need longer prompts, so every size is paired with its own problem subset",
+   "Whether a problem gives signal depends on the pass rate of the specific model trained"
+  ],
+  "answer_index": 3,
+  "explanation": "Difficulty is a property of a (prompt, model) pair, not of a prompt. In a 5,000-problem sample the 32B model solved 43% of problems every time versus 15% for the 1.5B model, so their useful subsets differ greatly. Filter with the model you are about to train and refilter as it improves."
+ },
+ {
+  "id": "16.5-009",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "4.5 What the published recipes do",
+  "question": "What did POLARIS report about how aggressively to filter math prompts by the trained model's 8-sample pass rate?",
+  "options": [
+   "Removing only the 8/8 problems helped; removing all above 4/8 left too little data",
+   "Removing all problems above 4/8 helped most, because hard problems give more signal",
+   "Removing both 0/8 and 8/8 problems made no measurable difference to the final model",
+   "Keeping only problems at exactly 4/8 worked best, since that maximises group variance"
+  ],
+  "answer_index": 0,
+  "explanation": "POLARIS measured pass rate from 8 samples of the model being trained. Dropping just the always-solved problems helped, but dropping everything above 4/8 left too little data and hurt. Their target distribution keeps most problems on the hard side without discarding the set."
+ },
+ {
+  "id": "16.5-010",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "4.5 What the published recipes do",
+  "question": "What does DAPO's dynamic sampling do to keep GRPO batches useful?",
+  "options": [
+   "Before training, it drops every prompt the base model solves in all 16 samples",
+   "During training, it oversamples prompts and discards all-correct or all-wrong groups",
+   "During training, it raises the temperature on prompts whose groups are all correct",
+   "Before training, it repeats hard prompts about 100 times so they appear more often"
+  ],
+  "answer_index": 1,
+  "explanation": "Dynamic sampling works online: it over-samples prompts and throws away any whose group has identical rewards, until the batch is filled with prompts that carry signal. The pre-training filter with 16 samples describes Skywork-OR1. The roughly 100-fold repetition is a flaw of the original DAPO-Math-17k file, not a technique."
+ },
+ {
+  "id": "16.5-011",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "3. Is the answer checkable? The verifiability filter",
+  "question": "Why do a math verifier's false negatives, such as rejecting `x = 1/2` against gold `\\frac{1}{2}`, hurt more late in RL training than early?",
+  "options": [
+   "Late in training the learning rate is higher, so each wrong reward moves weights more",
+   "Late in training the KL penalty is off, so verifier errors can no longer be corrected",
+   "Late in training more answers are correct, so the same error punishes more of them",
+   "Late in training answers are shorter, so formatting mismatches become more frequent"
+  ],
+  "answer_index": 2,
+  "explanation": "False negatives scale with the number of correct answers, and a stronger policy writes more correct answers in varied forms. A fixed rejection rate then punishes more correct work and pushes the model toward the narrow formats the verifier accepts rather than toward correctness. False positives, such as accepting the last number in the text, are worse still."
+ },
+ {
+  "id": "16.5-012",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "5. Shapes and cost",
+  "question": "Why do RL recipes often filter by difficulty once with a cheap model, or reuse shipped difficulty columns, rather than re-measuring everything with the full policy?",
+  "options": [
+   "Pass-rate filtering needs a separate learned reward model, which is costly to train",
+   "Verifying math answers with SymPy takes seconds each, which dominates the total cost",
+   "Shipped difficulty columns are measured on the same model that will be trained later",
+   "Generating N prompts times k samples of long answers can cost days of GPU time"
+  ],
+  "answer_index": 3,
+  "explanation": "The cost is generation: 50,000 prompts with k = 8 and 2,000-token answers is 8e8 tokens, days on one GPU and comparable to a short RL run. Math verification is cheap (milliseconds). Shipped columns were measured on someone else's model, which is why recipes add dynamic sampling during training."
+ },
+ {
+  "id": "16.5-013",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "7. Into TRL's GRPOTrainer",
+  "question": "In TRL 1.17.1, how does `GRPOTrainer` call a custom reward function such as `boxed_answer_reward(completions, solution, **kwargs)`?",
+  "options": [
+   "With completions and every dataset column except prompt as kwargs, expecting one float per completion",
+   "With prompts and completions only, expecting one float per prompt that averages its whole group",
+   "With completions and a gold column fixed by name, expecting one tensor of shape (B, G) per batch",
+   "With tokenized completions and the reference model logits, expecting per-token reward values"
+  ],
+  "answer_index": 0,
+  "explanation": "TRL passes the batch's completions plus every dataset column other than `prompt` as keyword arguments, so a `solution` column arrives as the `solution` argument. It expects one float per completion, or None to skip that function for a sample. Group normalisation into advantages happens inside the trainer, not in the reward function."
+ },
+ {
+  "id": "16.5-014",
+  "chapter": "16.5",
+  "chapter_name": "Where RL prompts come from, and how to build a verifiable set",
+  "module": "16",
+  "module_name": "RL for reasoning",
+  "source": "lessons/module-16/lesson-05.md",
+  "section": "Debugging exercise",
+  "question": "A GRPO run on a new math set shows mean reward near 0.92 from step 1, loss near zero, no eval gains after 500 steps, and about 60% of groups with zero reward variance. What is the likely data problem?",
+  "options": [
+   "The verifier accepts the last number in the text, so most answers are false positives",
+   "The prompt set is too easy for this model, so most groups give zero advantage and no gradient",
+   "The set is contaminated with the evaluation benchmark, so the eval cannot show any gain",
+   "The reference answers are wrong, so the verifier rewards incorrect answers most of the time"
+  ],
+  "answer_index": 1,
+  "explanation": "With p near 0.92 and G = 8, p^8 + (1-p)^8 is about 0.51, and prompts at p = 1 push the zero-variance share to the observed 60%. Those groups have zero advantage, so almost nothing is learned. Fix it by dropping prompts solved k/k, adding harder ones, or enabling dynamic sampling; a mean reward near 1 at step 1 is itself the warning sign."
+ }
+]

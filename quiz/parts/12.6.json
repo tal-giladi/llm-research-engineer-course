@@ -1,0 +1,254 @@
+[
+  {
+    "id": "12.6-001",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "1. Intuition: most of a long context gets almost no attention",
+    "question": "In DeepSeek Sparse Attention (DSA), how does the layer decide which past tokens each query attends to, given that true importance is only known after computing attention scores?",
+    "options": [
+      "A small lightning indexer scores every past token cheaply, and each query keeps its top-k tokens for full softmax attention",
+      "A fixed sliding window keeps the most recent k tokens plus a few sink tokens, and softmax attention runs over that fixed window only",
+      "The previous decode step's softmax weights are cached, and each query reuses the k tokens that received the most weight one step earlier",
+      "A learned router assigns each past token to one of k buckets, and each query attends to the centroid of the bucket it hashes into"
+    ],
+    "answer_index": 0,
+    "explanation": "DSA computes scores twice: a cheap lightning indexer (few heads, width 128, ReLU, FP8) scores every past token, then each query keeps the top k = 2048 and runs ordinary softmax attention over just those. The selection is content-based and learned, not a fixed sliding window. It also does not reuse earlier steps' weights or attend to bucket centroids; the selected tokens are attended exactly."
+  },
+  {
+    "id": "12.6-002",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "1. Intuition / callout",
+    "question": "How does DeepSeek Sparse Attention differ from linear attention (e.g. Gated DeltaNet) as a way to make long context cheaper?",
+    "options": [
+      "DSA compresses the past into a fixed-size state like linear attention, but it updates that state with a top-k rule instead of a delta rule",
+      "DSA removes the KV cache entirely and recomputes keys on demand, while linear attention keeps the full cache but reads it in chunks",
+      "DSA keeps exact softmax lookup over a learned subset of tokens, while linear attention replaces exact lookup with a fixed-size summary",
+      "DSA approximates softmax with a kernel feature map over all tokens, while linear attention restricts each query to a local token window"
+    ],
+    "answer_index": 2,
+    "explanation": "Linear attention makes each step cheaper by replacing exact lookup with a fixed-size summary, which is lossy for far-away tokens. DSA keeps exact softmax attention but lets each query look at only k chosen tokens. Its KV cache is still stored in full and grows with T; only the computation and bytes read per step shrink."
+  },
+  {
+    "id": "12.6-003",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "2.2 The lightning indexer",
+    "question": "In the lightning-indexer score $I_{t,s} = \\sum_j w^I_{t,j}\\,\\mathrm{ReLU}(q^I_{t,j} \\cdot k^I_s)$, which statement about its parts is correct?",
+    "options": [
+      "Each indexer head has its own key $k^I_{s,j}$, the weights $w^I_{t,j}$ are softmax-normalized so they sum to one, and $I_{t,s}$ is a probability over s",
+      "The key $k^I_s$ is shared by all indexer heads, the weights $w^I_{t,j}$ can be negative, and $I_{t,s}$ is an unnormalized ranking score",
+      "The key $k^I_s$ is the main attention's key reused directly, the weights $w^I_{t,j}$ are fixed constants, and ReLU normalizes the scores over s",
+      "The query $q^I_{t,j}$ is shared by all indexer heads, the weights $w^I_{t,j}$ must be positive, and $I_{t,s}$ is renormalized with a softmax over s"
+    ],
+    "answer_index": 1,
+    "explanation": "Each token has one indexer key $k^I_s$ (a 128-vector) shared by all indexer heads, so the indexer cache is small. The per-query head weights $w^I_{t,j}$ are projected from the hidden state and can be negative, letting a head vote against a token. ReLU replaces softmax, so there is no normalization over s: $I_{t,s}$ is a ranking score and only its order matters for top-k."
+  },
+  {
+    "id": "12.6-004",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "2.3 Top-k selection and the sparse output",
+    "question": "In DeepSeek Sparse Attention on DeepSeek-V3.2, how is the top-k selection organized across the main attention heads?",
+    "options": [
+      "Each of the 128 main heads makes its own top-k selection, so different heads read different subsets of the latent KV cache at each step",
+      "Selections are made once per sequence block of 2048 tokens, and every query inside the block reuses that block's selected token set",
+      "Heads are split into groups matching the KV groups, and each group of heads makes a separate top-k selection over its own key cache",
+      "One selection is made per query token and shared by all heads, matching MLA's MQA mode where each token has one shared latent KV vector"
+    ],
+    "answer_index": 3,
+    "explanation": "DSA makes one top-k selection per query token, shared by all H main heads. This matches DeepSeek-V3.2 running MLA in MQA mode, with one shared latent key-value vector per token (the g = 1 case of GQA), so a kernel can gather one set of latent rows. Per-head selection is a different design with different kernels and memory traffic."
+  },
+  {
+    "id": "12.6-005",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "2.3 Top-k selection and the sparse output",
+    "question": "Why is DeepSeek Sparse Attention cheaper in prefill even though its lightning indexer still scores all $T(T+1)/2$ causal pairs?",
+    "options": [
+      "Each indexer pair costs $H^I d^I$ MACs in FP8, much less than the main $H(d_{qk}+d_v)$ in bf16, and the main attention scores only about Tk pairs",
+      "The indexer reuses the main attention's query-key dot products, so its quadratic term is free and only the O(Tk) value-weighted sum remains",
+      "The indexer is evaluated only on every 64th query position, so its quadratic term shrinks by a factor of 64 before the main attention runs",
+      "The indexer runs only during training to pick a fixed sparsity pattern, which inference then reuses, so serving never pays a quadratic cost"
+    ],
+    "answer_index": 0,
+    "explanation": "The indexer is still O(T^2), but for DeepSeek-V3.2 each pair costs 64 x 128 = 8,192 MACs in FP8 versus 128 x (576 + 512) = 139,264 in bf16 for the main attention, about 17x cheaper. The expensive main attention now scores about Tk pairs instead of T^2/2. At 128K this gives about 11x fewer prefill attention MACs; the indexer runs at inference for every query, not just in training."
+  },
+  {
+    "id": "12.6-006",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "2.4 Training the indexer: imitate the attention you replace",
+    "question": "Why can't the language-modeling loss alone train the DSA lightning indexer, and what signal is used instead?",
+    "options": [
+      "The indexer has no parameters of its own, so it is trained indirectly through the main attention's query and key projections instead",
+      "The indexer's scores pass through a ReLU that kills all gradients, so it is trained with reinforcement learning on downstream reward",
+      "Top-k selection is piecewise constant so its gradient is zero almost everywhere; the indexer is trained by KL to the head-summed attention",
+      "The LM loss gradient is too large for an FP8 module, so the indexer is trained with a separate MSE loss on the main attention logits"
+    ],
+    "answer_index": 2,
+    "explanation": "The indexer only affects the LM loss through top-k selection, which is piecewise constant: small changes in scores leave the selected set unchanged, so the gradient is zero almost everywhere. DeepSeek instead distills: it sums the main attention's probabilities over heads, L1-normalizes along s, and minimizes KL from that target to Softmax(I_t,:). The indexer has its own projections (idx_q, idx_k, idx_w)."
+  },
+  {
+    "id": "12.6-007",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "2.4 Training the indexer: imitate the attention you replace",
+    "question": "Why does the DSA indexer-training target sum the main attention probabilities over all heads before normalizing?",
+    "options": [
+      "Summing over heads cancels the positional bias that each individual head carries, giving a target that is invariant to token position",
+      "Because one selection is shared by all heads, the target must reflect the total attention mass each past token receives across heads",
+      "Summing makes the target sparse, so the KL divergence only needs to be computed on the few tokens where any head has nonzero weight",
+      "The indexer has exactly one head per main head, so summing aligns each indexer head with the average of its matching main heads"
+    ],
+    "answer_index": 1,
+    "explanation": "DSA makes one selection per query token, shared across all main heads, so the selected set must serve every head at once. The natural target is therefore the total attention mass each past token receives summed across heads, then L1-normalized. A token that one head relies on heavily still gets a large share of that target."
+  },
+  {
+    "id": "12.6-008",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "2.4 Training the indexer: imitate the attention you replace",
+    "question": "In DeepSeek's two-stage conversion of a dense model to DSA, what happens in the dense warm-up stage and why is it needed?",
+    "options": [
+      "Attention stays dense, everything but the indexer is frozen, and only the KL trains, since a random indexer would pick random tokens",
+      "Attention is sparse with k = T, all parameters train on the LM loss, so the main model learns to tolerate sparsity before k is reduced",
+      "The indexer is frozen at its initialization while the main model trains densely, so the main attention can adapt to the indexer's ranking",
+      "Attention stays dense, the indexer is trained on the LM loss through a straight-through estimator, so selection is learned end to end"
+    ],
+    "answer_index": 0,
+    "explanation": "In the warm-up, attention remains dense, every parameter except the indexer is frozen, and only the indexer KL loss trains (1,000 steps, 2.1B tokens). This matters because a random indexer picks random tokens; switching sparsity on immediately would train the main model on garbage contexts. Only afterwards does sparse training switch selection on and train all parameters."
+  },
+  {
+    "id": "12.6-009",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "2.4 Training the indexer / Common mistakes",
+    "question": "During DSA's sparse-training stage, why is the indexer fed a detached copy of the hidden states, `index_scores(x.detach())`?",
+    "options": [
+      "Detaching stops the selection mask from carrying LM gradients into the indexer, which would otherwise make top-k selection unstable",
+      "Detaching casts the hidden states to FP8 for the indexer, which halves the indexer's memory traffic without changing any gradients",
+      "Detaching freezes the indexer's own projections during sparse training, so only the main model learns once selection is switched on",
+      "Without it the KL gradient would flow into the residual stream and train the main model to ease the indexer's job, not predict tokens"
+    ],
+    "answer_index": 3,
+    "explanation": "With x.detach(), the KL loss trains only the indexer's projections and the LM loss trains only the main model, since the boolean selection mask carries no gradient to the indexer anyway. Without the detach, the KL pulls the shared hidden states toward whatever the indexer can predict easily. Detach does not freeze the indexer or change dtype."
+  },
+  {
+    "id": "12.6-010",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "6.1 DeepSeek-V3.2, worked from its config",
+    "question": "At 128K context, what does DeepSeek Sparse Attention save compared with dense attention in DeepSeek-V3.2?",
+    "options": [
+      "It cuts the stored KV cache by about 8x, since only 2048 latent entries per query are kept, while compute per decode step is unchanged",
+      "It cuts compute and bytes read per decode step, but KV storage grows by about 11% because indexer keys are cached next to the full cache",
+      "It cuts compute per decode step by about 13x and the stored KV cache by the same factor, since unselected tokens are evicted permanently",
+      "It cuts prefill compute by about 11x but leaves decode unchanged, because decode must still read every cached key with the main attention"
+    ],
+    "answer_index": 1,
+    "explanation": "DSA never shrinks KV storage: any later query may select any token, so every latent entry is kept, and the indexer adds a 128-byte FP8 key per token per layer (about 11% more). What drops is computation (about 11x in prefill and 13x per decode step at 128K) and bytes read per decode step (about 7.9x per layer). Memory capacity planning still uses the full cache plus the indexer keys."
+  },
+  {
+    "id": "12.6-011",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "6.1 DeepSeek-V3.2 / Exercise: where does DSA start to pay?",
+    "question": "For DeepSeek-V3.2's sizes (main 139,264 MACs per pair, indexer 8,192, k = 2048), how does DSA compare with dense attention at short context?",
+    "options": [
+      "DSA is cheaper at every length, since the indexer's 17x lower per-pair cost alone outweighs the extra top-k selection step it adds",
+      "DSA breaks even near 32K tokens, since below that the FP8 indexer cannot saturate tensor cores and its cost exceeds the main attention's",
+      "Below about 2,200 tokens DSA does more work than dense, so DeepSeek runs a masked dense kernel that simulates DSA for short prefills",
+      "Below 2048 tokens DSA switches to linear attention layers, since selecting all tokens makes softmax attention numerically unstable there"
+    ],
+    "answer_index": 2,
+    "explanation": "Setting a dense decode step equal to a DSA step, 139,264 T = 8,192 T + 2048 x 139,264, gives T = 2,176 tokens. Below that DSA costs more, and for T up to 2048 it selects everything anyway, so the indexer is pure overhead. DeepSeek's paper says it runs a masked dense (MHA-mode) kernel that simulates DSA for short prefills."
+  },
+  {
+    "id": "12.6-012",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "6.1 DeepSeek-V3.2, worked from its config",
+    "question": "At 128K context in DeepSeek-V3.2, which part of DeepSeek Sparse Attention dominates the prefill attention cost, and where does follow-up work focus?",
+    "options": [
+      "The gather of 2048 selected latent rows dominates, so follow-up work focuses on caching gathered rows across neighbouring query positions",
+      "The top-k sort dominates, so follow-up work replaces the exact top-k with an approximate threshold that avoids sorting each score row",
+      "The main attention over 2048 tokens dominates, so follow-up work focuses on shrinking k toward 512 while preserving long-context recall",
+      "The quadratic indexer is about 65% of the MACs, so follow-up work targets the indexer, for example reusing one layer's selection later"
+    ],
+    "answer_index": 3,
+    "explanation": "At 128K, the indexer is about 65% of DSA's prefill attention MACs because it is the only part still quadratic; the main attention is O(Tk). That is why much follow-up work targets the indexer, for example reusing one layer's selection in the next few layers. Gathering and top-k are real costs but not the dominant MACs."
+  },
+  {
+    "id": "12.6-013",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "Common mistakes",
+    "question": "In a from-scratch DSA implementation, what goes wrong if the indexer scores are not set to $-\\infty$ above the diagonal before calling `topk`?",
+    "options": [
+      "A query can select future tokens, so training loss looks excellent because the model sees the answer it is supposed to predict",
+      "Topk returns duplicate indices for early rows, so the scatter into the selection mask silently drops some of the causal positions",
+      "The ReLU in the indexer turns the future scores negative, so they are never selected and the only cost is some wasted compute",
+      "The KL loss becomes infinite on future positions, so training diverges immediately and the error is caught on the first step"
+    ],
+    "answer_index": 0,
+    "explanation": "If future positions are not masked before top-k, the indexer can select tokens after t, leaking the answer. The training loss then looks excellent for the wrong reason. The reference masks with triu before topk and then also ANDs the selection with a lower-triangular mask, so early rows drop the -inf future slots that topk must pick when t + 1 < k."
+  },
+  {
+    "id": "12.6-014",
+    "chapter": "12.6",
+    "chapter_name": "Sparse attention: DeepSeek Sparse Attention",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-06.md",
+    "section": "7. Side by side, and when to keep dense attention",
+    "question": "What is the main silent failure mode of DeepSeek Sparse Attention on long-context tasks?",
+    "options": [
+      "The indexer cache overflows HBM at 1M tokens, so the serving engine silently truncates the oldest tokens from the selection pool",
+      "FP8 indexer scores saturate at long context, so all far tokens tie and top-k silently falls back to selecting the most recent tokens",
+      "The answer lives in a token the indexer did not select, and nothing in the output signals that the needed token was left out",
+      "The sparse softmax over k tokens becomes too peaked, so the output silently collapses onto the single highest-scoring selected token"
+    ],
+    "answer_index": 2,
+    "explanation": "DSA keeps exact recall of a far token only if the indexer selects it. When a query's answer lives in an unselected token, the output is simply wrong and nothing flags that the token was dropped. That is why dense attention remains the reference that sparse models are measured against."
+  }
+]

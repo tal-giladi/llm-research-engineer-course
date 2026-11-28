@@ -1,0 +1,254 @@
+[
+  {
+    "id": "08.7-001",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "1. Intuition: the decode step pays for bytes, so store fewer bytes",
+    "question": "Why does weight-only post-training quantization to 4 bits speed up batch-1 decoding of a 7B LLM?",
+    "options": [
+      "Small-batch decode time is set by the weight bytes streamed from HBM, so fewer bytes give a shorter step",
+      "Integer matmuls in 4 bits run four times as many operations per cycle as bf16 matmuls on the tensor cores",
+      "Quantized weights let the KV cache be skipped entirely, so attention no longer reads past keys and values",
+      "Fewer bits per weight reduce the number of layers that must be executed for each newly generated token"
+    ],
+    "answer_index": 0,
+    "explanation": "At small batch the decode step reads every weight once and does little arithmetic per byte, so its time is roughly bytes / bandwidth. Storing weights in 4 instead of 16 bits cuts those bytes about 4x. W4A16 kernels still run an fp16 matmul, so the gain comes from memory traffic, not faster integer arithmetic."
+  },
+  {
+    "id": "08.7-002",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.1 The integer grid: scale and zero-point",
+    "question": "In symmetric (absmax) b-bit quantization of a group of weights w, how is the scale s chosen?",
+    "options": [
+      "s = (max_j w_j − min_j w_j) / (2^b − 1), so every one of the 2^b levels spans the observed range",
+      "s = max_j |w_j| / (2^(b−1) − 1), so the largest magnitude in the group lands on the top integer code",
+      "s = mean_j |w_j| / (2^(b−1) − 1), so the typical weight in the group lands near the top integer code",
+      "s = std_j(w_j) / (2^(b−1) − 1), so roughly one standard deviation of the weights maps to the top code"
+    ],
+    "answer_index": 1,
+    "explanation": "Symmetric quantization uses s = max|w| / q_max with q_max = 2^(b−1) − 1, then q = clamp(round(w/s)) and the dequantized value is s·q. The (max − min)/(2^b − 1) rule is the asymmetric grid, which also stores a zero-point. Using the mean or standard deviation would clip the largest weights."
+  },
+  {
+    "id": "08.7-003",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.1 The integer grid: scale and zero-point",
+    "question": "In asymmetric int4 quantization with scale s and zero-point z, which formula correctly dequantizes a stored code q?",
+    "options": [
+      "ŵ = s · q, since the zero-point only affects how the codes are chosen and not how they are read back",
+      "ŵ = s · q − z, subtracting the zero-point after rescaling so real 0 maps back to the value zero",
+      "ŵ = (q − z) / s, dividing the shifted code by the scale to recover the original real-valued weight",
+      "ŵ = s · (q − z), subtracting the zero-point code first and then multiplying by the scale"
+    ],
+    "answer_index": 3,
+    "explanation": "The zero-point z is the integer code that represents real 0, so the dequantized value is s(q − z). Forgetting the zero-point and computing s·q shifts every weight by s·z, a common bug. Dividing by s inverts the wrong direction, since codes were obtained as round(w/s) + z."
+  },
+  {
+    "id": "08.7-004",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.1 The integer grid: scale and zero-point",
+    "question": "A weight matrix has one row whose entries are about 100x larger than all others. Why does per-tensor int4 quantization fail badly while per-output-channel int4 does not?",
+    "options": [
+      "Per-tensor quantization must use an asymmetric grid, which cannot represent rows with mixed signs well",
+      "Per-channel quantization stores the outlier row in fp16 and quantizes only the remaining ordinary rows",
+      "The single shared scale is set by the outlier, so the small weights in every other row round to zero",
+      "Per-tensor quantization clips the outlier row at the top code, destroying the most important feature"
+    ],
+    "answer_index": 2,
+    "explanation": "Rounding error is up to s/2 and s is set by the largest |w| in the group. One outlier makes the per-tensor step so large that every small weight in the other rows rounds to 0. Per-channel gives each row its own scale, confining the damage to the outlier's own row; nothing is kept in fp16."
+  },
+  {
+    "id": "08.7-005",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.2 The objective: output error on calibration inputs",
+    "question": "For one output row w of a linear layer with calibration inputs X (N × d_in) and weight error δ = ŵ − w, what is the squared output error?",
+    "options": [
+      "δᵀ H δ with H = X Xᵀ, an N × N matrix over token positions measuring how similar the positions are",
+      "‖δ‖² · trace(H) with H = Xᵀ X, so every weight coordinate is scaled by the same total input energy",
+      "δᵀ H δ with H = Xᵀ X, a d_in × d_in matrix whose diagonal is input size and off-diagonal is correlation",
+      "‖δ‖² with no dependence on X, since rounding each weight to the nearest level minimizes the output error"
+    ],
+    "answer_index": 2,
+    "explanation": "‖Xŵ − Xw‖² = δᵀXᵀXδ = δᵀHδ with H = XᵀX of shape (d_in, d_in), shared by every row. H_jj = Σ x_nj² measures how large input j is and H_jk how correlated inputs j and k are. Round-to-nearest only minimizes ‖δ‖ per coordinate and ignores H, which is why it can leave error on the table."
+  },
+  {
+    "id": "08.7-006",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.3 GPTQ: quantize one column, compensate the rest",
+    "question": "What does GPTQ do immediately after rounding column i of a weight matrix?",
+    "options": [
+      "It subtracts e·U_ij from each not-yet-quantized column j > i, with U the upper Cholesky factor of H⁻¹",
+      "It re-runs round-to-nearest on all earlier columns using a scale refit to include the new rounding error",
+      "It adds the rounding error e to the bias of the layer so the mean output on calibration data is unchanged",
+      "It subtracts e·L_ij from each not-yet-quantized column j > i, where L is the lower Cholesky factor of H"
+    ],
+    "answer_index": 0,
+    "explanation": "GPTQ quantizes columns left to right and, with e = (w_i − quant(w_i))/U_ii, updates w_j ← w_j − e·U_ij for j > i, applied to all rows at once. U must come from the inverse Hessian, H⁻¹ = UᵀU. Using a factor of H itself gets the sign of the correlations wrong, so errors add instead of cancelling."
+  },
+  {
+    "id": "08.7-007",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.3 GPTQ: quantize one column, compensate the rest",
+    "question": "Under what condition does GPTQ produce exactly the same result as round-to-nearest?",
+    "options": [
+      "When the group size equals the full row width, so every column of the row shares a single scale",
+      "When the Hessian H = XᵀX is diagonal, so the Cholesky factor of H⁻¹ is diagonal as well",
+      "When the bit width is 8 or more, because the rounding errors are then too small to be compensated",
+      "When the calibration set has fewer token positions than the layer has input features, making H singular"
+    ],
+    "answer_index": 1,
+    "explanation": "With uncorrelated inputs H is diagonal, so H⁻¹ and its Cholesky factor U are diagonal, U_ij = 0 for j > i, and no compensation is applied. Group size and bit width do not remove the compensation step. A singular H is handled with damping λ = 0.01·mean(diag H), not by falling back to RTN."
+  },
+  {
+    "id": "08.7-008",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "3. Worked examples with tiny numbers",
+    "question": "On correlated inputs, GPTQ can yield quantized weights with a larger weight error ‖ŵ − w‖² than round-to-nearest. Why is that not a contradiction?",
+    "options": [
+      "GPTQ deliberately uses a coarser grid than round-to-nearest so that it can save extra bits on its scales",
+      "GPTQ measures weight error after damping H, so its reported weight error is inflated by the damping term",
+      "The larger weight error only appears on the last column, which GPTQ leaves unquantized in full precision",
+      "GPTQ minimizes the output error δᵀHδ, so correlated weight errors that cancel in the output are fine"
+    ],
+    "answer_index": 3,
+    "explanation": "GPTQ keeps the outputs close, not the weights. In a 2-weight example with correlation 0.9, RTN gives weight error 0.08 and output error 0.152, while GPTQ gives weight error 0.13 but output error 0.022, about 7x lower, on the same grid. This is why quantized models should be judged by output error, KL, or accuracy, never by weight error."
+  },
+  {
+    "id": "08.7-009",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.4 AWQ: give the important channels a finer grid",
+    "question": "How does AWQ protect weights that multiply input channels with large activations, without mixed-precision kernels?",
+    "options": [
+      "It keeps those salient weight columns in fp16 and packs only the remaining columns into int4 codes",
+      "It multiplies those weight columns by s_j > 1 before rounding and folds 1/s_j into the previous op",
+      "It assigns those weight columns a separate group with its own zero-point so their codes become asymmetric",
+      "It runs a gradient-based fine-tune of those weight columns on calibration data after the initial rounding"
+    ],
+    "answer_index": 1,
+    "explanation": "Because xWᵀ = (x ⊘ s)(W diag(s))ᵀ exactly, AWQ quantizes W diag(s) and divides by s afterwards, so channels with s_j > 1 get a finer effective grid. The x ⊘ s is folded into the preceding norm gain or linear layer, so it is free at inference. Keeping salient weights in fp16 is the option AWQ avoids; there is no gradient and no Hessian inverse."
+  },
+  {
+    "id": "08.7-010",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.4 AWQ: give the important channels a finer grid",
+    "question": "How does AWQ choose its per-channel scales s, and why can its result never be worse than round-to-nearest on the calibration set?",
+    "options": [
+      "s is the inverse Hessian diagonal raised to α, and α = 1 reproduces round-to-nearest exactly in the search",
+      "s is learned by gradient descent from s = 1, and the first iterate of the descent is round-to-nearest",
+      "s_j = mean|x_j|^α with α grid-searched in [0, 1), and α = 0 gives s = 1, which is round-to-nearest",
+      "s_j = max|w_j|^α with α grid-searched in [0, 1), and α = 1 gives s = 1, which is round-to-nearest"
+    ],
+    "answer_index": 2,
+    "explanation": "AWQ sets s_j to the mean absolute activation of channel j raised to α, normalized so max s · min s = 1, and grid-searches about 20 values of α for the smallest output error. Since α = 0 makes every s_j = 1, plain RTN is one candidate in the search. The scales come from activations, not weights, and no gradients or Hessian inverses are used."
+  },
+  {
+    "id": "08.7-011",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "2.5 Block floating point: MXFP4",
+    "question": "What characterizes the MXFP4 microscaling format?",
+    "options": [
+      "Blocks of 32 FP4 E2M1 elements share one power-of-two scale stored as an 8-bit exponent (E8M0)",
+      "Blocks of 128 int4 elements share one fp16 scale plus one fp16 zero-point stored next to the codes",
+      "Each FP4 E2M1 element carries its own 4-bit exponent, so no scale is stored for any block of weights",
+      "Blocks of 32 int4 elements share one fp8 E4M3 scale that is learned during the calibration pass"
+    ],
+    "answer_index": 0,
+    "explanation": "MXFP4 stores elements in E2M1, which hold ±{0, 0.5, 1, 1.5, 2, 3, 4, 6}, with one shared 2^e scale per block of 32 stored as E8M0. A power-of-two scale is applied as an exponent addition, which is why hardware supports it natively. Its non-uniform levels, denser near zero, suit bell-shaped weight distributions better than an even int4 grid."
+  },
+  {
+    "id": "08.7-012",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "3. Worked examples with tiny numbers",
+    "question": "How many bits per weight does int4 symmetric quantization with group size 128 and one fp16 scale per group actually cost?",
+    "options": [
+      "4.0 bits, because the fp16 scales are stored on the CPU and never counted in the GPU checkpoint",
+      "4.5 bits, because each group stores both an fp16 scale and an fp16 zero-point next to its codes",
+      "5.0 bits, because the packed codes are padded to int32 words that hold only six 4-bit codes each",
+      "4.125 bits, because one 16-bit scale per 128 weights adds 0.125 bits to each 4-bit code"
+    ],
+    "answer_index": 3,
+    "explanation": "Codes cost 4 bits each and one fp16 scale per 128 weights adds 16/128 = 0.125 bits, so 4.125 bits; with an fp16 zero-point too it is 4.25. For a 7B model that is about 3.61 GB versus 14 GB in bf16. The 4.5 figure would be group size 64 with both a scale and a zero-point."
+  },
+  {
+    "id": "08.7-013",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "6. What the production tools do, and what it costs",
+    "question": "Why can a W4A16 (int4 weights, 16-bit activations) model be no faster, or even slower, than bf16 at large batch size?",
+    "options": [
+      "At large batch the KV cache is also stored in int4, and dequantizing it dominates the step time",
+      "At large batch the step is compute-bound, and W4A16 runs the same fp16 FLOPs plus unpacking work",
+      "At large batch the int4 codes no longer fit in the L2 cache, so every weight is read from HBM twice",
+      "At large batch the scales must be recomputed per request, adding a full calibration pass per step"
+    ],
+    "answer_index": 1,
+    "explanation": "W4A16 unpacks int4 codes to fp16 in registers and runs an ordinary fp16 matmul, so it saves bytes but not FLOPs. At small batch the step is memory-bound and follows the bytes; at large batch it is compute-bound, so the unpacking overhead can make it slower. Saving compute requires low-bit activations too (W8A8, FP8, FP4)."
+  },
+  {
+    "id": "08.7-014",
+    "chapter": "08.7",
+    "chapter_name": "Post-training quantization: int8/int4, GPTQ, AWQ",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-07.md",
+    "section": "6. What the production tools do, and what it costs",
+    "question": "What distinguishes quantization-aware training (QAT) from post-training quantization (PTQ)?",
+    "options": [
+      "QAT rounds a finished model using a few hundred calibration sequences, while PTQ needs a full training run",
+      "QAT quantizes only the activations, while PTQ quantizes only the weights of a finished model to 4 bits",
+      "QAT simulates rounding during training with straight-through gradients, so the weights adapt to the grid",
+      "QAT keeps an fp32 master copy during inference, while PTQ discards it and serves only the integer codes"
+    ],
+    "answer_index": 2,
+    "explanation": "QAT simulates quantization in the forward pass during training and passes gradients through the rounding with a straight-through estimator, so the weights settle where rounding hurts least. PTQ never changes training: it rounds a finished model in minutes using calibration data. A model card saying MXFP4 (QAT) therefore makes a different claim from one offering a GPTQ int4 checkpoint."
+  }
+]
