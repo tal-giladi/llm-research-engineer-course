@@ -142,19 +142,42 @@ The full file is [`llmre.training.fused_ce`](../../code/src/llmre/training/fused
 **Chunk over positions, gradients in forward.** A custom `torch.autograd.Function` whose forward loops over row chunks, computes the loss *and* the gradients, and saves only `grad_h` and `grad_w`:
 
 ```python
-for s in range(0, N, chunk_size):
-    e = min(s + chunk_size, N)
-    hc = h[s:e].to(acc)                       # (n, C)
-    z = hc @ w32.t()                          # (n, V)  the only big tensor
-    lse = torch.logsumexp(z, dim=-1)          # (n,)
-    z_y = z[rows, safe_t[s:e]]                # (n,)
-    loss_sum = loss_sum + ((lse - z_y) * v).sum()
-    g = torch.exp(z - lse[:, None])           # softmax, (n, V)
-    g[rows, safe_t[s:e]] -= 1.0               # minus onehot
-    g *= (v / n_valid)[:, None]               # mask + GLOBAL mean
-    grad_h[s:e] = g @ w32                     # (n, C)
-    grad_w += g.t() @ hc                      # (V, C), accumulated over chunks
+# ---- setup, once for all chunks ----
+W = weight.float()                          # (V, C) LM head, fp32 accumulation
+is_real = targets != ignore_index           # (N,) False for padding positions
+num_real = max(int(is_real.sum()), 1)       # loss is the mean over ALL real tokens, not per chunk
+tgt = torch.where(is_real, targets, 0)      # (N,) padding -> index 0 so indexing never fails
+
+total_loss = 0.0
+grad_h = torch.zeros(N, C)                  # dL/dh, filled one chunk of rows at a time
+grad_w = torch.zeros(V, C)                  # dL/dW, summed over chunks
+
+# ---- one chunk of n = chunk_size rows at a time ----
+for start in range(0, N, chunk_size):
+    end = min(start + chunk_size, N)        # last chunk may be shorter
+    h_c = h[start:end].float()              # (n, C)   hidden states of this chunk
+    t_c = tgt[start:end]                    # (n,)     their target ids
+    mask = is_real[start:end].float()       # (n,)     1 = real token, 0 = padding
+    rows = torch.arange(end - start)        # (n,)     0..n-1, pairs each row with its target
+
+    # forward: loss of this chunk
+    logits = h_c @ W.t()                    # (n, V)   the only big tensor, one chunk of it
+    lse = torch.logsumexp(logits, dim=-1)   # (n,)     log of the softmax denominator
+    target_logit = logits[rows, t_c]        # (n,)     z_y for each row
+    total_loss += ((lse - target_logit) * mask).sum()
+
+    # gradient, right now, while logits are still in memory
+    g = torch.exp(logits - lse[:, None])    # (n, V)   softmax probabilities p
+    g[rows, t_c] -= 1.0                     # (n, V)   p - onehot(y)
+    g *= (mask / num_real)[:, None]         # zero the padding rows, divide by the GLOBAL count
+    grad_h[start:end] = g @ W               # (n, V) @ (V, C) -> (n, C)
+    grad_w += g.t() @ h_c                   # (V, n) @ (n, C) -> (V, C)
+    # logits and g are freed here; the next chunk reuses the memory
+
+loss = total_loss / num_real
 ```
+
+The real file does the same thing with shorter names (`acc` for the accumulation dtype, `v` for `mask`, `n_valid` for `num_real`).
 
 `backward` only multiplies the saved gradients by the upstream scalar `grad_out`. This works because the loss is the last operation. Computing the gradient early costs nothing extra: backward would have needed the same softmax anyway.
 
