@@ -4,6 +4,10 @@ How the course evolves. Changes happen at most once a week, only when a developm
 bar in [the weekly review protocol](research/PROTOCOL-weekly.md). New material extends the
 existing lessons; it never replaces them. "No curriculum changes this week" is a normal entry.
 
+## 2026-W48 (2026-11-29, weekly review)
+
+- Added **an advanced extension on optimizer-aware sharding for Muon to [09.2](lessons/module-09/lesson-02.md)**: why Newton-Schulz on FSDP row shards is not Muon's update, worked by hand on a 2×2 shear; what the gather-and-scatter workaround costs ($2\frac{W-1}{W}$ of every matrix per step); the Shard, Owned and BlockShard placements of TorchTitan's FlexShard; assigning whole matrices to ranks with longest-processing-time first and Graham's $\tfrac43 - \tfrac1{3W}$ bound; block-aligned shards for FP8 all-gathers; and the memory arithmetic of EUROPA's 951.9B Muon run, with Yandex's AliceAI report as an independent implementation. With `code/src/llmre/distributed/owned_sharding.py`, `code/tests/test_owned_sharding.py` and `code/experiments/owned_sharding_costs.py`, plus 8 quiz questions. Sections 1–6 of 09.2 and all existing code are unchanged. [Review](research/weekly/2026-W48.md).
+
 ## 2026-W47 (2026-11-22, weekly review)
 
 - Added **[12.6 · Sparse attention: DeepSeek Sparse Attention (lightning indexer + top-k)](lessons/module-12/lesson-06.md)**: why dense attention costs $O(T^2)$ and what sparsity can and cannot remove; the lightning indexer score and top-k key selection, worked by hand on four tokens; training the indexer by KL to the head-summed attention (dense warm-up, then sparse training with a detached input); a from-scratch `DSAttention` that reduces exactly to 12.3's GQA when nothing is dropped; DeepSeek-V3.2's per-layer cost at 4K-128K context (about 11× fewer prefill and 13× fewer decode multiply-adds at 128K, no saving in KV storage); and GLM-5 and Kimi K3.1 Pro as further adopters. With `code/src/llmre/attention/sparse.py`, `code/tests/test_sparse_attention.py` and `code/experiments/dsa_indexer_warmup.py`. No existing lesson or code was changed. [Review](research/weekly/2026-W47.md).

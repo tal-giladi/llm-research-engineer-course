@@ -2,7 +2,7 @@
 
 - **Topic ID:** bitwise-deterministic-training
 - **Status:** WAIT
-- **Next review:** 2026-11-29
+- **Next review:** 2026-12-06
 - **Course change:** none
 - **Candidates:** C-20261009-05, C-20261025-01, C-20261118-01
 
@@ -18,13 +18,18 @@ Making pretraining runs byte-for-byte reproducible at thousands of GPUs: ordered
 ## Evidence (added 2026-11-22)
 
 - https://arxiv.org/abs/2611.21584 — CertiSum (Rhyner, Gao, de Lasa, Durvasula, Vijaykumar; U. Toronto / Vector Institute): FP32 accumulation of MXFP4 products is order-independent when every partial sum fits the 24-bit significand; outputs are certified by a bound and the rest recomputed exactly. 200-step Qwen3-8B-Base runs bit-identical across MI350X and GB200 and across DP/TP/CP layouts; +11.8-60.5% step latency over non-exact MXFP4 (authors). No code found. A hand-checkable teaching angle for 07.3: summation order matters only when a partial sum rounds.
+- https://github.com/NVIDIA/Megatron-LM/pull/7262 — 'Add mcore-determinism-debug skill', merged into main 2026-10-30 (verified 2026-11-29): fingerprint every op in two supposedly bit-identical runs and diff the traces; recommends `torch.hash_tensor` with chunking because whole-tensor reductions can miss permutations; labeled docs-only.
+- https://arxiv.org/abs/2611.28830 — 'hidden sensitivity' in pretraining: a 1e-5 weight perturbation gives 35.7% top-1 disagreement after 200 steps at near-identical loss (authors; daily 2026-11-22), a teaching point for why bitwise reproducibility is needed for debugging.
 
 ## What would change the decision
 
 PR #7262 merged, or a second framework/lab documenting a comparable determinism workflow. A debugging-methodology extension of 07.3 (reproducibility) would then fit, with a toy fingerprinting exercise.
+
+Update 2026-11-29: trigger met. Queued behind the MTP foundation and FLy; candidate content: a toy fingerprint-and-diff exercise on the course GPT and CertiSum's 'summation order matters only when a partial sum rounds' argument.
 
 ## History
 
 - 2026-10-11 — WAIT — useful engineering methodology but single-vendor and its central tool is an unmerged PR — weekly/2026-W41.md — candidates C-20261009-05
 - 2026-10-25 — WAIT — TorchTitan now documents comparable determinism work (a second framework), and batch invariance for RL is taught in the new 16.4; the pretraining fingerprint-and-trace workflow itself is still single-vendor; next review date unchanged — weekly/2026-W43.md — candidates C-20261025-01
 - 2026-11-22 — WAIT (evidence added, review date unchanged) — CertiSum (C-20261118-01, U. Toronto/Vector) is a third, independent group documenting bitwise-identical training, across AMD/NVIDIA and DP/TP/CP layouts in MXFP4; no code or framework integration yet; judge at the scheduled 2026-11-29 review — weekly/2026-W47.md — candidates C-20261118-01
+- 2026-11-29 — WAIT — both halves of the stated bar are now met (Megatron-LM PR #7262, the determinism-debug skill, merged 2026-10-30, docs-only; TorchTitan and CertiSum as further groups); qualifies as a 07.3 extension (fingerprint-and-trace debugging, order-independent accumulation) and waits only for the one-ADD budget — weekly/2026-W48.md

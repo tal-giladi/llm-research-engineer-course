@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 4713,
+  "count": 4721,
   "questions": [
     {
       "id": "00.1-001",
@@ -44623,6 +44623,150 @@
       ],
       "answer_index": 0,
       "explanation": "ZeRO/FSDP shard memory across data-parallel workers but every worker still computes every layer in full. When a single layer's weights, compute, or activations are too large for one device, the math itself must be split: within matmuls (tensor parallelism), across layers (pipeline), or across experts (expert parallelism)."
+    },
+    {
+      "id": "09.2-060",
+      "chapter": "09.2",
+      "chapter_name": "ZeRO & FSDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-02.md",
+      "section": "Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29) / E.1 Intuition",
+      "question": "Under FSDP's even row sharding, why can each rank update its own slice of a matrix with AdamW but not with the Muon optimizer?",
+      "options": [
+        "AdamW's update is elementwise, while Muon's Newton-Schulz step makes every output entry depend on every entry of the whole matrix.",
+        "AdamW keeps two state buffers per parameter, and those buffers are what allow its updates to be split across ranks without error.",
+        "Muon runs its Newton-Schulz iteration in bfloat16, and bfloat16 rounding differs between ranks unless the matrix is first gathered.",
+        "Muon needs the full gradient of the model on every rank, so it can only run after an all-reduce rather than a reduce-scatter."
+      ],
+      "answer_index": 0,
+      "explanation": "AdamW computes each new parameter value from that entry's own gradient and moments, so any split of the entries works. Muon orthogonalizes the whole update matrix, which mixes all entries, so a rank holding only some rows cannot compute its part correctly. The buffer count and the bfloat16 dtype are not what forces the matrix to be whole."
+    },
+    {
+      "id": "09.2-061",
+      "chapter": "09.2",
+      "chapter_name": "ZeRO & FSDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-02.md",
+      "section": "Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29) / E.2 Mathematics",
+      "question": "The matrix U = [[1, 1], [0, 1]] is row-sharded over two ranks, and each rank runs Newton-Schulz only on its own row. What comes out?",
+      "options": [
+        "Rows [0.894, 0.447] and [-0.447, 0.894], which is exactly the orthogonal polar factor of U that a single process would compute.",
+        "Rows [0.707, 0.707] and [0, 1], which each have unit length but are 45 degrees apart, so the stacked update is not orthogonal.",
+        "Rows [1, 0] and [0, 1], because Newton-Schulz on a single row maps it to the nearest standard basis vector of the same length.",
+        "Rows [0.5, 0.5] and [0, 1], because each rank divides by the Frobenius norm of the full matrix before the iteration starts."
+      ],
+      "answer_index": 1,
+      "explanation": "A 1-by-n matrix has a single singular direction, so orthogonalizing it only normalizes the row: [1,1]/sqrt(2) and [0,1]. Their dot product is 0.707, so they are not orthogonal. The correct polar factor, a rotation with rows [0.894, 0.447] and [-0.447, 0.894], needs the whole matrix."
+    },
+    {
+      "id": "09.2-062",
+      "chapter": "09.2",
+      "chapter_name": "ZeRO & FSDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-02.md",
+      "section": "Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29) / E.2 Mathematics",
+      "question": "With W data-parallel ranks and row sharding, Muon gathers each m-by-n matrix at an owner rank, orthogonalizes it and scatters the result back. About how many elements cross between ranks per matrix in that optimizer step?",
+      "options": [
+        "About mn/W elements, because each rank sends only its own shard once and the owner keeps the orthogonalized result to itself.",
+        "About W times mn elements, because every rank must receive the complete orthogonalized matrix before the next forward pass.",
+        "About (W-1)/W times mn elements, because the scatter of the result can reuse the buffers that the earlier gather allocated.",
+        "About 2(W-1)/W times mn elements, because the other ranks' rows travel to the owner and their rows of the result travel back."
+      ],
+      "answer_index": 3,
+      "explanation": "The owner already holds 1/W of the rows, so (W-1)/W of the matrix is gathered to it, and the same fraction of the result is scattered back, giving 2(W-1)/W times mn. Under the Owned placement this optimizer-step traffic is zero, because the owner holds the whole matrix and its momentum."
+    },
+    {
+      "id": "09.2-063",
+      "chapter": "09.2",
+      "chapter_name": "ZeRO & FSDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-02.md",
+      "section": "Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29) / E.3 Three placements",
+      "question": "A team moves its Muon matrices from FSDP row shards to an Owned placement, where each rank holds whole matrices. Which communication does this remove?",
+      "options": [
+        "The all-gather of the weights before each layer's forward pass, because every matrix now lives whole on its owner rank.",
+        "The gradient reduction after backward, because each owner computes the complete gradient of its own matrices locally.",
+        "The gather and scatter inside the optimizer step, because each owner can run Newton-Schulz on its own whole matrices.",
+        "The MoE token all-to-all between experts, because whole-expert ownership places every expert's tokens on a single rank."
+      ],
+      "answer_index": 2,
+      "explanation": "Every rank still needs the full weights for its own forward and backward pass, so weights must still reach all ranks, and gradients must still be reduced, now to the owner. Only the extra gather and scatter that Muon's whole-matrix Newton-Schulz needed under row sharding disappear. The expert all-to-all is a separate expert-parallel cost."
+    },
+    {
+      "id": "09.2-064",
+      "chapter": "09.2",
+      "chapter_name": "ZeRO & FSDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-02.md",
+      "section": "Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29) / E.4 Who owns which matrix",
+      "question": "Matrices with Newton-Schulz costs 3, 3, 2, 2, 2 are assigned to 2 ranks with the longest-processing-time-first (LPT) rule. What happens?",
+      "options": [
+        "LPT reaches a makespan of 6, the optimum, because sorting by cost always balances two ranks perfectly when the total is even.",
+        "LPT reaches a makespan of 7 against an optimum of 6, which is exactly Graham's worst-case ratio of 7/6 for two ranks.",
+        "LPT reaches a makespan of 8, because both size-3 matrices go to the first rank before any size-2 matrix is placed.",
+        "LPT reaches a makespan of 6 only if ties are broken toward the higher rank id; otherwise it fails and gives 9."
+      ],
+      "answer_index": 1,
+      "explanation": "LPT places 3 and 3 on different ranks, then the three 2s go to the least-loaded rank in turn, giving loads 7 and 5. The optimum puts both 3s together (6) and the three 2s together (6). The ratio 7/6 equals Graham's bound 4/3 - 1/(3W) for W = 2, so the bound is tight."
+    },
+    {
+      "id": "09.2-065",
+      "chapter": "09.2",
+      "chapter_name": "ZeRO & FSDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-02.md",
+      "section": "Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29) / E.6 BlockShard",
+      "question": "A 512-row weight is quantized to FP8 in 128-row blocks and evenly sharded over 3 ranks (171, 171 and 170 rows). Why does this hurt an FP8 all-gather?",
+      "options": [
+        "FP8 values cannot be sent through NCCL at all, so any shard that holds FP8 data has to be converted back to BF16 first.",
+        "Even shards make every rank's FP8 block scale identical, which removes the per-block precision that FP8 training depends on.",
+        "The 170-row shard is not divisible by 8, so the FP8 tensor cores on that rank fall back to a slower matrix-multiply path.",
+        "The boundaries at rows 171 and 342 cut two blocks, so their scales need an extra collective or the weights go out in BF16."
+      ],
+      "answer_index": 3,
+      "explanation": "Each block's scale is computed from the whole block, so a block split across two ranks cannot be quantized by either rank alone. Block-aligned shards (256, 128 and 128 rows) cut no block, which lets ranks gather FP8 directly at about half the bytes of BF16. The price is less even memory per rank."
+    },
+    {
+      "id": "09.2-066",
+      "chapter": "09.2",
+      "chapter_name": "ZeRO & FSDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-02.md",
+      "section": "Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29) / E.8 At scale",
+      "question": "In the published 951.9B-parameter MoE run that used Muon for about 99.5% of parameters on 384-way sharding, roughly how much fp32 optimizer state falls to each rank, compared with all-AdamW?",
+      "options": [
+        "About 10 GB with Muon against about 20 GB with AdamW, because Muon keeps one fp32 buffer per parameter and AdamW keeps two.",
+        "About 20 GB with Muon against about 10 GB with AdamW, because Muon keeps a momentum buffer and an orthogonalized copy of it.",
+        "About 2.5 GB in both cases, because optimizer state is sharded the same way whichever optimizer updates the parameters.",
+        "About 40 GB with Muon against about 80 GB with AdamW, because the fp32 master weights count as optimizer state for both."
+      ],
+      "answer_index": 0,
+      "explanation": "Muon stores one fp32 momentum buffer (4 bytes per parameter), AdamW two (8 bytes). (0.995 x 4 + 0.005 x 8) x 951.9e9 bytes / 384 is about 10 GB, against 8 x 951.9e9 / 384, about 19.8 GB, for AdamW. The post says removing the second state was instrumental in fitting 65,536-token sequences."
+    },
+    {
+      "id": "09.2-067",
+      "chapter": "09.2",
+      "chapter_name": "ZeRO & FSDP",
+      "module": "9",
+      "module_name": "Distributed training",
+      "source": "lessons/module-09/lesson-02.md",
+      "section": "Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29) / E.8 At scale",
+      "question": "During a large FSDP run, allocations retry and fail at about 70% memory use although 20 GiB or more of HBM is free. Which cause did the published 1T-parameter run identify?",
+      "options": [
+        "Activation checkpointing kept every layer's inputs in HBM, so the free memory reported by the allocator was already promised to them.",
+        "The CUDA caching allocator keeps a pool per stream, and memory cached by FSDP's side streams cannot serve the compute stream.",
+        "NCCL reserved a fixed 20 GiB communication buffer at startup, which the allocator reports as free but never hands out.",
+        "Muon's Newton-Schulz iteration allocated bfloat16 temporaries that the allocator counted as free only after the optimizer step."
+      ],
+      "answer_index": 1,
+      "explanation": "Memory freed on one CUDA stream is reused only by that stream. FSDP's side streams held 27.3 GiB with only 6.4 GiB in use, so the compute stream could not get a 4 GiB block. Running the all-gather setup on the compute stream (unshard_async_op) cut peak reserved memory from 88.1 to 74.6 GiB."
     },
     {
       "id": "09.3-001",

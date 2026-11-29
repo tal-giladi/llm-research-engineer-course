@@ -1,8 +1,8 @@
 # Sharpening tax: RL post-training trades pass@k coverage for pass@1
 
 - **Topic ID:** rl-sharpening-tax
-- **Status:** WAIT
-- **Next review:** 2026-11-29
+- **Status:** REJECT
+- **Next review:** n/a
 - **Course change:** none
 - **Candidates:** C-20261003-02, C-20261031-02
 
@@ -20,7 +20,10 @@ Across 14 base/post-trained pairs on agentic benchmarks, base models with a ligh
 
 Independent reproduction of the agentic result or PTGS adoption in an RL stack; then a short extension of F.1 or 16.2 with the metric as an exercise.
 
+Reopen on an independent reproduction of the agentic sharpening-tax result, or PTGS adoption in an RL stack.
+
 ## History
 
 - 2026-10-04 — WAIT — broad single-paper evaluation of an effect the course partly covers; no reproduction — weekly/2026-W40.md — candidates C-20261003-02
 - 2026-11-01 — WAIT — a theoretical single-author paper now supports the empirical one; still no independent reproduction; next review date unchanged — weekly/2026-W44.md — candidates C-20261031-02
+- 2026-11-29 — REJECT — no independent reproduction of the agentic result and no PTGS adoption after eight weeks; the underlying point (RL raises pass@1 while pass@k at large k can fall) is already discussed in the course — weekly/2026-W48.md

@@ -4,7 +4,7 @@
 - **Status:** ADD
 - **Next review:** n/a
 - **Course change:** lessons/module-17/lesson-04.md (appended 'Advanced extension: multi-teacher on-policy distillation (added 2026-11-08)'); code/src/llmre/reasoning/mopd.py; code/tests/test_mopd.py; code/experiments/mopd_two_domains.py
-- **Candidates:** C-20261031-01, C-20261107-01
+- **Candidates:** C-20261031-01, C-20261107-01, C-20261126-01
 
 ## Summary
 
@@ -19,6 +19,7 @@ Several domain-specialist teachers (often RL-trained from the student's own SFT 
 - Same blog lists MOPD-style stages in Mistral Large 4, LFM2.5, MiMo-V2.6, Kimi K3, Nemotron 3 Ultra, DeepSeek-V4, GLM-5 (company claims, not checked card by card).
 - https://arxiv.org/abs/2610.38095 (Nemotron 3.5), https://arxiv.org/abs/2607.20062 (Solar Open 2), https://arxiv.org/abs/2609.00791 (Instella-MoE) — further model reports with MOPD (company claims; verified in W44).
 - NVIDIA NeMo RL MOPD recipe (docs.nvidia.com/nemo/rl/latest/about/algorithms/mopd.html) seen in search results with a stop-gradient teacher-minus-student log-prob advantage; host not reachable from the review session, not linked from the lesson.
+- https://github.com/huggingface/trl/releases/tag/v1.19.0 — TRL v1.19.0 (25 Nov 2026, verified 2026-11-29): stable `DistillationTrainer` "takes a dict of teachers, and each example's `teacher_id` column picks the one that scores its completion"; also `environment_factory` with the `GRPOTrainer` contract. Docs (https://huggingface.co/docs/trl/main/en/distillation_trainer, per the daily record): shared vocabulary required, each teacher prepared like a single teacher under ZeRO-3, no FSDP with a teacher mapping (maintainer documentation; C-20261126-01).
 
 ## What would change the decision
 
@@ -28,3 +29,4 @@ n/a (added). A later review could extend the section with Open-MOPD's gap-aware 
 
 - 2026-11-01 — WAIT — broad multi-lab adoption found in this review; natural 17.4 extension; deferred only for the one-ADD budget; next review next week — weekly/2026-W44.md — candidates C-20261031-01
 - 2026-11-08 — ADD — exact formulation published (MiMo-V2-Flash §4.4), a controlled comparison paper, an independent academic reproduction (Open-MOPD), two framework implementations (TRL experimental trainer, NeMo RL recipe) and many company reports; meets 17.4's own stated extension condition; added as an advanced extension of 17.4 — weekly/2026-W45.md — candidates C-20261031-01, C-20261107-01
+- 2026-11-29 — ADD — evidence added, no course change: TRL v1.19.0 moves multi-teacher OPD into the stable DistillationTrainer (dict of teachers, per-row teacher_id, environment_factory); the 17.4 extension's mechanism is unchanged, so a pointer update to the stable trainer is left for the next time 17.4 is extended — candidates C-20261126-01 — weekly/2026-W48.md

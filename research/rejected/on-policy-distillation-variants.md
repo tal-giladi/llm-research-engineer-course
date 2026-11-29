@@ -1,8 +1,8 @@
 # On-policy distillation variants: co-evolving teacher (DCE/SRCL) and same-family scaling laws
 
 - **Topic ID:** on-policy-distillation-variants
-- **Status:** WAIT
-- **Next review:** 2026-11-29
+- **Status:** REJECT
+- **Next review:** n/a
 - **Course change:** none (the base technique is taught in lesson 17.4)
 - **Candidates:** C-20260928-02, C-20261001-02, C-20261008-01, C-20261010-01, C-20261011-04, C-20261012-02, C-20261013-02, C-20261014-03, C-20261015-04, C-20261024-01, C-20261101-01, C-20261102-03, C-20261103-04, C-20261104-04, C-20261106-03, C-20261111-01
 
@@ -34,6 +34,8 @@ Two specific extensions of on-policy distillation: a teacher that improves along
 
 Independent reproduction of the teacher-scale saturation result, or adoption of a co-evolving-teacher loop in a public training stack or technical report, would make either a short extension of 17.4.
 
+Synthesis 2026-11-29. The live, adopted parts of OPD are in the course (17.4 single-teacher OPD, 17.4 multi-teacher extension). The rest of the family splits into four mechanisms (teacher adaptation, teacher intervention, feedback/token selection, scaling and data regime), each with only single-paper evidence. Reopen a specific variant only with an independent reproduction or adoption in a public training stack or model report; open it as a new, mechanism-named topic rather than reviving this umbrella file. This week's further variants (Muted Distillation 2611.28445, VOPD 2611.30325, CARE-OPD 2611.34756, Uni-MOPD 2611.34397, rollout reuse 2611.26803, DWE 2611.27131) stay as C-class lines.
+
 ## History
 
 - 2026-10-04 — WAIT — single-paper variants of a technique now taught in 17.4; no reproduction or adoption — weekly/2026-W40.md — candidates C-20260928-02, C-20261001-02
@@ -43,3 +45,4 @@ Independent reproduction of the teacher-scale saturation result, or adoption of 
 - 2026-11-01 — WAIT — an eleventh single-paper OPD variant (self-distillation from a weakened copy); code released but no reproduction; next review date unchanged — weekly/2026-W44.md — candidates C-20261101-01
 - 2026-11-08 — WAIT — four more single-paper variants without code or reproduction (now fifteen); the multi-teacher branch was promoted separately this week; at the 2026-11-29 review resolve the family with a synthesis (group by mechanism: teacher adaptation, teacher intervention, feedback selection, scaling) and REJECT variants that have stayed unreproduced, instead of accumulating entries — weekly/2026-W45.md — candidates C-20261102-03, C-20261103-04, C-20261104-04, C-20261106-03
 - 2026-11-15 — WAIT — an OPD robustness study (not a variant) folded in for the 2026-11-29 synthesis; single paper with code; date unchanged — weekly/2026-W46.md — candidates C-20261111-01
+- 2026-11-29 — REJECT — resolved with the synthesis W45 asked for: sixteen single-paper variants grouped by mechanism (teacher adaptation: DCE/SRCL, TESD, SPTA; teacher intervention: ATI-OPD, BranchOPD, CriticOPD; feedback/token selection: DIAL-OPD, AOPD, NP-OPD, EvoOPD, WISD, PR-OPD; scaling and data regime: same-family scaling, Semi-OPD, skills-not-knowledge, mismatch budget); none has been reproduced or adopted, and a 132-run study found no self-distillation variant consistently beating GRPO; the adopted branch (MOPD) is already in 17.4 — weekly/2026-W48.md
