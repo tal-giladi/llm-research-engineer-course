@@ -308,6 +308,32 @@ What is wrong, and when does it happen to give the right answer?
 
 Each chunk is averaged over *its own* valid count, then chunks are averaged with equal weight. That is the mean of means, which equals the global mean only when every chunk has the same number of valid tokens. With prompt masking, a chunk that is mostly prompt has few valid tokens, and each of them is over-weighted. A chunk that is all prompt returns NaN (0/0) and poisons the loss. Fix: sum per-row losses (`reduction="sum"`) and divide once by the global valid count, as `chunked_linear_cross_entropy` does (`g *= (v / n_valid)`). This is the same "normalize by what?" question as Dr. GRPO's length normalization ([F.2](lessons/frontier/update-02.md)) and gradient accumulation ([07.2](lessons/module-07/lesson-02.md)).
 
+The fixed loop. Two changes: each chunk returns the **sum** of its token losses instead of their mean, and the division happens **once**, by the number of scored tokens in the whole batch.
+
+```python
+# Count the scored (non -100) tokens in the WHOLE batch, once, before the loop.
+n_valid = (y != -100).sum().clamp_min(1)          # scalar; clamp avoids 0/0 if all masked
+
+total = 0.0
+for start in range(0, N, chunk_size):
+    end = start + chunk_size
+    logits_chunk = h[start:end] @ W.t()          # (chunk_size, V)
+    labels_chunk = y[start:end]                  # (chunk_size,)
+    # reduction="sum": add up the losses of the scored tokens in this chunk.
+    # -100 rows add exactly 0, so an all-prompt chunk adds 0 (not NaN).
+    chunk_sum = F.cross_entropy(logits_chunk, labels_chunk,
+                                ignore_index=-100, reduction="sum")
+    total = total + chunk_sum
+# One division by the global count: every scored token has weight 1 / n_valid,
+# no matter which chunk it landed in.
+loss = total / n_valid
+```
+
+Tiny check. Labels `[-100, -100, -100, 5 | 3, 7, 2, 9]` with `chunk_size = 4`, and say every scored token has loss 1.0. Chunk 1 has one scored token, chunk 2 has four.
+
+- Buggy: chunk means are 1.0 and 1.0, so the loss is $(1.0 + 1.0)/2 = 1.0$. That looks right only because all losses are equal. Make the lone token in chunk 1 cost 3.0 instead and you get $(3.0 + 1.0)/2 = 2.0$, while the true mean over 5 tokens is $(3 + 4)/5 = 1.4$. The single token in the prompt-heavy chunk got half the total weight.
+- Fixed: sums are 3.0 and 4.0, so the loss is $(3.0 + 4.0)/5 = 1.4$, the same as `F.cross_entropy` on the full unchunked logits.
+
 </details>
 
 ## Common mistakes
