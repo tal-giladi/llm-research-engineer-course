@@ -49,6 +49,10 @@ GPU memory, GPU-hours, whether CPU-only works) for any lesson with a real comput
 `python -m http.server 8080` from repo root, open http://localhost:8080.
 Run code: `cd code && pip install -e . && pytest`.
 
+## Commit policy
+After every change in this repo, commit and push right away without asking. The only exception:
+when Tal asks you to "explain me", just explain and change nothing.
+
 ## Status / handoff
 Progress and any gaps are tracked in `TODO_FOR_TAL.md`. Commit + push after each module so
 partial work is always preserved.
