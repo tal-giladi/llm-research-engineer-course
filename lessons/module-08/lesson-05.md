@@ -282,11 +282,24 @@ Forward: `loss = (((lse - z_y) + lam * lse**2) * valid).sum() / n_valid`. Backwa
 A colleague's chunked loss matches `F.cross_entropy` on unmasked data but is wrong on SFT batches where prompts are masked with `-100`:
 
 ```python
-loss = 0.0
-for s in range(0, N, n):
-    chunk = F.cross_entropy(h[s:s+n] @ W.t(), y[s:s+n], ignore_index=-100)  # mean per chunk
-    loss = loss + chunk
-loss = loss / math.ceil(N / n)
+# h: (N, d)  final hidden states, one row per token. The transformer already ran
+#            over the full sequence, so every row has seen its whole context.
+# W: (V, d)  LM-head weight (V = vocabulary size)
+# y: (N,)    target token ids; prompt positions are -100 (not scored)
+# chunk_size: rows per chunk; we never build the full (N, V) logits at once
+
+num_chunks = math.ceil(N / chunk_size)
+total = 0.0
+for start in range(0, N, chunk_size):
+    end = start + chunk_size
+    logits_chunk = h[start:end] @ W.t()          # (chunk_size, V)
+    labels_chunk = y[start:end]                  # (chunk_size,)
+    # Default reduction="mean": divides by the number of NON -100 labels
+    # in THIS chunk only.
+    chunk_mean = F.cross_entropy(logits_chunk, labels_chunk, ignore_index=-100)
+    total = total + chunk_mean
+# Average the per-chunk means.
+loss = total / num_chunks
 ```
 
 What is wrong, and when does it happen to give the right answer?
