@@ -170,6 +170,26 @@ $$
 
 The clipped gradient has norm exactly $1$ (the cap) and points the same way as $[3, 4]$ (still the $3\!:\!4$ ratio). A gradient already under the threshold — say $[0.1, 0.2]$ with norm $\approx 0.22 < 1$ — would be left untouched.
 
+**Example with a negative component.** Now take $g = [-6, 8]$ with the same $c = 1.0$. The norm squares every component first, so the minus sign disappears inside it:
+
+$$
+\lVert g\rVert = \sqrt{(-6)^2 + 8^2} = \sqrt{36 + 64} = \sqrt{100} = 10.
+$$
+
+Since $10 > 1$, the scale factor is $c/\lVert g\rVert = 1/10 = 0.1$. The factor is always positive (a positive $c$ divided by a positive norm), so multiplying by it shrinks each component toward zero but **never flips its sign**:
+
+$$
+g \leftarrow [-6, 8]\cdot 0.1 = [-0.6, 0.8], \qquad \lVert[-0.6, 0.8]\rVert = \sqrt{0.36 + 0.64} = 1.
+$$
+
+What happens to the negative gradient: $-6$ becomes $-0.6$. It stays negative, so the optimizer still pushes that parameter the same way (with $\theta \leftarrow \theta - \eta g$, a negative gradient means the parameter goes *up*). Only the size of the push shrinks, by the same factor $0.1$ as the positive component. The ratio $-6 : 8 = -0.6 : 0.8$ is kept, so the direction of the whole vector is unchanged. A negative component counts toward the norm exactly as much as a positive one of the same size: $[-6, 8]$, $[6, -8]$ and $[6, 8]$ all have norm $10$ and all get scaled by $0.1$.
+
+| component | before (× 0.1) | after | sign |
+|---|---|---|---|
+| $g_1$ | $-6$ | $-0.6$ | stays negative |
+| $g_2$ | $8$ | $0.8$ | stays positive |
+| norm | $10$ | $1$ | — |
+
 ### 4.3 The from-scratch implementation
 
 `code/src/llmre/optim/clip.py`:
