@@ -11,3 +11,9 @@ Basic definitions in my own words.
 **FlashAttention** — breaking the attention operations (Q·Kᵀ, softmax, × V) into smaller tiles so fusion can be applied to them (they are too big for regular fusion).
 
 **Grouped-query attention** — several query heads share one key/value head, so the KV cache gets much smaller with almost no loss in quality.
+
+**Warmup** — start training with a tiny learning rate and ramp it up over the first steps, so early random updates don't blow the model up.
+
+**Weight decay** — shrink every weight a little toward zero at each step, so weights don't grow huge and the model generalizes better.
+
+**Gradient clipping** — if the whole gradient's norm is above a limit, scale it down to that limit, so one bad batch can't make a giant update.
