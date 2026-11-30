@@ -21,6 +21,13 @@ last_verified: "2026-11-28"
 
 # 09.4 · Summary: batches, accumulation, and DDP
 
+<div class="prereq">
+<p><strong>Prerequisites:</strong> <a href="#/lessons/module-07/lesson-02">07.2 · Micro-batch, global batch, grad accumulation</a> and <a href="#/lessons/module-09/lesson-01">09.1 · Data parallelism, all-reduce, DDP</a>.</p>
+<p><strong>You will learn:</strong> how to tell a batch, a micro-batch, an accumulation window and a data-parallel shard apart; how to compute the global batch from micro-batch size, accumulation steps and world size; and where <code>model.no_sync()</code>, the optimizer step and gradient clipping go in a DDP accumulation loop.</p>
+<p><strong>Why this matters for ML:</strong> every large training config sets these three knobs together, and getting one wrong silently changes the effective batch size, wastes communication, or clips the wrong gradient. This page puts them side by side so the loop reads as one picture.</p>
+</div>
+
+
 Three separate mechanisms decide how many examples go into one weight update: the micro-batch size (what one forward/backward pass sees), gradient accumulation (how many passes each worker adds up before stepping), and data parallelism (how many workers contribute their sums). This page puts the three side by side, with one running example, so that a line like "use `model.no_sync()` for the first A−1 micro-batches" reads as obvious rather than as a new idea.
 
 ## The three questions

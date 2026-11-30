@@ -19,6 +19,13 @@ last_verified: "2026-11-27"
 
 # 16.1 · From PPO to GRPO
 
+<div class="prereq">
+<p><strong>Prerequisites:</strong> <a href="#/lessons/module-15/lesson-01">15.1 · Bradley-Terry &amp; the reward model</a> (where a reward score comes from) and <a href="#/lessons/module-15/lesson-02">15.2 · Using the reward model: policy gradient &amp; PPO</a> (policy, advantage, critic, the probability ratio and the clipped objective).</p>
+<p><strong>You will learn:</strong> who decides what earns a reward and how a verifier applies that rule; how GRPO replaces PPO's learned critic with the mean and spread of rewards in a group of answers to the same prompt; which policy probabilities are cached at sampling time and which are recomputed during training; and how to trace one clipped GRPO update on CPU, including spotting a missing gradient.</p>
+<p><strong>Why this matters for ML:</strong> GRPO is the update rule behind DeepSeekMath and DeepSeek-R1 and the default starting point for RL on reasoning. Dropping the critic removes a whole second transformer's weights, gradients and optimizer state, which is a large part of why RL on large models became affordable.</p>
+</div>
+
+
 Imagine training a model to answer “3 + 4”. You choose what earns a reward. The model tries several answers, a checker scores each one, and you use those scores to make successful answers more likely. Group Relative Policy Optimization (GRPO) tells you how to turn those attempts into an update. Follow one group through the loop and you can account for every number the optimizer uses.
 
 ## Who decides what earns a reward?
