@@ -529,7 +529,7 @@
     "module_name": "ML / PyTorch foundations",
     "source": "lessons/module-00/lesson-01.md",
     "section": "4. Property two — .dtype",
-    "question": "Which dtype is described as the standard for training large models?",
+    "question": "In mixed-precision training of large models, which dtype is the standard compute dtype (used for the matmuls and activations)?",
     "options": [
       "float16",
       "bfloat16",
