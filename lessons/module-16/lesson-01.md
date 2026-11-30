@@ -25,8 +25,23 @@ last_verified: "2026-11-27"
 <p><strong>Why this matters for ML:</strong> GRPO is the update rule behind DeepSeekMath and DeepSeek-R1 and the default starting point for RL on reasoning. Dropping the critic removes a whole second transformer's weights, gradients and optimizer state, which is a large part of why RL on large models became affordable.</p>
 </div>
 
-
 Imagine training a model to answer “3 + 4”. You choose what earns a reward. The model tries several answers, a checker scores each one, and you use those scores to make successful answers more likely. Group Relative Policy Optimization (GRPO) tells you how to turn those attempts into an update. Follow one group through the loop and you can account for every number the optimizer uses.
+
+## GRPO: the overall process
+
+Before any math, here is the whole loop in plain language. The rest of the lesson zooms in on each step.
+
+1. **Set up three things.** A **policy** model, the one you are training. A frozen **reference** model, usually a copy of the policy's starting checkpoint (often the SFT model), which never changes. A **reward mechanism** that turns an answer into a score: either a trained reward model or an automatic verifier, such as a function that checks a math answer.
+2. **Take a batch of prompts** from your prompt dataset.
+3. **Generate a group per prompt.** For each prompt, let the policy write several answers, for example 8. Those answers to the same prompt form one **group**. While generating, save the probability the policy gave each generated token. These are the **“old policy” probabilities**: a fixed record of how likely each answer was when it was written.
+4. **Score every answer** with the reward mechanism. Each answer gets one number.
+5. **Compute advantages inside each group.** Compare each answer's score with the other answers to the *same* prompt. Better than the group average gives a positive advantage. Worse gives a negative one. No separate critic network is needed.
+6. **Compute the loss and update the policy.** The loss combines three ingredients: the advantages, the ratio of the *current* policy's token probabilities to the saved *old* ones, and a penalty for drifting too far from the reference model. Backpropagate and step the optimizer. You may split the batch into several minibatches, or make a few update passes over the same answers, before moving on. The old probabilities stay fixed during those passes. Only the current ones are recomputed.
+7. **Repeat with fresh samples.** Take the next batch of prompts and generate *new* answers with the *updated* policy. Old answers are not reused once you move on. The same prompt may come up again in a later batch, and then it gets a brand-new group.
+
+**Reward-model training is a separate preparation step.** If you use a reward model, you train it beforehand on human preference data ([15.1](../module-15/lesson-01.md)) and then freeze it. During GRPO it only scores answers. It is not updated. With a verifier there is nothing to train at all.
+
+The toy below uses 4 answers per group instead of 8, and it leaves out the reference penalty, so you can follow every number by hand.
 
 ## Who decides what earns a reward?
 
