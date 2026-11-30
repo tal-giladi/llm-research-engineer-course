@@ -1,0 +1,38 @@
+[
+  {
+    "id": "G.1-001",
+    "chapter": "G.1",
+    "chapter_name": "Rules of thumb",
+    "module": "G",
+    "module_name": "General",
+    "source": "lessons/module-08/lesson-01.md",
+    "section": "Matmul cost rule of thumb",
+    "question": "By the standard rule of thumb, how many FLOPs does the matrix multiplication (a, b) @ (b, c) cost?",
+    "options": [
+      "a·b·c, one FLOP per multiply-add",
+      "2·(a·b + b·c), two FLOPs per input element",
+      "2·a·b·c, a multiply and an add per term",
+      "2·a·c, two FLOPs per output element"
+    ],
+    "answer_index": 2,
+    "explanation": "The output has a·c cells, and each one is a dot product of length b: b multiplies plus about b adds, so roughly 2b FLOPs per cell and 2·a·b·c in total. a·b·c counts only the multiplies (a fused multiply-add still counts as 2 FLOPs). 2·a·c ignores the length-b dot product behind every output cell, and 2·(a·b + b·c) counts input sizes, which is the memory-traffic formula, not the compute one. Example: (4, 3) @ (3, 5) = 2·4·3·5 = 120 FLOPs."
+  },
+  {
+    "id": "G.1-002",
+    "chapter": "G.1",
+    "chapter_name": "Rules of thumb",
+    "module": "G",
+    "module_name": "General",
+    "source": "lessons/module-08/lesson-01.md",
+    "section": "Matmul cost rule of thumb",
+    "question": "In bf16, how many bytes must move between HBM and the chip, at minimum, for the matrix multiplication (a, b) @ (b, c)?",
+    "options": [
+      "2·(a·b + b·c + a·c), reading both inputs and writing the output",
+      "2·(a·b + b·c), reading both inputs once from HBM",
+      "a·b + b·c + a·c, one byte per element in or out",
+      "4·(a·b + b·c + a·c), reading and writing every element twice"
+    ],
+    "answer_index": 0,
+    "explanation": "At minimum you read the (a, b) and (b, c) inputs once and write the (a, c) output once, and each bf16 number is 2 bytes, so the traffic is 2·(a·b + b·c + a·c). Dropping a·c forgets that the output also has to be written back to HBM. Dropping the factor 2 treats bf16 as 1 byte (that would be fp8/int8), and a factor of 4 is fp32-sized traffic. Example: (4, 3) @ (3, 5) moves 2·(12 + 15 + 20) = 94 bytes."
+  }
+]

@@ -12,6 +12,8 @@ REQUIRED = ["id", "chapter", "chapter_name", "module", "module_name", "source",
 def chapter_key(ch):
     if ch.startswith("F."):
         return (999, int(ch[2:]), "")
+    if ch.startswith("G."):
+        return (1000, int(ch[2:]), "")
     parts = re.split(r"[.]", ch)
     minor = parts[1] if len(parts) > 1 else "0"
     m = re.match(r"(\d+)", minor)
