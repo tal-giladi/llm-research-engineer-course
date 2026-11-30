@@ -6,6 +6,8 @@
 <p><strong>Why this matters for ML:</strong> MoE is how frontier models get very large parameter counts at manageable inference cost — DeepSeek-V3 has 671B parameters but activates only ~37B per token. Mixtral, DeepSeek, Qwen-MoE, and others are all sparse. Understanding routing and load balancing is core to modern architecture.</p>
 </div>
 
+<div class="callout paper" style="font-size:1.25em; border-left-width:10px; padding:1.2em 1.4em;"><p><strong>📖 READ THIS FIRST — interactive MoE tutorial (Hugging Face)</strong></p><p><a href="https://huggingface.co/spaces/huggingface/moe-blogpost#s-1" target="_blank"><strong>huggingface.co/spaces/huggingface/moe-blogpost</strong></a></p><p>An interactive, visual walkthrough of Mixture of Experts — routing, top-k, load balancing, and expert parallelism. Go through it before (or alongside) this lesson.</p></div>
+
 ## 1. Intuition: more parameters, same compute per token
 
 In a dense transformer, every token flows through the *same* feed-forward network, so parameters and per-token FLOPs rise together — a bigger FFN costs more for *every* token. A **Mixture of Experts** (MoE) breaks that coupling. Replace the single FFN with $N$ separate expert FFNs and a small **router** (a gating network). For each token the router picks only the **top-$k$** experts (often $k = 1$ or $2$ out of dozens), and the token is processed by just those.
