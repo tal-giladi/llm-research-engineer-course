@@ -1,5 +1,10 @@
 # Curriculum modernization system
 
+> **Frozen on 2026-11-30.** The daily and weekly routines no longer research or change this course.
+> Every new development now goes to the advanced follow-up course, Frontier LLM Research
+> Engineering (repo `frontier-llm-research-course`), whose `research/deferred/` holds copies of
+> this course's open WAIT topics. The records below are kept as history.
+
 The course is a **curriculum, not a news feed**. This folder is how it stays modern without
 churning: many discoveries go in, very few serious candidates come out, and the course changes
 at most once a week, only when something clears a high bar. **A week with zero course changes is
