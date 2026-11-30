@@ -80,7 +80,30 @@ For a square layer ($d_{\text{in}} = d_{\text{out}} = C$) in bf16 ($b = 2$) this
 
 Compare with the A100 ridge $\text{AI}_{\text{ridge}} \approx 153$ from 08.2. Decode at batch 1 has AI ≈ 1, so it is about 150× below the ridge.
 
-**The cache is not amortized.** Attention during decode reads each sequence's own cache, $2\,n_{\text{layer}}\,g\,d_h\,T$ numbers, and does about 2 FLOPs per number read ($q \cdot k$, then weight times $v$). Its intensity is about 1 FLOP per element, whatever the batch size, because no two sequences share a cache. Batching amortizes the weight read across sequences. It does nothing for the cache read.
+**Batching helps the weight read. It does not help the cache read.**
+
+"Amortized" means: you pay a cost once and spread it over many uses. Compare the two big things a decode step reads from memory.
+
+*The weights are shared.* All $B$ sequences in the batch go through the *same* weight matrices. The GPU reads a weight matrix from memory once, then multiplies it with all $B$ token rows. One read, $B$ uses. Double $B$ and you get twice the useful work for the same weight bytes. That is why the intensity above grows like $B$.
+
+*The cache is private.* Sequence 1's query attends only to sequence 1's keys and values. Sequence 2 has a completely different prompt, so its cached $k, v$ are different numbers. Nothing can be shared. Each cached number is read once and used once, by one query.
+
+How much work does one cached number buy? For one cached key $k_j$ the query computes the dot product $q \cdot k_j$: one multiply and one add per element, so 2 FLOPs per number. For one cached value $v_j$ it adds $p_j\,v_j$ to the output: again 2 FLOPs per number. In bf16 each number is 2 bytes, so the cache read runs at
+
+$$
+\frac{2 \text{ FLOPs}}{2 \text{ bytes}} = 1 \text{ FLOP/byte},
+$$
+
+and this does **not** change with $B$. More sequences means more caches to read, in exact proportion to the extra work.
+
+A numerical example, with the 7B model of section 3 at context 1024 (0.54 GB of cache per sequence):
+
+| batch $B$ | weight bytes read | cache bytes read | weight bytes per token | cache bytes per token |
+|---|---|---|---|---|
+| 1 | 14 GB | $1 \times 0.54 = 0.54$ GB | 14 GB | 0.54 GB |
+| 64 | 14 GB | $64 \times 0.54 = 34.4$ GB | $14/64 = 0.22$ GB | 0.54 GB |
+
+The weight cost per token fell 64×. The cache cost per token did not move. So at large batch the cache, not the weights, becomes the main memory traffic, and the cure has to shrink the cache itself (fewer KV heads with GQA, or storing the cache in fewer bits) rather than add more batch.
 
 ### 2.4 A roofline model of a decode step
 
@@ -138,39 +161,80 @@ The code is in `code/src/llmre/model/serving.py`, tested in `code/tests/test_ser
 
 ### 5.1 The cache and the chunked attention
 
+Two pieces work together. `KVCache` is just storage: for every layer it keeps one growing tensor of keys and one of values, with the token axis (dim 2) getting longer each step. `_attention_with_cache` is the attention layer itself, rewritten so it only computes $q, k, v$ for the **new** tokens, glues the new $k, v$ onto the end of the stored ones, and then attends over the whole thing.
+
+Picture one decode step at layer $\ell$, batch 1, one head, with 5 tokens already cached:
+
+```text
+before:  cache.k[l] = [k1 k2 k3 k4 k5]          (old keys, computed at earlier steps)
+new token x6 comes in  ->  c_attn(x6) gives q6, k6, v6   (only ONE row of work)
+append:  cache.k[l] = [k1 k2 k3 k4 k5 k6]       (torch.cat on the token axis)
+attend:  q6 . [k1 .. k6]  -> softmax -> weights -> sum of [v1 .. v6]
+```
+
+The query is new; the keys and values it looks at are old + new. That is the whole trick.
+
 ```python
 class KVCache:
     def __init__(self, n_layer):
         self.n_layer = n_layer
-        self.k = [None] * n_layer          # each (B, n_h, T, d_h) once filled
-        self.v = [None] * n_layer
+        # One slot per transformer layer. Each layer has its own keys/values,
+        # because each layer has its own W_K, W_V. Empty (None) until the first call.
+        self.k = [None] * n_layer          # k[l]: (B, n_h, T, d_h) once filled
+        self.v = [None] * n_layer          # v[l]: (B, n_h, T, d_h)
 
     @property
-    def length(self):                      # T, the number of cached positions
-        return 0 if self.k[0] is None else self.k[0].size(2)
+    def length(self):                      # T = how many token positions are stored
+        return 0 if self.k[0] is None else self.k[0].size(2)   # dim 2 is the token axis
 
-    def append(self, layer, k, v):         # k, v: (B, n_h, T_new, d_h)
+    def append(self, layer, k, v):
+        # k, v: the keys/values of the NEW tokens only, (B, n_h, T_new, d_h).
+        # T_new = whole prompt on prefill, 1 on a decode step.
         if self.k[layer] is None:
+            # First call (prefill): nothing stored yet, the new keys ARE the cache.
             self.k[layer], self.v[layer] = k, v
         else:
+            # Later calls: put the new rows AFTER the old ones on the token axis.
+            # old (B, n_h, T_cache, d_h) + new (B, n_h, T_new, d_h)
+            #   -> (B, n_h, T_cache + T_new, d_h)
             self.k[layer] = torch.cat([self.k[layer], k], dim=2)
             self.v[layer] = torch.cat([self.v[layer], v], dim=2)
+        # Return ALL keys/values so far (old + new). Attention needs every one of them.
         return self.k[layer], self.v[layer]
 
 
-def _attention_with_cache(attn, x, cache, layer, start):        # start = T_cache
+def _attention_with_cache(attn, x, cache, layer, start):
+    # x: hidden states of the NEW tokens only, (B, T_new, C).
+    # start = T_cache = how many positions were already in the cache before this call.
     B, T_new, C = x.shape
+
+    # --- Step 1: project ONLY the new tokens (this is where the saving is). ---
+    # Without a cache we would run c_attn over all T tokens again every step.
     q, k, v = attn.c_attn(x).split(attn.n_embd, dim=2)            # 3 x (B, T_new, C)
     q = q.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)   # (B, n_h, T_new, d_h)
-    k = k.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)
-    v = v.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)
+    k = k.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)   # new keys
+    v = v.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)   # new values
+
+    # --- Step 2: add the new k, v to the cache and get back old + new together. ---
+    # q stays new-only: we only need outputs for the new tokens.
+    # K, V cover every position 0 .. T-1, because a new token may look at all of them.
     K, V = cache.append(layer, k, v)                              # (B, n_h, T, d_h)
     T = K.size(2)                                                 # T = T_cache + T_new
-    q_pos = torch.arange(start, start + T_new)[:, None]           # absolute query positions
-    k_pos = torch.arange(T)[None, :]
+
+    # --- Step 3: causal mask, shifted by `start`. ---
+    # New query i sits at absolute position start + i. It may see key j iff j <= start + i.
+    # Decode (T_new = 1): the single query sees every key, so the mask is all zeros.
+    q_pos = torch.arange(start, start + T_new)[:, None]           # (T_new, 1) query positions
+    k_pos = torch.arange(T)[None, :]                              # (1, T)     key positions
     mask = torch.zeros(T_new, T, dtype=x.dtype).masked_fill(k_pos > q_pos, float("-inf"))
+
+    # --- Step 4: ordinary attention: new queries against old + new keys/values. ---
+    # scores = q @ K^T: (B, n_h, T_new, d_h) @ (B, n_h, d_h, T) -> (B, n_h, T_new, T)
+    # y = softmax(scores + mask) @ V:                          -> (B, n_h, T_new, d_h)
     y = scaled_dot_product_attention(q, K, V, mask=mask)          # the 05.2 function
-    return attn.c_proj(y.transpose(1, 2).contiguous().view(B, T_new, C))
+
+    # --- Step 5: merge heads and apply the output projection, as in normal attention. ---
+    return attn.c_proj(y.transpose(1, 2).contiguous().view(B, T_new, C))   # (B, T_new, C)
 ```
 
 `forward_with_cache(model, idx_new, cache)` is `GPT.forward` with that attention: embed the new tokens at positions `start..start+T_new-1`, run each block as `x + attn(ln_1(x))` then `x + mlp(ln_2(x))`, apply `ln_f` and `lm_head`. `generate_cached` is one prefill followed by one-token decode steps, sampling with the same temperature/top-$k$ rule as 06.3. `KVCache.truncate(length)` keeps only the first `length` positions; this lesson does not need it, and 08.7 uses it to throw away rejected guesses.
