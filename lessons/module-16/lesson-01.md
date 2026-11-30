@@ -149,6 +149,12 @@ Keep the mask, the log-probabilities, and the advantages on the same device as t
 
 GRPO saves the critic’s training cost. Generation still costs time and memory as $G$ and answer length grow, and a learned scorer or KL reference adds forward passes when used. In practice, log both the fraction of correct samples and the fraction of groups with mixed rewards. A run where every answer is wrong and one where every answer is correct both produce zero group advantages, but they call for different decisions about prompt difficulty.
 
+## Interactive lab · Play with one GRPO group
+
+The lab below uses the same four answers to “3 + 4” (7, 9, 7, 6 with rewards 1, 0, 1, 0), now split into tokens. Click through its seven chapters: change the rewards and watch the advantages move, inspect each token's old, current and reference probabilities, drag the ratio across the clip band, take one gradient step, and compare loss reductions. Symbols match this lesson: $\epsilon$ is the clip half-width, $\varepsilon$ the tiny division guard, $\beta$ the KL weight.
+
+<iframe src="assets/interactive/grpo-lab.html" title="Interactive GRPO lab" loading="lazy" style="width:100%;height:1400px;border:0;border-radius:14px" onload="try{var f=this,w=f.contentWindow,d=f.contentDocument,s=function(){f.style.height=(d.getElementById('grpo-lab').offsetHeight+40)+'px'};s();w.addEventListener('resize',s);['click','input','change','toggle'].forEach(function(e){d.addEventListener(e,function(){setTimeout(s,50)},true)})}catch(e){}"></iframe>
+
 ## Practice · Trace an update on CPU
 
 Allow ten minutes with the course Python environment and PyTorch installed. This exercise uses a handful of CPU tensors, takes seconds to run and requires zero GPU-hours. Run the block in Python. It recreates our four recorded draws and performs one real optimizer step. Before running it, predict the initial ratio for 7 and the direction its probability will move.
