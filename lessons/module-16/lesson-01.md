@@ -82,9 +82,9 @@ A **rollout** is the sampling phase that produced our four answers. “Old” me
 
 | When | What the trainer does | What it keeps |
 | --- | --- | --- |
-| Collect the group | Sample answers and record the log-probability assigned to each sampled choice. | Prompt, sampled choices and fixed rollout log-probabilities. |
+| Collect the group | Sample answers. For every sampled choice, save two things together: the answer itself **and** the log-probability the model gave it at the moment it was sampled. The answers alone are not enough, because step 3 needs these log-probabilities as the fixed “old” values. No gradients are kept here. | Prompt, sampled choices, and their fixed rollout log-probabilities, stored side by side. |
 | Prepare the update | Score the answers and compute the group advantages. | One fixed advantage per answer. |
-| Take an optimizer step | Run the current policy on those same choices. Compare its fresh log-probabilities with the saved ones, compute the loss and backpropagate. | Updated policy weights. |
+| Take an optimizer step | Run the current policy again on the **same prompts from step 1, together with the same answers it gave in step 1**. Nothing new is sampled: we feed prompt + saved answer into the model and read off how likely each saved choice is *now*. This time the forward pass keeps its computation graph, so backpropagation can trace each new log-probability back to the weights and the optimizer gets a gradient for them. Compare these fresh log-probabilities with the saved ones, compute the loss and backpropagate. | Updated policy weights. |
 | Reuse or refresh | For another step on this group, recompute only the current policy values. For a fresh group, sample again with the updated policy. | Each group keeps its own rollout values. |
 
 **How many models do you need?** In the course toy, one trainable policy and an arithmetic function are enough. Saved numbers represent the old policy for these particular choices. A separate rollout worker can hold a snapshot of the policy to generate text at scale. Either implementation leaves just one policy for the optimizer to train.
