@@ -63,6 +63,8 @@ becomes the default in several of these stacks) — that is adoption evidence, n
 Organizations are **signals, not criteria**: a result from a small group can qualify with strong
 evidence; a result from a famous lab can be class B.
 
+**Where to check versions (the session's GitHub access only covers the course repos, so `gh api` and GitHub pages of other projects return 403):** do not use the GitHub API for outside projects. Use the public sites instead: PyPI (`pypi.org/project/<name>`) for library versions, the project's own docs/changelog site, and Hugging Face for model releases. If a source is unreachable, say so in one line in the day's file rather than guessing.
+
 ## Classification
 
 | Class | Meaning | Where it goes |
