@@ -25,6 +25,8 @@ The course generated text only with the 06.3 loop, which re-runs the prefix ever
 
 n/a (added). Future extensions of 08.6 are judged on their own evidence: the deferred speculative-decoding cluster, token-level routing, Dynamo-style agentic serving, ReplaySSM; a post-training-quantization foundation is a separate author-approved ADD for a later week.
 
+Update 2026-11-30 (requested by Tal outside the weekly cycle): the speculative-decoding part of 08.6 is now its own lesson, 08.7 (lessons/module-08/lesson-07.md), with an added section on how it builds on the KV cache; 08.6 keeps the cache, cost model, batching and paging. The former 08.7 (PTQ) is now 08.8. Code is in the same module, `code/src/llmre/model/serving.py`.
+
 ## History
 
 - 2026-11-01 — ADD — settled, universally implemented material (vLLM/SGLang/TensorRT-LLM) that the author approved as a foundation on 2026-10-28; fills the course's largest structural gap and unlocks several deferred serving topics — weekly/2026-W44.md — candidates none directly (author scope decision 2026-10-28, research/SCOPE-DECISIONS.md); related C-20261019-03, C-20261031-03

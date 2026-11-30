@@ -1,7 +1,8 @@
 """Inference serving costs: KV cache, batching and speculative decoding on CPU.
 
-Runnable companion to lesson 08.6 (`lessons/module-08/lesson-06.md`). Three parts,
-all on CPU in well under a minute:
+Runnable companion to lessons 08.6 (`lessons/module-08/lesson-06.md`, parts A and B) and
+08.7 (`lessons/module-08/lesson-07.md`, part C). Three parts, all on CPU in well under a
+minute:
 
 A. KV cache. Times greedy generation of 200 tokens with the plain 06.3 loop (re-run
    the whole prefix every step) and with :func:`llmre.model.serving.generate_cached`

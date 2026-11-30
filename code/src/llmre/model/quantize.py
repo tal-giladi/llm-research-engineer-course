@@ -1,7 +1,7 @@
 """Post-training weight quantization: scales, zero-points, RTN, GPTQ, AWQ, MXFP4.
 
-Lesson 08.7 (added 2026-11-15 by the weekly curriculum review). This module extends two
-earlier lessons without changing them:
+Lesson 08.8 (added 2026-11-15 by the weekly curriculum review as 08.7; renumbered
+2026-11-30). This module extends two earlier lessons without changing them:
 
 * 08.3 (mixed precision, :mod:`llmre.training`): there, *training* keeps an fp32 master copy
   and runs matmuls in bf16/fp16. Here, a finished model's weights are stored in 8, 4 or 3

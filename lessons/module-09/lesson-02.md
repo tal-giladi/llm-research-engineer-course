@@ -226,7 +226,7 @@ ZeRO-1 still keeps the <em>full</em> params ($4P$) and <em>full</em> grads ($4P$
 
 > **Added 2026-11-29 by the weekly curriculum review** ([changelog](research/CHANGELOG.md)). Nothing above changes. ZeRO and FSDP as you just learned them are still how large models are sharded. This section covers one problem they run into with the Muon optimizer from [03.4](lessons/module-03/lesson-04.md), and the fix that frameworks have now shipped: decide *which rank holds which whole matrix* instead of splitting every matrix evenly.
 
-**Prerequisites:** sections 1–5 above; Muon and Newton-Schulz from [03.4](lessons/module-03/lesson-04.md) (sections 2.3, 3 and 6); `all_gather` from [09.1](lessons/module-09/lesson-01.md); per-group scales from [08.7](lessons/module-08/lesson-07.md) (only for E.6).
+**Prerequisites:** sections 1–5 above; Muon and Newton-Schulz from [03.4](lessons/module-03/lesson-04.md) (sections 2.3, 3 and 6); `all_gather` from [09.1](lessons/module-09/lesson-01.md); per-group scales from [08.8](lessons/module-08/lesson-08.md) (only for E.6).
 **You will learn:** why an even row split, which is fine for AdamW, breaks Muon; what the gather-and-scatter workaround costs; the three placements *Shard*, *Owned* and *BlockShard*; how to assign whole matrices to ranks so the optimizer step stays balanced (longest-processing-time first); why FP8 all-gathers want block-aligned shards; and the memory arithmetic of a published 1T-parameter Muon run.
 **Why this matters for ML:** Muon is now used to pretrain frontier-scale models (03.4 section 7). If your sharding fights the optimizer, the optimizer step can become one of the slowest parts of every training step.
 
@@ -306,7 +306,7 @@ Graham (1969) proved that LPT's makespan is at most $\left(\tfrac43 - \tfrac1{3W
 
 ### E.6 BlockShard: keep a quantization block on one rank
 
-FP8 training recipes quantize weights in blocks. The scale of each block is computed from the block's largest absolute value, the same per-group idea as in [08.7](lessons/module-08/lesson-07.md). Gathering weights in FP8 instead of BF16 halves the all-gather bytes. That only works if each rank can quantize its own shard, though, which requires that no block straddles two ranks.
+FP8 training recipes quantize weights in blocks. The scale of each block is computed from the block's largest absolute value, the same per-group idea as in [08.8](lessons/module-08/lesson-08.md). Gathering weights in FP8 instead of BF16 halves the all-gather bytes. That only works if each rank can quantize its own shard, though, which requires that no block straddles two ranks.
 
 **By hand.** Take a weight with 512 rows, 128-row blocks (4 blocks), and $W = 3$.
 

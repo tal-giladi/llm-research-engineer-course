@@ -1,4 +1,4 @@
-"""Tests for lesson 08.7: post-training weight quantization (llmre.model.quantize).
+"""Tests for lesson 08.8: post-training weight quantization (llmre.model.quantize).
 
 Foundational references: the unquantized ``GPT`` of Module 6 (a quantized copy must stay
 close to it and leave it untouched), and round-to-nearest, which GPTQ must reduce to when the

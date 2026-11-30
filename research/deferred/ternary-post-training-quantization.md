@@ -19,6 +19,8 @@ Post-training ternary (~1.59-bit) quantization with scales aligned to each weigh
 
 Code plus independent results; but first the course needs a foundational PTQ lesson, which is a structural decision for the author rather than a weekly ADD.
 
+Update 2026-11-30 (renumbering, requested by Tal outside the weekly cycle): the PTQ lesson that was 08.7 is now 08.8 (lessons/module-08/lesson-08.md); 08.7 is now speculative decoding, split out of 08.6. Wherever this file says 08.7 for PTQ, read 08.8.
+
 ## History
 
 - 2026-10-18 — WAIT — single paper and the foundational PTQ material it builds on is not in the course — weekly/2026-W42.md — candidates C-20261018-02

@@ -1,6 +1,7 @@
 """Inference serving foundations: KV cache, prefill vs decode, batching, speculative decoding.
 
-Lesson 08.6 (added 2026-11-01 by the weekly curriculum review). This module extends
+Lessons 08.6 (cache, cost model, batching, paging) and 08.7 (speculative decoding), added
+2026-11-01 by the weekly curriculum review as one lesson and split on 2026-11-30. This module extends
 :meth:`llmre.model.gpt.GPT.generate` (lesson 06.3), which re-runs the whole prefix every
 step. That method is unchanged and stays the reference: everything here must produce the
 same logits (and, for greedy decoding, the same tokens) as the plain loop.
@@ -41,7 +42,7 @@ from llmre.attention.attention import scaled_dot_product_attention
 class KVCache:
     """Per-layer keys and values of every token processed so far.
 
-    Layer ``l`` stores ``k[l]`` and ``v[l]``, each ``(B, n_head, S, d_h)`` where ``S`` is the
+    Layer ``l`` stores ``k[l]`` and ``v[l]``, each ``(B, n_head, T, d_h)`` where ``T`` is the
     number of cached positions (the same for every layer). Tensors keep the dtype/device of
     the model's activations.
 
@@ -56,13 +57,13 @@ class KVCache:
 
     @property
     def length(self) -> int:
-        """Number of cached positions ``S`` (0 for an empty cache)."""
+        """Number of cached positions ``T`` (0 for an empty cache)."""
         return 0 if self.k[0] is None else self.k[0].size(2)
 
     def append(self, layer: int, k: torch.Tensor, v: torch.Tensor):
         """Add the new positions' ``k, v`` (``(B, nh, T_new, d_h)``) for one layer.
 
-        Returns the full ``(K, V)`` for that layer, ``(B, nh, S + T_new, d_h)`` each.
+        Returns the full ``(K, V)`` for that layer, ``(B, nh, T + T_new, d_h)`` each.
         ``torch.cat`` copies; real engines write into preallocated (paged) storage instead.
         """
         if self.k[layer] is None:
@@ -93,24 +94,26 @@ class KVCache:
 
 
 def _attention_with_cache(attn, x, cache: KVCache, layer: int, start: int):
-    """``CausalSelfAttention.forward`` for new positions ``start .. start+T-1`` only.
+    """``CausalSelfAttention.forward`` for new positions ``start .. start+T_new-1`` only.
+
+    ``start`` is ``T_cache``, the number of positions cached before this call.
 
     Uses the module's own ``c_attn``/``c_proj`` weights. Query ``i`` (absolute position
     ``start + i``) may attend to cached and new keys at positions ``<= start + i``.
     """
-    B, T, C = x.shape
-    q, k, v = attn.c_attn(x).split(attn.n_embd, dim=2)          # 3 x (B, T, C)
-    q = q.view(B, T, attn.n_head, attn.d_h).transpose(1, 2)     # (B, nh, T, d_h)
-    k = k.view(B, T, attn.n_head, attn.d_h).transpose(1, 2)
-    v = v.view(B, T, attn.n_head, attn.d_h).transpose(1, 2)
-    K, V = cache.append(layer, k, v)                            # (B, nh, S, d_h), S = start + T
-    S = K.size(2)
-    q_pos = torch.arange(start, start + T, device=x.device)[:, None]   # (T, 1)
-    k_pos = torch.arange(S, device=x.device)[None, :]                  # (1, S)
-    mask = torch.zeros(T, S, dtype=x.dtype, device=x.device)
+    B, T_new, C = x.shape
+    q, k, v = attn.c_attn(x).split(attn.n_embd, dim=2)          # 3 x (B, T_new, C)
+    q = q.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2) # (B, nh, T_new, d_h)
+    k = k.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)
+    v = v.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)
+    K, V = cache.append(layer, k, v)                            # (B, nh, T, d_h), T = start + T_new
+    T = K.size(2)
+    q_pos = torch.arange(start, start + T_new, device=x.device)[:, None]   # (T_new, 1)
+    k_pos = torch.arange(T, device=x.device)[None, :]                      # (1, T)
+    mask = torch.zeros(T_new, T, dtype=x.dtype, device=x.device)
     mask = mask.masked_fill(k_pos > q_pos, float("-inf"))              # causal, offset by start
-    y = scaled_dot_product_attention(q, K, V, mask=mask)               # (B, nh, T, d_h)
-    y = y.transpose(1, 2).contiguous().view(B, T, C)
+    y = scaled_dot_product_attention(q, K, V, mask=mask)               # (B, nh, T_new, d_h)
+    y = y.transpose(1, 2).contiguous().view(B, T_new, C)
     return attn.c_proj(y)
 
 

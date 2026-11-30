@@ -18,6 +18,8 @@ Quantizing the KV cache to 2-4 bits per value, where rotating key channels (Hada
 
 First the author-approved post-training-quantization foundation (weights) has to exist; then KV-cache quantization as such (KIVI-style per-channel keys / per-token values, supported in vLLM/SGLang) is the candidate extension of 08.6 or the PTQ lesson, with methods like FlagRot as examples only after independent reproduction.
 
+Update 2026-11-30 (renumbering, requested by Tal outside the weekly cycle): the PTQ lesson that was 08.7 is now 08.8 (lessons/module-08/lesson-08.md); 08.7 is now speculative decoding, split out of 08.6. Wherever this file says 08.7 for PTQ, read 08.8.
+
 ## History
 
 - 2026-11-08 — WAIT — a single paper with good code, but it refines a technique (low-bit KV quantization) the course has not taught yet; depends on the pending PTQ foundation — weekly/2026-W45.md — candidates C-20261105-03

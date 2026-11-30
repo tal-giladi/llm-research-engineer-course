@@ -24,6 +24,8 @@ Weight-only post-training quantization of a finished model: symmetric/asymmetric
 
 Extend (not replace) if low-bit activation formats (FP8/FP4 W-A quantization) become the default in open serving stacks with independent quality measurements, or when the deferred topics that depend on this foundation (kv-cache-low-bit-quantization, ternary-post-training-quantization, semi-structured-sparsity-vs-quantization) qualify on their own evidence.
 
+Update 2026-11-30 (renumbering, requested by Tal outside the weekly cycle): the PTQ lesson that was 08.7 is now 08.8 (lessons/module-08/lesson-08.md); 08.7 is now speculative decoding, split out of 08.6. Wherever this file says 08.7 for PTQ, read 08.8.
+
 ## History
 
 - 2026-11-15 — ADD — author-approved foundation (SCOPE-DECISIONS 2026-10-28) built from settled material with broad production adoption; queued since W43 and a prerequisite for the MTP foundation and several deferred quantization topics — weekly/2026-W46.md — candidates C-20261108-05

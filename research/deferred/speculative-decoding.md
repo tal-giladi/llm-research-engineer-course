@@ -33,6 +33,8 @@ Update 2026-11-01: the foundation was added as 08.6 (author scope decision 2026-
 
 Update 2026-11-08: FLy now meets the adoption half of this bar (vLLM core, documented, re-measured by vLLM). At the 2026-11-15 review, judge an 08.6 extension on lossy vs lossless verification (what is guaranteed, measured accuracy cost) against Keep Sampling Mask for that week's ADD. Diffusion drafters (DFlash, XPress, D3D, MDraft) are covered by the author's 2026-11-03 non-autoregressive decision: keep WAIT, do not ADD.
 
+Update 2026-11-30 (renumbering, requested by Tal outside the weekly cycle): speculative decoding moved out of 08.6 into its own lesson, 08.7 (lessons/module-08/lesson-07.md); the PTQ lesson that was 08.7 is now 08.8 (lessons/module-08/lesson-08.md). Content and code are unchanged. Wherever this file says "an 08.6 extension" for speculative decoding, read 08.7.
+
 ## History
 
 - 2026-10-25 — WAIT — active multi-group research on a foundational inference technique the course does not teach; adding the foundation is a structural decision for the author (as for serving and PTQ in W41/W42) — weekly/2026-W43.md — candidates C-20261019-03

@@ -1,4 +1,4 @@
-"""Tests for lesson 08.6: inference serving foundations (llmre.model.serving).
+"""Tests for lessons 08.6 (KV cache, batching, paging) and 08.7 (speculative decoding).
 
 The foundational reference is ``GPT.forward`` / ``GPT.generate`` from Module 6; every
 cached path must reproduce it.

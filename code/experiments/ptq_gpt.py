@@ -1,6 +1,6 @@
 """Post-training quantization of the course GPT on CPU: RTN vs GPTQ vs AWQ.
 
-Runnable companion to lesson 08.7 (`lessons/module-08/lesson-07.md`). Two parts:
+Runnable companion to lesson 08.8 (`lessons/module-08/lesson-08.md`). Two parts:
 
 A. One layer with an outlier input channel. A random (64, 128) weight sees inputs whose
    channel 0 is 20x larger than the rest and whose channels are correlated. Prints the

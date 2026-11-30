@@ -30,3 +30,7 @@ never edits this file.
 | Area | Decision | What it means for the weekly review |
 |---|---|---|
 | **Sparse attention** | **Yes**: reopened, add a short foundation (replaces the 2026-10-28 "No, for now" row) | DeepSeek Sparse Attention (lightning indexer + top-k selection), used in DeepSeek-V3.2 and GLM-5 with third-party benchmarking, counts as meeting the reopening condition. A short foundation lesson on DSA, placed after 12.5, may be an ADD in a coming week (it competes with the already-queued items on its own merit; not the same week as another ADD unless both are clearly exceptional). Build it from the published DeepSeek-V3.2 and GLM-5 material, not from pending single papers: why dense attention is quadratic, the indexer score and top-k selection on the course GPT with a worked example, the cost in compute and KV-cache memory, and the trade-offs. Keep it CPU-runnable. Once it exists, re-judge DoSA, PISA, FFD, Prism/MLI, cross-layer index sharing and NVIDIA's CISA against it on their own evidence. Do not REJECT sparse-attention candidates under the 2026-10-28 row any more. |
+
+## 2026-11-30 — lesson renumbering (Tal, in chat)
+
+Speculative decoding moved out of 08.6 into its own lesson, **08.7**; post-training quantization moved from 08.7 to **08.8**. Decisions above that say "08.6's speculative decoder" or "place it after 08.6" for the MTP foundation now mean 08.7; "the PTQ lesson" is 08.8.

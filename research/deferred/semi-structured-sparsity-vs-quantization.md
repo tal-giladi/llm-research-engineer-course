@@ -18,6 +18,8 @@ At a fixed bit-width and tensor-core tier, adding 2:4 sparsity is worse than dro
 
 A course-author decision to add post-training quantization (see ternary-post-training-quantization), plus independent confirmation; then a worked trade-off example in that lesson.
 
+Update 2026-11-30 (renumbering, requested by Tal outside the weekly cycle): the PTQ lesson that was 08.7 is now 08.8 (lessons/module-08/lesson-08.md); 08.7 is now speculative decoding, split out of 08.6. Wherever this file says 08.7 for PTQ, read 08.8.
+
 ## History
 
 - 2026-10-25 — WAIT — single paper for a foundation (PTQ) the course does not have — weekly/2026-W43.md — candidates C-20261022-02

@@ -19,6 +19,8 @@ MTP adds heads that predict several future tokens (used by DeepSeek-V3 and as na
 
 MTP itself may deserve a foundation (training objective + drafter for 08.6) once its use is documented across several open model families; Soft-MTP specifically needs independent reproduction at larger scale.
 
+Update 2026-11-30: speculative decoding is now lesson 08.7 (split out of 08.6), and PTQ is 08.8. The MTP foundation's drafter link points to 08.7.
+
 ## History
 
 - 2026-11-01 — WAIT — MTP is relevant to 08.6 and the DeepSeek-V3 guide but the candidate is a single small-scale paper; base MTP to be considered as its own topic — weekly/2026-W44.md — candidates C-20261031-04

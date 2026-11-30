@@ -76,3 +76,9 @@ GitHub → repo Settings → Pages → Source: "Deploy from a branch", branch `m
 - Each new lesson has a `lesson-NN.quiz.yaml` (5 MCQs) per the Academy guidelines. The rest of the course still has no YAML quizzes, no front-matter and no module quizzes, so the Academy importer will still report the legacy-format problems.
 - Not run: the TRL `GRPOTrainer` example in 16.5 (needs a GPU); its API was checked against trl 1.17.1 (defaults and `accuracy_reward` signature).
 - Not reviewed by a human: the license notes are pointers to each card, not legal advice.
+
+## 08.6 split and 08.7 → 08.8 renumber (2026-11-30)
+- Speculative decoding moved out of 08.6 into a new `lessons/module-08/lesson-07.md` (08.7); quantization moved from `lesson-07.md` to `lesson-08.md` (08.8). This renames a published path, which the Academy guidelines forbid by default; done because you asked. If the course is already imported, progress stored for `lessons/module-08/lesson-07.md` now points at the speculative-decoding lesson.
+- Quiz bank: 08.6 kept 11 questions, 08.7 has 3 moved + 2 new, 08.8 has the old 08.7 questions with new ids (`08.8-NNN`). Old `08.7-NNN` ids now mean different questions.
+- `serving.py`: cache length renamed `S` → `T`, chunk length `T` → `T_new` to match the lessons; behaviour unchanged, full test suite passes.
+- Historical research logs (daily/weekly) still say 08.6/08.7 as they were at the time; forward-looking deferred/accepted files got a dated renumbering note.

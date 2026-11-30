@@ -25,6 +25,8 @@ Public code for either, or recurrent-state quantization landing in vLLM/SGLang o
 
 Update 2026-11-29: with 08.7 (PTQ) and 12.5 (Gated DeltaNet) both in the course, a short extension of 12.5 (why a recurrent state accumulates quantization error, STEPQuant-style per-step scaling, a from-scratch int8 state test) is plausible; needs either upstream SGLang/vLLM/fla support or an independent comparison of the methods.
 
+Update 2026-11-30 (renumbering, requested by Tal outside the weekly cycle): the PTQ lesson that was 08.7 is now 08.8 (lessons/module-08/lesson-08.md); 08.7 is now speculative decoding, split out of 08.6. Wherever this file says 08.7 for PTQ, read 08.8.
+
 ## History
 
 - 2026-10-04 — WAIT — two independent groups on the same problem is a real signal, but both are days old with no code or adoption — weekly/2026-W40.md — candidates C-20260930-01, C-20260930-02
