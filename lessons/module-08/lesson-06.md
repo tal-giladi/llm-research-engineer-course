@@ -80,273 +80,198 @@ For a square layer ($d_{\text{in}} = d_{\text{out}} = C$) in bf16 ($b = 2$) this
 
 Compare with the A100 ridge $\text{AI}_{\text{ridge}} \approx 153$ from 08.2. Decode at batch 1 has AI ≈ 1, so it is about 150× below the ridge.
 
-**Batching helps the weight read. It does not help the cache read.**
+**What does adding a second request cost?**
 
-"Amortized" means: you pay a cost once and spread it over many uses. Compare the two big things a decode step reads from memory.
+A *request* is a call to the server. A *sequence* is one answer in progress: the prompt tokens followed by any output tokens sampled so far. In the usual case of one answer per request, two active requests give the server two sequences. They can come from different users, or from one user making two calls. The server can group them even if they arrived at different times.
 
-*The weights are shared.* All $B$ sequences in the batch go through the *same* weight matrices. The GPU reads a weight matrix from memory once, then multiplies it with all $B$ token rows. One read, $B$ uses. Double $B$ and you get twice the useful work for the same weight bytes. That is why the intensity above grows like $B$.
+Imagine two people are generating answers with the same model. Alice's prompt ends in “The capital of France is”. Ben's ends in “Two plus two is”. Both are ready for one decode step. Stack their latest token representations into two rows. At each linear layer, the GPU can apply the same weight matrix to both rows in one multiplication. In the idealized memory accounting from section 2.3, that is one read of the weights for two output tokens. This is what it means to *amortize* the weight read.
 
-*The cache is private.* Sequence 1's query attends only to sequence 1's keys and values. Sequence 2 has a completely different prompt, so its cached $k, v$ are different numbers. Nothing can be shared. Each cached number is read once and used once, by one query.
+For example, suppose prefill has already produced “Paris” for Alice and “four” for Ben (treat each word as one token here). The next decode input has shape $(2,1)$. Row 0 contains “Paris” and row 1 contains “four”. The server keeps track of which row belongs to which request. Each row produces its own vocabulary scores, so the server samples Alice’s next token from row 0 and Ben’s from row 1 and sends each result back to its caller. At the following step, each sequence continues from the token it just received.
 
-How much work does one cached number buy? For one cached key $k_j$ the query computes the dot product $q \cdot k_j$: one multiply and one add per element, so 2 FLOPs per number. For one cached value $v_j$ it adds $p_j\,v_j$ to the output: again 2 FLOPs per number. In bf16 each number is 2 bytes, so the cache read runs at
+Now follow Alice's row into attention. Her query looks back at the keys for *her* positions and combines *her* values. Ben's query needs Ben's history. If both histories are equally long, adding Ben doubles the cache bytes the step must read. It also doubles the number of output tokens. The cache bytes **per output token** therefore stay the same.
 
-$$
-\frac{2 \text{ FLOPs}}{2 \text{ bytes}} = 1 \text{ FLOP/byte},
-$$
+What if **both sequences start with exactly the same prompt**? One caller might ask for two possible answers. Up through the last prompt token, both histories are identical. The server can prefill once and reuse that prefix for both. Suppose the two samples then choose different first tokens. From there, each continuation appends its own keys and values, and its queries still attend only to its own prefix and continuation. The calculation below assumes independent histories of equal length. Section 6 returns to the shared-prefix case.
 
-and this does **not** change with $B$. More sequences means more caches to read, in exact proportion to the extra work.
-
-A numerical example, with the 7B model of section 3 at context 1024 (0.54 GB of cache per sequence):
-
-| batch $B$ | weight bytes read | cache bytes read | weight bytes per token | cache bytes per token |
-|---|---|---|---|---|
-| 1 | 14 GB | $1 \times 0.54 = 0.54$ GB | 14 GB | 0.54 GB |
-| 64 | 14 GB | $64 \times 0.54 = 34.4$ GB | $14/64 = 0.22$ GB | 0.54 GB |
-
-The weight cost per token fell 64×. The cache cost per token did not move. So at large batch the cache, not the weights, becomes the main memory traffic, and the cure has to shrink the cache itself (fewer KV heads with GQA, or storing the cache in fewer bits) rather than add more batch.
+You can see this in the arithmetic for one ordinary attention head. A cached key element participates in a multiply and an add when we calculate a query–key score. A cached value element participates in a multiply and an add when we form the weighted sum. In bf16, each element costs two bytes to read. That gives roughly two FLOPs per two bytes, or one FLOP/byte, for this part of decode. Adding more independent requests simply repeats that calculation on more histories.
 
 ### 2.4 A roofline model of a decode step
 
-With $N$ parameters, peak compute $P_{\max}$ and bandwidth $\beta$, one decode step over a batch of $B$ sequences at context $T$ takes at least
+Let $W$ be the weight bytes and $K$ the cache bytes read for **one** sequence at context length $T$. Suppose all $B$ sequences have that length. A step reads about $W+BK$ bytes and produces $B$ tokens. Divide one by the other:
 
 $$
-t_{\text{step}} \;\ge\; \max\!\left(\frac{2 N B}{P_{\max}},\ \frac{b\,N + \text{KV bytes}(T, B)}{\beta}\right),
+\text{bytes per output token} = \frac{W+BK}{B} = \frac{W}{B}+K.
 $$
 
-and produces $B$ tokens. Here $2N$ is the forward FLOPs per token (07.4) and $b\,N$ the bytes of the weights. (`roofline_time` computes this. Attention FLOPs are $\approx 4\,n_{\text{layer}}\,g\,d_h\,T$ per token, small for moderate $T$, and left out here.)
+Try doubling $B$ in that last expression. The first term halves. The second stays fixed. Even a very large batch still has to read $K$ bytes of history per output token under these assumptions.
 
-## 3. Worked examples with tiny numbers
+To turn bytes into seconds, divide by memory bandwidth $\beta$. The GPU also has arithmetic to do, roughly $2N$ FLOPs per token for the model's linear layers. Divide that work by peak compute $P_{\max}$. A step must take at least as long as the slower of the two estimates:
 
-**Cache saves positions.** Prompt $T_0 = 4$, generate $n_{\text{new}} = 4$ tokens. The 06.3 loop runs the model over $4 + 5 + 6 + 7 = 22$ positions. With the cache it is a 4-position prefill plus 3 one-position decode steps: $7$ positions. For $T_0 = 1000$, $n_{\text{new}} = 1000$ the counts are $\sum_{T=1000}^{1999} T = 1{,}499{,}500$ versus $1{,}999$, about 750× fewer.
+$$
+t_{\text{step}} \ge \max\!\left(\frac{2NB}{P_{\max}},\ \frac{W+BK}{\beta}\right).
+$$
 
-**Prefill vs decode intensity.** A square bf16 layer with $C = 4096$, $\text{AI} = n_{\text{tok}}\,C/(C + 2n_{\text{tok}})$:
+This is the estimate used by `roofline_time`. It counts the main weight and cache reads. Attention arithmetic, cache writes, other activations and kernel overhead can all increase the actual time. The attention arithmetic matters increasingly as $T$ grows.
 
-| tokens $n_{\text{tok}}$ | case | AI (FLOPs/byte) | vs A100 ridge 153 |
+## 3. Worked example on one A100
+
+Take a 7B-parameter model in bf16. Its weights occupy about 14 GB. It has 32 layers, 32 KV heads per layer and 128 elements per head. From section 2.2, storing one position takes $2 \cdot 32 \cdot 32 \cdot 128 \cdot 2 = 524{,}288$ bytes across the model. At 1,024 positions that is about **0.537 GB per sequence**. Here GB means $10^9$ bytes.
+
+Use an A100 with 80 GB of memory, 2.039 TB/s of bandwidth and 312 TFLOP/s of peak bf16 compute. Read down the first column of estimates to follow one request, then see what changes when 63 more requests join it.
+
+| One decode step at context 1,024 | 1 request | 64 requests |
+|---|---:|---:|
+| Weights read | 14 GB | 14 GB |
+| Cache read | 0.537 GB | 34.4 GB |
+| Time to read both at peak bandwidth | 7.1 ms | 23.7 ms |
+| Time for the linear layers at peak compute | 0.045 ms | 2.9 ms |
+| Output tokens produced | 1 | 64 |
+| Estimated throughput at the roofline | 140 tokens/s | 2,700 tokens/s |
+
+For the 64-request column, the longer of the two times is 23.7 ms. Each person gets one token in that step. Across all requests, the server produces $64/0.0237 \approx 2{,}700$ tokens per second. **The server delivers about 19 times as many tokens per second, even though each person waits longer between tokens.** These are idealized rates. They describe why a server operator and a person watching text appear might prefer different batch sizes.
+
+Memory capacity sets another limit. At batch 64, the weights and live cache occupy about 48.4 GB. At batch 128 they alone would occupy almost 83 GB. That batch cannot fit on this GPU. To understand what can fit, let's follow the cache as it grows.
+
+## 4. Follow one request through the tensors
+
+Suppose a prompt contains four tokens and we want four output tokens. Prefill processes positions 0 through 3. The logits at position 3 give us the first output token. We have now *sampled* that token, but the model has only *processed* the four prompt tokens.
+
+| Call | Input to the model | Positions stored after the call | What the last logit row predicts |
 |---|---|---|---|
-| 1 | decode, batch 1 | $4096 / 4098 \approx 1.0$ | memory-bound, ~150× below |
-| 64 | decode, batch 64 | $64 \cdot 4096 / 4224 \approx 62.1$ | still memory-bound |
-| 4096 | prefill, one 4k prompt | $4096 \cdot 4096 / 12288 \approx 1365$ | compute-bound |
+| Prefill | four prompt tokens | 0–3 | output token 1 |
+| Decode 1 | output token 1 | 0–4 | output token 2 |
+| Decode 2 | output token 2 | 0–5 | output token 3 |
+| Decode 3 | output token 3 | 0–6 | output token 4 |
 
-**A 7B model decoding on one A100.** Use a Llama-2-7B shape: $N \approx 7 \times 10^9$, $n_{\text{layer}} = 32$, $g = n_h = 32$ (MHA, no GQA), $d_h = 128$, bf16 ($b = 2$). A100: $P_{\max} = 312$ TFLOP/s, $\beta = 2.039$ TB/s.
+Generation stops as soon as we sample output token 4. Count the positions processed across the four calls. The cached loop processes $4+1+1+1=7$. The original loop processes $4+5+6+7=22$. Both loops still let the last query see every position up to and including its own.
 
-- Weights: $2 \times 7 \times 10^9 = 14$ GB. KV per token: $2 \cdot 32 \cdot 32 \cdot 128 \cdot 2 = 524{,}288$ bytes = 0.5 MiB.
-- **Batch 1, context 1024.** KV $= 0.54$ GB. Bytes $= 14.54$ GB, so $14.54 / 2.039 \approx 7.1$ ms. FLOPs $= 1.4 \times 10^{10}$, so $0.045$ ms. Memory-bound by 160×. That is about **140 tokens/s**, and the arithmetic units are idle more than 99% of the time.
-- **Batch 64, context 1024.** KV $= 64 \cdot 1024 \cdot 0.5$ MiB $= 34.4$ GB. Bytes $= 48.4$ GB, so 23.7 ms. FLOPs $= 9 \times 10^{11}$, so 2.9 ms. Still memory-bound. The step produces 64 tokens: about **2,700 tokens/s**, 19× the batch-1 throughput. But the KV cache is now 71% of the bytes read, and $14 + 34.4 = 48.4$ GB of the 80 GB is taken. Batch 128 would need 83 GB and does not fit. **Cache memory caps the batch size.** This is the motivation for GQA (fewer KV heads, section 2.2 and 12.3) and for paging (section 6).
+For a batch of equal-length requests, the same trace has these shapes. Let $T$ be the cache length **after** appending the current input.
 
-**Continuous batching.** Eight requests needing $[10, 1, 1, 1, 10, 1, 1, 1]$ output tokens, batch size 4.
+| Tensor | Shape | Contents |
+|---|---|---|
+| Input IDs | $(B,T_{\text{new}})$ | Integer IDs on the model device. In the trace, $T_{\text{new}}$ is 4 on prefill and 1 on each decode. |
+| Position IDs | $(T_{\text{new}},)$ | Integers starting at the cache length **before** this call |
+| New queries | $(B,n_h,T_{\text{new}},d_h)$ | One query per new position per query head |
+| Keys and values stored at each layer | $(B,g,T,d_h)$ each | Old and new positions in activation dtype. Our GPT uses $g=n_h$. |
+| Causal mask | $(T_{\text{new}},T)$ | One row per new query, one column per available key |
+| Logits | $(B,T_{\text{new}},V)$ | A vocabulary score vector at each new position |
 
-- *Static*: requests 1–4 run together until the longest finishes (10 steps), then requests 5–8 (10 steps). That is **20 steps**. Useful token slots are $26$ out of $20 \times 4 = 80$, so the batch is 32.5% busy.
-- *Continuous*: after step 1, three requests are done, and requests 5, 6, 7 take their slots at step 2. After step 2, request 8 joins. Only the two 10-token requests remain after step 3, and they finish at step 11. That is **11 steps**, 59% busy.
-
-**Paging.** Block size 16 tokens. A sequence of 37 tokens holds $\lceil 37/16 \rceil = 3$ blocks, 48 slots, so 11 slots are wasted. A contiguous allocator that reserves the maximum length (say 2048) for every request wastes 2011 slots on the same sequence.
-
-## 4. Tensor shapes, dtype, device
-
-| Tensor | Shape | dtype | Device |
-|---|---|---|---|
-| prompt ids (prefill input) | $(B, T_0)$ | int64 | model's |
-| decode input | $(B, 1)$ | int64 | model's |
-| cache, per layer, `k[l]` / `v[l]` | $(B, g, T, d_h)$, with $g = n_h$ in our GPT | activation dtype (bf16 in production; fp32/fp64 in our tests) | GPU in production; the largest inference allocation after the weights |
-| new $q, k, v$ for a chunk | $(B, n_h, T_{\text{new}}, d_h)$ | activation dtype | model's |
-| chunk mask $M$ | $(T_{\text{new}}, T)$, broadcast over $(B, n_h)$ | activation dtype (0 / $-\infty$) | model's |
-| positions | $(T_{\text{new}},)$ = `arange(T_cache, T_cache + T_new)` | int64 | model's |
-| chunk logits | $(B, T_{\text{new}}, V)$; only the last row is sampled from in plain decoding | activation dtype | model's |
-| paged cache in vLLM-style engines | e.g. a pool of $n_{\text{blocks}}$ blocks of $\text{block\_size}$ token slots per layer (exact layout differs by engine and kernel) plus an int32 block table per sequence | bf16 / int32 | GPU |
-
-The positions matter: with the learned absolute position embedding `wpe` of 06.1, a decode step with $T_{\text{cache}}$ positions already cached must use position $T_{\text{cache}}$ (0-indexed), not 0.
-
-## 5. From scratch: `llmre.model.serving`
-
-The code is in `code/src/llmre/model/serving.py`, tested in `code/tests/test_serving.py`; the experiment is `code/experiments/serving_costs.py`. It reuses the GPT's own weights (`c_attn`, `c_proj`, `ln_1`, `mlp`, `wte`, `wpe`, `lm_head`) and does not change `GPT.forward` or `GPT.generate`. In the code, `n_head` is $n_h$, `d_h` is $d_h$, `n_embd` is $C$, and `start` is $T_{\text{cache}}$.
+## 5. From scratch with `llmre.model.serving`
 
 ### 5.1 The cache and the chunked attention
 
-Two pieces work together. `KVCache` is just storage: for every layer it keeps one growing tensor of keys and one of values, with the token axis (dim 2) getting longer each step. `_attention_with_cache` is the attention layer itself, rewritten so it only computes $q, k, v$ for the **new** tokens, glues the new $k, v$ onto the end of the stored ones, and then attends over the whole thing.
+Open `code/src/llmre/model/serving.py` and follow `forward_with_cache` through the first decode call in the trace. The input is one token, the cache length is four, and the token's absolute position is 4. The function saves the starting length **before** it visits any layers. Every layer must assign the incoming token that same position.
 
-Picture one decode step at layer $\ell$, batch 1, one head, with 5 tokens already cached:
+At each layer, `_attention_with_cache` projects the incoming hidden state into one new query, key and value per head. `KVCache.append` concatenates the new key and value onto that layer's tensors along dimension 2, the position axis. The query now scores five keys. Softmax turns those scores into five weights, and their weighted sum of the five values is the attention output for the incoming position. The old positions have contributed to the answer without going through the MLP again.
 
-```text
-before:  cache.k[l] = [k1 k2 k3 k4 k5]          (old keys, computed at earlier steps)
-new token x6 comes in  ->  c_attn(x6) gives q6, k6, v6   (only ONE row of work)
-append:  cache.k[l] = [k1 k2 k3 k4 k5 k6]       (torch.cat on the token axis)
-attend:  q6 . [k1 .. k6]  -> softmax -> weights -> sum of [v1 .. v6]
-```
-
-The query is new; the keys and values it looks at are old + new. That is the whole trick.
+Here is the middle of the computation, once the projections have been split into heads. Lowercase `k, v` hold only the incoming positions. Uppercase `K, V` include the history as well.
 
 ```python
-class KVCache:
-    def __init__(self, n_layer):
-        self.n_layer = n_layer
-        # One slot per transformer layer. Each layer has its own keys/values,
-        # because each layer has its own W_K, W_V. Empty (None) until the first call.
-        self.k = [None] * n_layer          # k[l]: (B, n_h, T, d_h) once filled
-        self.v = [None] * n_layer          # v[l]: (B, n_h, T, d_h)
-
-    @property
-    def length(self):                      # T = how many token positions are stored
-        return 0 if self.k[0] is None else self.k[0].size(2)   # dim 2 is the token axis
-
-    def append(self, layer, k, v):
-        # k, v: the keys/values of the NEW tokens only, (B, n_h, T_new, d_h).
-        # T_new = whole prompt on prefill, 1 on a decode step.
-        if self.k[layer] is None:
-            # First call (prefill): nothing stored yet, the new keys ARE the cache.
-            self.k[layer], self.v[layer] = k, v
-        else:
-            # Later calls: put the new rows AFTER the old ones on the token axis.
-            # old (B, n_h, T_cache, d_h) + new (B, n_h, T_new, d_h)
-            #   -> (B, n_h, T_cache + T_new, d_h)
-            self.k[layer] = torch.cat([self.k[layer], k], dim=2)
-            self.v[layer] = torch.cat([self.v[layer], v], dim=2)
-        # Return ALL keys/values so far (old + new). Attention needs every one of them.
-        return self.k[layer], self.v[layer]
-
-
-def _attention_with_cache(attn, x, cache, layer, start):
-    # x: hidden states of the NEW tokens only, (B, T_new, C).
-    # start = T_cache = how many positions were already in the cache before this call.
-    B, T_new, C = x.shape
-
-    # --- Step 1: project ONLY the new tokens (this is where the saving is). ---
-    # Without a cache we would run c_attn over all T tokens again every step.
-    q, k, v = attn.c_attn(x).split(attn.n_embd, dim=2)            # 3 x (B, T_new, C)
-    q = q.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)   # (B, n_h, T_new, d_h)
-    k = k.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)   # new keys
-    v = v.view(B, T_new, attn.n_head, attn.d_h).transpose(1, 2)   # new values
-
-    # --- Step 2: add the new k, v to the cache and get back old + new together. ---
-    # q stays new-only: we only need outputs for the new tokens.
-    # K, V cover every position 0 .. T-1, because a new token may look at all of them.
-    K, V = cache.append(layer, k, v)                              # (B, n_h, T, d_h)
-    T = K.size(2)                                                 # T = T_cache + T_new
-
-    # --- Step 3: causal mask, shifted by `start`. ---
-    # New query i sits at absolute position start + i. It may see key j iff j <= start + i.
-    # Decode (T_new = 1): the single query sees every key, so the mask is all zeros.
-    q_pos = torch.arange(start, start + T_new)[:, None]           # (T_new, 1) query positions
-    k_pos = torch.arange(T)[None, :]                              # (1, T)     key positions
-    mask = torch.zeros(T_new, T, dtype=x.dtype).masked_fill(k_pos > q_pos, float("-inf"))
-
-    # --- Step 4: ordinary attention: new queries against old + new keys/values. ---
-    # scores = q @ K^T: (B, n_h, T_new, d_h) @ (B, n_h, d_h, T) -> (B, n_h, T_new, T)
-    # y = softmax(scores + mask) @ V:                          -> (B, n_h, T_new, d_h)
-    y = scaled_dot_product_attention(q, K, V, mask=mask)          # the 05.2 function
-
-    # --- Step 5: merge heads and apply the output projection, as in normal attention. ---
-    return attn.c_proj(y.transpose(1, 2).contiguous().view(B, T_new, C))   # (B, T_new, C)
+K, V = cache.append(layer, k, v)
+q_pos = torch.arange(start, start + T_new, device=x.device)[:, None]
+k_pos = torch.arange(K.size(2), device=x.device)[None, :]
+mask = torch.zeros(T_new, K.size(2), dtype=x.dtype, device=x.device)
+mask = mask.masked_fill(k_pos > q_pos, float("-inf"))
+y = scaled_dot_product_attention(q, K, V, mask=mask)
 ```
 
-`forward_with_cache(model, idx_new, cache)` is `GPT.forward` with that attention: embed the new tokens at positions `start..start+T_new-1`, run each block as `x + attn(ln_1(x))` then `x + mlp(ln_2(x))`, apply `ln_f` and `lm_head`. `generate_cached` is one prefill followed by one-token decode steps, sampling with the same temperature/top-$k$ rule as 06.3. `KVCache.truncate(length)` keeps only the first `length` positions; this lesson does not need it, and 08.7 uses it to throw away rejected guesses.
+The same function accepts a chunk. Suppose the cache holds four positions and the next call supplies **two** tokens. There are now six keys and two queries. Read each row of the causal mask from left to right:
 
-`test_serving.py` checks, in float64: prefill logits equal `model(idx)` to $10^{-10}$; prefill-then-decode logits equal the full forward at every position; a 4-token chunk on top of a truncated cache equals the full forward too; and greedy `generate_cached` produces exactly the tokens of the plain loop.
+```text
+key position       0    1    2    3    4    5
+query position 4   ✓    ✓    ✓    ✓    ✓    ·
+query position 5   ✓    ✓    ✓    ✓    ✓    ✓
+```
 
-One limitation is deliberate. 06.3 crops the context to `block_size` when it gets too long. With learned absolute positions, cropping shifts every token's position, so every cached key would be wrong and the cache would have to be rebuilt. `forward_with_cache` asserts that the sequence fits instead. Models with RoPE (12.1) and sliding-window attention can evict old entries, because a key's rotation depends only on its own position.
+The first query can read its own key at position 4. Position 5 is still in its future. This is why both the position embeddings and the mask need the starting cache length.
+
+`code/tests/test_serving.py` checks the result against a full forward pass on the same tokens. Comparing logits after prefill checks the empty-cache case. Comparing again after one decode token and after a multi-token chunk checks the position offset and mask. Float64 tests allow for rounding, and a separate greedy-generation test compares the output tokens.
+
+The course GPT uses learned absolute positions. When the plain loop crops a full context, the oldest surviving token moves to position 0. Its cached representation was computed at position 1. Reproducing the cropped forward pass would require rebuilding the cache, so `forward_with_cache` requires the input to fit within `block_size`.
 
 ### 5.2 Schedulers and paging
 
-`simulate_static_batching` and `simulate_continuous_batching` count decode steps for a list of output lengths (prefill is ignored, since both would pay it). `PagedKVAllocator` is the bookkeeping half of PagedAttention: a free list of physical blocks and a block table per sequence. `append_token` takes a new block only when the last one is full, and `free` returns a finished sequence's blocks. The attention kernel would then gather keys through the block table instead of from one contiguous tensor. We keep the contiguous `KVCache` for the math and use the allocator only to measure memory.
+So far all requests advanced together. What happens when one finishes early? Suppose eight requests, A through H, need **10, 1, 1, 1, 10, 1, 1, 1** output steps. Four can run at once. For this scheduling example, ignore prefill and count one unit of work each time a request advances.
+
+With **static batching**, A–D start together. B, C and D finish after one step. Their slots sit empty for nine more steps while A finishes. E–H then repeat the pattern. The server does 26 useful units of work in 20 steps, using $26/(20 \times 4)=32.5\%$ of its available slots.
+
+With **continuous batching**, the scheduler chooses the active requests before each step. Watch the second long request, E:
+
+| Step | Active requests | Who finishes? |
+|---|---|---|
+| 1 | A, B, C, D | B, C, D |
+| 2 | A, E, F, G | F, G |
+| 3 | A, E, H | H |
+| 4–9 | A, E | Neither |
+| 10 | A, E | A |
+| 11 | E | E |
+
+E starts at step 2, so its tenth step is step 11. The same 26 units now take 11 steps, using about 59% of the slots. The final steps still have empty slots because the queue has run out of requests. `simulate_static_batching` and `simulate_continuous_batching` implement these two schedules.
+
+When B leaves at step 1, how can the engine give its memory to E while allowing A's cache to keep growing? **Paged KV memory** divides a pool into fixed-size blocks. Each request keeps a *block table*, an ordered list of the physical blocks holding its history. With 16 positions per block, A might own blocks `[7, 2, 9]`. Its first 16 positions live in block 7, its next 16 in block 2, and position 32 is the first slot of block 9. The attention kernel follows that table to read A's history in order.
+
+A 37-position history occupies three blocks. The last block holds five positions and has eleven free slots. The next token uses one of those slots. A new block is needed only after the last one fills. Reserving 2,048 contiguous slots up front for that same request would leave 2,011 unused. Paging reduces that unused capacity to less than one block per request. The 37 valid positions still have to be read during attention.
+
+`PagedKVAllocator` implements the block tables and free list. Its `free` operation returns a finished request's blocks to the pool. The course attention implementation still uses contiguous tensors, so the allocator lets you study memory usage separately from the attention kernel.
 
 ### 5.3 Run it
 
+From the `code` directory with `src` on your Python path, run:
+
 ```bash
-cd code && PYTHONPATH=src python experiments/serving_costs.py
+python experiments/serving_costs.py
 ```
 
-What you should see for parts A and B (numbers from one laptop CPU; yours will differ, the pattern should not). Part C is 08.7's.
+In part A, check `identical tokens` first. Then compare elapsed time for the same 200 generated tokens. One laptop run took 1.34 s with the plain loop and 0.43 s with the cache. Your timings will depend on your machine.
 
-```text
-A. KV cache (200 new tokens, 4-layer d=128 model, CPU)
-   no cache :   1.34 s
-   KV cache :   0.43 s   speedup 3.1x
-   identical tokens: True
-
-B. Static vs continuous batching (64 requests, long-tailed lengths)
-   batch  4: static  2769 steps (45% busy) | continuous  1413 steps (87% busy)
-   batch  8: static  2028 steps (30% busy) | continuous   813 steps (76% busy)
-   batch 16: static  1192 steps (26% busy) | continuous   615 steps (50% busy)
-```
-
-Observations to check. (A) The speedup grows with the number of generated tokens; on a CPU it is modest because a tiny model's per-call overhead dominates. (B) With long-tailed lengths, static batching leaves most slots idle waiting for the longest request, and continuous batching roughly halves the steps.
+In part B, look at the batch of eight. For the supplied long-tailed lengths, static batching used 2,028 steps at 30% occupancy. Continuous batching used 813 at 76%. The number of requested output tokens stayed fixed. Finishing them in fewer steps is where the gain came from. Part C belongs to lesson 08.7.
 
 ## 6. What production engines do, and what it costs
 
-<div class="callout pt"><p><strong>PUBLICLY DOCUMENTED.</strong></p>
-<ul>
-<li><strong>Iteration-level (continuous) batching</strong>: Orca (Yu et al., OSDI 2022) schedules one model iteration at a time, so finished requests leave and new ones join between steps. It is the default scheduler in vLLM, SGLang and TensorRT-LLM.</li>
-<li><strong>Paged KV memory</strong>: vLLM's PagedAttention (Kwon et al., SOSP 2023) stores the cache in fixed-size blocks addressed through block tables, like virtual memory pages. It reports near-zero KV waste, block sharing across sequences, and 2–4× higher throughput than the systems it compared against (authors' measurements).</li>
-<li><strong>Prefix caching</strong>: requests that share a prefix (a system prompt, or the $G$ samples of one GRPO prompt) can share its cached blocks. SGLang's RadixAttention (Zheng et al. 2023) keeps cached prefixes in a radix tree and reuses them automatically.</li>
-<li><strong>Chunked prefill</strong>: a long prompt's prefill is split into chunks and batched together with other requests' decode steps, so decodes are not stalled behind it (Sarathi-Serve, Agrawal et al. 2024). Our `forward_with_cache` already supports chunks: it is the $T_{\text{cache}} > 0$, $T_{\text{new}} > 1$ case.</li>
-<li><strong>Prefill/decode disaggregation</strong>: run the two phases on different GPUs, sized for each (DistServe, Zhong et al., OSDI 2024), and move the cache between them.</li>
-</ul></div>
+Follow a request from arrival to completion. First it waits in a queue. Then prefill processes its prompt and produces the first output token. **Time to first token (TTFT)** measures that whole wait from arrival. Once text begins streaming, **time per output token (TPOT)** measures the average time between successive output tokens.
 
-**Cost summary.**
+Imagine a long prompt arrives while Alice and Ben are streaming. Processing that whole prompt on the same GPU can delay their next tokens. Sarathi-Serve breaks long prefills into chunks so the scheduler can fit decode work between them. DistServe places prefill and decode on different GPUs and transfers the completed prompt cache to the decode GPU. Both designs address the pause Alice and Ben would experience.
 
-| | compute | memory traffic per step | memory held |
-|---|---|---|---|
-| no cache (06.3) | $O(T)$ positions per step, $O(T^2)$ total | weights + activations for $T$ positions | activations only |
-| KV cache, decode | 1 position per sequence | all weights + each sequence's whole cache | $2\,n_{\text{layer}}\,g\,d_h\,T\,b\,B$ |
-| continuous batching | same per token | same | same; higher utilization |
-| paging | same | gather through block table (small overhead) | waste $< 1$ block per sequence |
+Across many requests, **throughput** counts output tokens per second. **Goodput** counts requests served per second within the chosen TTFT and TPOT targets. The batch-64 estimate in section 3 illustrates the difference. If the target allows at most 20 ms between tokens, even the idealized 23.7 ms step misses it.
 
-**Serving metrics.** **TTFT** (time to first token) is mostly prefill plus queueing. **TPOT** or inter-token latency is the decode step time. **Throughput** is tokens/s across all requests. **Goodput** is the request rate served within latency targets on both TTFT and TPOT, which is DistServe's metric. A scheduler that maximizes throughput can still miss latency targets. Say which metric you mean.
+Other engine features follow directly from the cache and scheduler you just traced. Orca schedules individual iterations so short requests can release their slots early. vLLM's PagedAttention uses block tables so those slots can be filled without reserving every request's maximum context. When requests begin with *identical* token prefixes under the same model, their prefix keys and values are identical too. Paged engines can share those blocks until the sequences diverge. SGLang's RadixAttention organizes cached prefixes in a tree so a later request can find and reuse an earlier prefix.
 
 ### 6.1 Why rollouts dominate RL post-training cost
 
-In GRPO (16.1) each step samples $G$ completions for each prompt, often thousands of tokens long, then trains on them. Count the cost per token for a 7B model on one A100:
+In GRPO, the model generates several completions for each prompt. These generated trajectories are called *rollouts*. A synchronous training step waits for the whole group, then trains on the resulting tokens. Why can generating those tokens take as long as training on them?
 
-- **Training** costs about $6 N$ FLOPs per token (07.4) and is compute-bound. At 40% MFU (125 TFLOP/s) that is $4.2 \times 10^{10} / 1.25 \times 10^{14} \approx 0.34$ ms per token.
-- **Generating** that token costs $2 N$ FLOPs, 3× fewer. But decode at batch 64 and context 1024 took 23.7 ms per 64 tokens in section 3, which is 0.37 ms per token: slightly *more* time per token than training on it, because decode runs at about 12% of peak.
+Training on one token costs roughly $6N$ FLOPs. For our 7B model, at an assumed 40% of the A100's peak compute rate, that works out to about 0.34 ms per training token. Generation needs only about $2N$ FLOPs per token in the linear layers. Yet our decode estimate was 23.7 ms for 64 tokens, or **0.37 ms per token across the server**. Moving the weights and histories takes enough time to erase the arithmetic advantage.
 
-Then add the synchronous-batch effect from section 3. The trainer cannot start until the longest completion in the batch finishes, and reasoning-length distributions are long-tailed, so many slots sit idle, as in part B of the experiment. Both effects push rollout above half of the step. This is INFERENCE from the cost model. The measured version is PUBLICLY DOCUMENTED: RollPacker (Gao et al. 2025) reports that the rollout stage takes about 70% of each training step across its three tasks, and AReaL (Fu et al. 2025) decouples generation from training because synchronous generation "must wait until the longest output in the batch is completed". This is also why RL stacks use a separate serving engine for rollouts, which creates the training–inference mismatch of [16.4](lessons/module-16/lesson-04.md).
+Now look at step 11 of the schedule above. The trainer still needs E's final token, and only one slot is doing useful work. Long reasoning completions can stretch that tail. Continuous batching helps while more requests are waiting. Once the queue empties, the last completion sets the group's finish time. RollPacker reports that rollouts accounted for about 70% of step time across its three tasks. That figure is a measurement from those workloads. The A100 calculation explains a mechanism for the cost. AReaL explores a different arrangement in which training and generation can proceed asynchronously.
 
-## 7. Side by side, and when to keep the original
+## 7. Choosing a generation path
 
-| | 06.3 loop | KV-cached decode | + continuous batching and paging |
-|---|---|---|---|
-| output | reference | same distribution (same tokens for greedy, up to float rounding) | same as KV-cached decode |
-| work per new token | whole prefix | one position + cache read | same, with fewer idle batch slots |
-| extra memory | none | the cache | the cache, with less than one block wasted per sequence |
-| code complexity | 10 lines | positions, masks, cache management | a scheduler and a block allocator |
-| use it when | testing, debugging, tiny models, one-off samples | always for real generation | serving many requests at once |
-
-Keep the 06.3 loop as the test oracle. Every cached path in this lesson and in 08.7 is checked against it, and any change you make to a serving path should be too.
+Use the plain 06.3 loop as a reference when you change generation code. It recomputes the prefix, so it gives you an independent answer for any short test sequence. For repeated generation, the cache saves that recomputation. For a service handling many requests, continuous batching keeps slots occupied and paging lets their histories grow and shrink independently.
 
 ## Exercise: what does GQA buy the 7B model?
 
-Redo the batch-64, context-1024 calculation of section 3 with $g = 8$ KV heads instead of 32 (GQA as described in section 2.2). What are the KV bytes, the step time and the tokens/s? What is the largest batch that fits in 80 GB at context 1024, before and after?
+Keep the 64 requests, 1,024 positions per request and 14 GB weight estimate from section 3. Change only the cache from 32 KV heads to 8. Estimate the cache read, step time, throughput and largest batch that fits in 80 GB.
 
 <details><summary>Hint</summary>
 
-Only the KV term changes, by a factor $g / n_h = 8/32$. The weights (14 GB) and the FLOPs stay the same.
-
-</details>
-
-<details><summary>Stronger hint</summary>
-
-KV per token becomes $2 \cdot 32 \cdot 8 \cdot 128 \cdot 2 = 131{,}072$ bytes = 0.125 MiB. Max batch: $(80 - 14)$ GB divided by the KV per sequence at 1024 tokens.
+Keys and values occupy the same number of bytes per head as before. How many heads' worth of data will each sequence read now?
 
 </details>
 
 <details><summary>Solution</summary>
 
-KV $= 64 \cdot 1024 \cdot 131{,}072 \approx 8.6$ GB. Bytes $= 14 + 8.6 = 22.6$ GB, so $22.6 / 2.039 \approx 11.1$ ms, versus 2.9 ms of FLOPs: still memory-bound. Throughput $64 / 0.0111 \approx 5{,}800$ tokens/s, 2.1× the MHA figure. Max batch: per sequence MHA needs 0.537 GB, so $66 / 0.537 \approx 122$. GQA-8 needs 0.134 GB, so about 490. (In practice you also reserve memory for activations and fragmentation.) Larger batches move decode toward the ridge, which is why GQA is an inference optimization.
+Eight heads use one quarter of the original cache. The batch reads about $34.36/4=8.59$ GB of cache. Adding the weights gives 22.59 GB, which takes 11.1 ms at peak bandwidth. The compute estimate stays at 2.9 ms, so use 11.1 ms for the step and divide 64 by 0.0111 s to get about 5,800 tokens/s.
+
+For capacity, subtract the weights first. That leaves 66 billion bytes. Divide by the unrounded cache size per sequence and round down. With 32 KV heads, $\lfloor 66 \times 10^9 / 536{,}870{,}912 \rfloor = 122$ requests fit. With eight heads the result is 491. These are upper bounds before reserving space for activations or allowing the histories to grow.
 
 </details>
 
 ## Implementation exercise: prefix sharing for GRPO groups
 
-GRPO samples $G$ completions of the **same** prompt. Write `generate_group(model, prompt, G, n_new, generator)` that prefills the prompt **once** (batch 1), then expands the cache to batch $G$ and decodes all $G$ completions together. Test that each completion's logits match running `generate_cached` on that completion alone. Measure how many prefill positions you saved.
+Generate $G$ completions of one prompt. All $G$ need exactly the same computation up to the first sample. Write `generate_group(model, prompt, G, n_new, generator)` for a single prompt row. Prefill it once, then let each row sample and extend its own continuation.
 
 <details><summary>Hint</summary>
 
-After the prefill, every layer's `k[l]` is $(1, n_h, T_0, d_h)$. You need $(G, n_h, T_0, d_h)$, and you also need $G$ copies of the last-position logits to sample $G$ different first tokens.
-
-</details>
-
-<details><summary>Stronger hint</summary>
-
-`cache.k[l] = cache.k[l].expand(G, -1, -1, -1)` creates a view without copying. The next `torch.cat` in `append` then materializes a $(G, \dots)$ tensor, which is fine. A paged engine would avoid the copy altogether by pointing $G$ block tables at the same prompt blocks.
+After prefill you need two things from that one row. Expand the final logits to $(G,V)$ so each completion can draw its first token. Expand each layer's prompt keys and values along the batch dimension so the first decode step can use the prompt history.
 
 </details>
 
@@ -356,110 +281,82 @@ After the prefill, every layer's `k[l]` is $(1, n_h, T_0, d_h)$. You need $(G, n
 @torch.no_grad()
 def generate_group(model, prompt, G, n_new, generator=None):
     cache = KVCache(model.cfg.n_layer)
-    last = forward_with_cache(model, prompt, cache)[:, -1]           # (1, V)
-    for l in range(cache.n_layer):
-        cache.k[l] = cache.k[l].expand(G, -1, -1, -1)                # (G, n_h, T0, d_h)
-        cache.v[l] = cache.v[l].expand(G, -1, -1, -1)
-    logits = last.expand(G, -1)                                      # (G, V)
-    out = prompt.expand(G, -1)                                       # (G, T0)
+    logits = forward_with_cache(model, prompt, cache)[:, -1].expand(G, -1)
+    for layer in range(cache.n_layer):
+        cache.k[layer] = cache.k[layer].expand(G, -1, -1, -1)
+        cache.v[layer] = cache.v[layer].expand(G, -1, -1, -1)
+
+    output = prompt.expand(G, -1)
     for step in range(n_new):
-        nxt = torch.multinomial(torch.softmax(logits, -1), 1, generator=generator)  # (G, 1)
-        out = torch.cat([out, nxt], dim=1)
-        if step < n_new - 1:
-            logits = forward_with_cache(model, nxt, cache)[:, -1]
-    return out                                                       # (G, T0 + n_new)
+        token = torch.multinomial(logits.softmax(dim=-1), 1, generator=generator)
+        output = torch.cat([output, token], dim=1)
+        if step + 1 < n_new:
+            logits = forward_with_cache(model, token, cache)[:, -1]
+    return output
 ```
 
-The prefill runs over $T_0$ positions instead of $G \cdot T_0$. To test, take each row of `out`, run `model(row[None])` and compare its logits with the ones you sampled from (record them in the loop). For $T_0 = 1000$ and $G = 8$ you save 7,000 prefill positions per prompt. For long reasoning completions decode still dominates, which is why engines also share the prompt's *memory* (paging), not just its compute.
+`expand` initially shares storage. When `append` concatenates the next keys and values, each row acquires its own history tensor. A paged engine can keep full prompt blocks shared as each row grows its own suffix. For $G=8$ and $T_0=1000$, one prefill processes 1,000 positions and saves 7,000 repeated positions.
+
+To check correctness, record the logits just before each sample. Replay each row's *actual sampled tokens* through the plain model and compare the final-position logits at the corresponding prefix lengths. This checks the distributions even when independent random draws would produce different text.
 
 </details>
 
 ## Debugging exercise
 
-A colleague's cached generation matches the plain loop for the first token and then drifts:
+A cached loop gives the correct logits during prefill. Its very next call disagrees with the reference. Find the bug:
 
 ```python
-def forward_with_cache_buggy(model, idx_new, cache):
-    B, T_new = idx_new.shape
-    pos = torch.arange(T_new)                   # positions for the new tokens
-    x = model.transformer.wte(idx_new) + model.transformer.wpe(pos)
-    ...
+pos = torch.arange(T_new, device=idx_new.device)
+x = model.transformer.wte(idx_new) + model.transformer.wpe(pos)
 ```
-
-What is wrong, and why is the first token still right?
 
 <details><summary>Answer</summary>
 
-The positions restart at 0 on every call. During prefill the cache is empty, so `arange(T_new)` happens to be correct, and the first generated token, which comes from the prefill logits, is right. Every decode step then embeds the new token at position 0 instead of position $T_{\text{cache}}$, so its query, key and value are computed from the wrong input, and the outputs drift. Fix: `pos = torch.arange(cache.length, cache.length + T_new)`. `test_prefill_then_decode_matches_full_forward` catches this; a prefill-only test would not. The same bug in a RoPE model rotates the new query and key by the wrong angle.
+Use the four-token trace. Prefill needs positions `[0, 1, 2, 3]`, which this code supplies. The next input needs position `[4]`, but `arange(1)` gives `[0]`. Save `start = cache.length` before appending, then build `torch.arange(start, start + T_new, device=idx_new.device)`. Compare the first decode logits with the full five-token forward pass to catch the bug.
 
 </details>
 
 ## Common mistakes
 
-- **Wrong positions on decode** (above), or a causal mask that is not offset by the cache length for multi-token chunks. Query $i$ of a chunk sees keys up to $T_{\text{cache}} + i$, not up to $i$.
-- **Feeding the sampled token twice, or never.** Each committed token must enter the cache exactly once. After the last step, the final sampled token has not been fed, which is correct: nothing needs its keys yet.
-- **Reading GPU memory as "free" for the batch.** Weights, cache, activations and allocator fragmentation all count. The KV cache grows with every generated token, so a batch that fits at step 1 may not fit at step 4000.
-- **Assuming cached logits are bitwise equal to uncached ones.** Different matmul shapes can reduce in a different order, so the values agree only up to rounding. 16.4 shows why that matters for RL.
-- **Quoting throughput without the batch size and context length.** The same model on the same GPU gives 140 or 2,700 tokens/s depending on both (section 3).
+- If prefill and single-token decode agree but a multi-token chunk fails, draw its mask. Check which absolute key position the first query can see.
+- If the cache length is off by one, list the tokens actually *fed* to the model. The most recently sampled token enters the cache on the next call.
+- If a batch fits at startup and runs out of memory later, recalculate the KV size at the longest generated context. Allow room for activations and allocator overhead.
+- Compare logits with a numerical tolerance. Changing the matrix shape can change the order of floating-point operations.
+- When reporting tokens/s, include the batch size, context length and whether the rate is per request or across the server.
 
 ## What to read / what to skip
 
-- **Efficient Memory Management for LLM Serving with PagedAttention** (vLLM, [arXiv 2309.06180](https://arxiv.org/abs/2309.06180)): read the sections on KV-cache memory waste and on the block-table design; skim the kernel and distributed-execution details.
-- **Orca** ([OSDI 2022](https://www.usenix.org/conference/osdi22/presentation/yu)): read the motivation for iteration-level scheduling; skip selective batching unless you build a scheduler.
-- **Sarathi-Serve** ([arXiv 2403.02310](https://arxiv.org/abs/2403.02310)) and **DistServe** ([arXiv 2401.09670](https://arxiv.org/abs/2401.09670)): read the introductions to see the prefill/decode interference problem and its two answers; skip the system details.
-- **SGLang** ([arXiv 2312.07104](https://arxiv.org/abs/2312.07104)): read the RadixAttention section; skip the frontend language.
-- **RL cost**: RollPacker ([arXiv 2509.21009](https://arxiv.org/abs/2509.21009)), section 2.2, for the measured rollout share; AReaL ([arXiv 2505.24298](https://arxiv.org/abs/2505.24298)), introduction, for why synchronous rollouts waste GPU time.
+- For the scheduling timeline in section 5.2, read Orca's motivation for iteration-level scheduling. For the block table, read the vLLM paper's example of how a sequence grows one block at a time. [Orca](https://www.usenix.org/conference/osdi22/presentation/yu) · [PagedAttention](https://arxiv.org/abs/2309.06180)
+- For shared prompt histories, read the RadixAttention section. The tree lookup explains how an engine finds reusable blocks. [SGLang](https://arxiv.org/abs/2312.07104)
+- For interference between long prefills and streaming requests, compare the introductions of the two systems papers. [Sarathi-Serve](https://arxiv.org/abs/2403.02310) · [DistServe](https://arxiv.org/abs/2401.09670)
+- For rollout cost, start with RollPacker section 2.2 and the opening motivation in AReaL. [RollPacker](https://arxiv.org/abs/2509.21009) · [AReaL](https://arxiv.org/abs/2505.24298)
 
 ## Code this after reading
 
-Make the paged allocator real. Write `PagedKVCache`, which keeps one preallocated pool per layer of shape $(n_{\text{blocks}}, n_h, \text{block\_size}, d_h)$ and uses `PagedKVAllocator`'s block tables to decide where each new key and value goes. Its `append` must return the same $(B, n_h, T, d_h)$ keys and values as `KVCache.append`, gathered through the block table. Test that `forward_with_cache` with a `PagedKVCache` gives the same logits as with `KVCache` for a batch of two sequences of different lengths, and report how many slots each one wastes.
+Extend `PagedKVAllocator` into a `PagedKVCache` that stores actual keys and values. Give each layer a key pool and a value pool, each shaped $(n_{\text{blocks}}, n_h, \text{block size}, d_h)$. On append, use the request's block table and the offset within its last block to locate the destination. Gather the valid positions in logical order for the attention calculation.
 
-## Research connection
-
-<div class="callout paper"><p><strong>Efficient Memory Management for Large Language Model Serving with PagedAttention</strong> — Kwon et al., SOSP 2023, <a href="https://arxiv.org/abs/2309.06180">arXiv 2309.06180</a>. <strong>Orca: A Distributed Serving System for Transformer-Based Generative Models</strong> — Yu et al., OSDI 2022, <a href="https://www.usenix.org/conference/osdi22/presentation/yu">USENIX</a>. <strong>SGLang</strong> — Zheng et al., <a href="https://arxiv.org/abs/2312.07104">arXiv 2312.07104</a>. <strong>Sarathi-Serve</strong> — Agrawal et al., <a href="https://arxiv.org/abs/2403.02310">arXiv 2403.02310</a>. <strong>DistServe</strong> — Zhong et al., OSDI 2024, <a href="https://arxiv.org/abs/2401.09670">arXiv 2401.09670</a>. RL rollout cost: <strong>RollPacker</strong> — Gao et al., <a href="https://arxiv.org/abs/2509.21009">arXiv 2509.21009</a>; <strong>AReaL</strong> — Fu et al., <a href="https://arxiv.org/abs/2505.24298">arXiv 2505.24298</a>.</p></div>
-
-**Documented vs inferred.** *Publicly documented:* the algorithms of all the papers above and their reported speedups (authors' measurements); the RollPacker rollout share. *Reasonable industry practice:* continuous batching and paged or block-based KV memory as the default in open serving engines; a separate serving engine for RL rollouts. *Inference:* the 7B-on-A100 numbers in sections 3 and 6.1, which are roofline lower bounds, not measurements. Real engines add kernel overheads, attention FLOPs and scheduling gaps.
+Test two requests of different lengths sharing the physical pool. The course forward takes one starting position for its whole batch, so advance the requests in separate calls, each with its own cache view. Compare each request's logits with its own contiguous-cache reference. Count the unused slots in each final block and check that finishing one request releases only its blocks.
 
 ## Check yourself
 
-<details><summary>Why can the keys and values of earlier tokens be cached, and what in the architecture makes that true?</summary>
+<details><summary>If the batch doubles at fixed context length, which bytes double?</summary>
 
-In a causal decoder the representation of position $j$ at every layer depends only on tokens $1..j$, because the mask stops position $j$ from attending to later positions. Adding a new token at the end cannot change $k_j$ or $v_j$ for $j$ already processed. A bidirectional encoder (BERT) has no such property: every new token would change every position.
-
-</details>
-
-<details><summary>A decode step at batch 1 takes 7 ms on an A100 for a 7B model. Which resource is the bottleneck, and what would buying a GPU with twice the FLOP/s do?</summary>
-
-HBM bandwidth: the step must read 14 GB of weights (plus the cache) and does only about $1.4 \times 10^{10}$ FLOPs, which takes 0.045 ms at peak. Doubling peak FLOP/s changes almost nothing. Doubling bandwidth would roughly halve the step time.
+Each additional independent sequence brings its own history, so total KV bytes double. The batch still uses one set of weights. Divide the combined bytes by the new token count to find the read cost per output token.
 
 </details>
 
-<details><summary>Batching 64 sequences gave 19× the throughput, not 64×. Why?</summary>
+<details><summary>Would doubling peak FLOP/s double throughput in the batch-64 example?</summary>
 
-Batching shares the weight read across 64 sequences, but each sequence still reads its own KV cache. At context 1024 the 64 caches add 34 GB per step, so the bytes per step grow from 14.5 GB to 48 GB. Throughput rises by $64 \times 14.5/48.4 \approx 19$.
-
-</details>
-
-<details><summary>A model has $n_h = 32$ query heads and $g = 4$ KV heads. How much smaller is its cache than the same model with MHA, and what does that buy at decode time?</summary>
-
-The cache holds only keys and values, so it scales with $g$: it is $n_h / g = 8$ times smaller. Each decode step reads 8× fewer cache bytes, and the freed memory fits a larger batch, which moves decode closer to the ridge point.
+The compute term would fall from 2.9 ms to about 1.45 ms. Moving 48.4 GB would still take 23.7 ms at the same bandwidth, so the roofline estimate would stay the same.
 
 </details>
 
-<details><summary>Why does static batching waste so much in RL rollouts, and what fixes it inside one engine?</summary>
+<details><summary>Which part of serving improves when a short request finishes and a waiting request takes its slot?</summary>
 
-Reasoning completions have long-tailed lengths. A static batch runs until its longest member finishes, so most slots sit idle for most of the batch's lifetime. Continuous batching refills finished slots at the next iteration. Across the whole RL step, the trainer still waits for the slowest completion, which is what asynchronous RL systems (AReaL) and tail-aware schedulers (RollPacker) address.
-
-</details>
-
-<details><summary>Why does `forward_with_cache` refuse to go past `block_size` when 06.3's loop simply crops the context?</summary>
-
-Cropping shifts every token's absolute position by one. With learned position embeddings, each cached key was computed with the old position, so all of them become wrong and the cache would have to be recomputed from scratch, which removes the benefit. Relative schemes (RoPE, 12.1) plus sliding-window attention let you evict old entries without recomputing the rest.
+Continuous batching lets the waiting request start sooner and increases the number of useful tokens produced in the remaining steps. Paging makes the finished request's cache blocks available for reuse.
 
 </details>
 
 ## Next
 
-You can now predict where inference time goes: prefill is a training-like pass, decode is a bandwidth problem, and the cache is the memory that caps the batch. A decode step leaves the GPU's arithmetic mostly idle. Batching fills that idle compute with more sequences. The next lesson fills it with guesses instead: a small model drafts several tokens, and the big model checks them all in one cached chunk forward, without changing what it would have generated. When you reach [12.3](lessons/module-12/lesson-03.md), you will build GQA and shrink the cache directly, and in [16.4](lessons/module-16/lesson-04.md) you will see what happens when the rollout engine of section 6.1 and the trainer disagree about the numbers.
-
-Continue to [08.7 · Speculative decoding: draft, verify, and why it is lossless](lessons/module-08/lesson-07.md).
+Batching gave the GPU several different requests to advance in one weight read. What if only one person is waiting? A small model can propose several future tokens for that person. The larger model can then check them in one cached chunk, using the same offset mask you traced in section 5.1. Continue to [08.7 · Speculative decoding](lessons/module-08/lesson-07.md).
