@@ -116,7 +116,36 @@ With reference regularization, subtract $\beta D_{\mathrm{KL}}(\pi_\theta\|\pi_{
 
 ### Moving from one answer to many tokens
 
-The arithmetic toy has one action per answer. In the original outcome-supervised LLM formulation, compute the ratio **per generated token**, conditioning both policy versions on the same prompt and preceding tokens. Give each generated token its completion’s advantage. For a padded batch with $B$ prompts, $G$ answers each and at most $T$ generated tokens, the log-probabilities have shape $(B,G,T)$. Broadcast the float32 advantages from $(B,G,1)$, mask prompt and padding positions, average over valid generated tokens within each answer, then average over answers. Keep the boolean mask and floating-point tensors on the training device. Clipping a product of token ratios for a whole answer produces a different update. [DeepSeekMath v2, §4.1.2](https://arxiv.org/html/2402.03300v2#S4.SS1.SSS2)
+So far, our toy model made **one choice per answer**: it picked the whole number “7” in a single draw. That kept the arithmetic simple.
+
+A real language model doesn't work that way. It writes an answer **one token at a time**. An answer like “The answer is 7.” might be five or six tokens, and each token is a separate choice the model made.
+
+So how does GRPO handle an answer made of many choices? The DeepSeekMath paper (where GRPO comes from) does it like this:
+
+**1. Compute a ratio for every token, not for the whole answer.**
+For each token in the answer, ask two questions:
+
+- When we sampled this answer, how likely was the old policy to pick this token here?
+- How likely is the current policy to pick the same token here now?
+
+Both policies see exactly the same context when you ask: the same prompt, plus the same tokens that came before this one in the answer. The ratio of those two probabilities is the token's ratio. It works exactly like the single ratio in the toy.
+
+**2. Every token in an answer gets the same advantage.**
+The verifier scores the whole answer, not individual tokens. If the answer was right and earned advantage $+1$, every one of its tokens gets $+1$. If it was wrong with $-1$, every token gets $-1$. (This is called **outcome supervision**: the reward comes only from the final outcome. [17.2 · Process reward](../module-17/lesson-02.md) covers rewarding individual steps instead.)
+
+**3. Clip each token separately, then average.**
+Apply the clipped objective from above to each token on its own. Then average over the tokens of each answer, and finally average over all the answers.
+
+Why per token? You could instead multiply all the token ratios together into one ratio for the whole answer and clip that. That gives a different update. A long answer's product of ratios can jump far from 1 even when each token changed only a little, so clipping would cut in at very different places.
+
+**The tensor shapes.**
+Say a batch has $B$ prompts, $G$ answers per prompt, and the longest answer has $T$ tokens.
+
+- The log-probabilities (old and current) have shape $(B, G, T)$: one number per token.
+- The advantages have shape $(B, G, 1)$: one number per answer, stored in float32. The trailing 1 lets PyTorch copy (broadcast) each answer's advantage across all $T$ of its tokens.
+- Answers have different lengths, so shorter ones are padded up to $T$. A boolean **mask** of shape $(B, G, T)$ marks which positions are real generated tokens. Prompt tokens and padding are masked out, so they don't count in the average.
+
+Keep the mask, the log-probabilities, and the advantages on the same device as the model (usually the GPU). [DeepSeekMath v2, §4.1.2](https://arxiv.org/html/2402.03300v2#S4.SS1.SSS2)
 
 GRPO saves the critic’s training cost. Generation still costs time and memory as $G$ and answer length grow, and a learned scorer or KL reference adds forward passes when used. In practice, log both the fraction of correct samples and the fraction of groups with mixed rewards. A run where every answer is wrong and one where every answer is correct both produce zero group advantages, but they call for different decisions about prompt difficulty.
 
