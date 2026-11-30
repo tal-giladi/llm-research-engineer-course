@@ -266,48 +266,114 @@ $B_{\text{noise}}$ is close to the **critical batch size**: the best trade betwe
 
 ### 5.3 Worked examples by hand
 
-**Noise scale from four per-example gradients.** Take a 2-parameter model and four examples.
+#### Example 1. Calculate the noise scale from four gradients
 
-*Early in training* the per-example gradients are $[1.1, 0.9],\ [0.9, 1.1],\ [1.0, 1.2],\ [1.0, 0.8]$. Their mean is $G = [1.0, 1.0]$, so $\lVert G\rVert^2 = 1 + 1 = 2$. Variance of the first component: deviations $0.1, -0.1, 0, 0$, squares sum to $0.02$, divided by $4$ is $0.005$. Second component: deviations $-0.1, 0.1, 0.2, -0.2$, squares sum to $0.10$, divided by $4$ is $0.025$. So $\operatorname{tr}(\Sigma) = 0.005 + 0.025 = 0.03$ and
+Each example gives one gradient with two components, one for each model parameter. Treat the four examples as equally likely. We'll calculate the noise scale twice to see how it changes during training.
 
-$$
-B_{\text{simple}} = 0.03 / 2 = 0.015.
-$$
+| Example | Gradient early in training | Gradient late in training |
+|---|---|---|
+| 1 | $[1.1, 0.9]$ | $[1, -1]$ |
+| 2 | $[0.9, 1.1]$ | $[-1, 1]$ |
+| 3 | $[1.0, 1.2]$ | $[1.2, -0.8]$ |
+| 4 | $[1.0, 0.8]$ | $[-0.8, 1.2]$ |
 
-Far below $1$: a single example already gives an almost perfect direction.
-
-*Late in training* the per-example gradients are $[1, -1],\ [-1, 1],\ [1.2, -0.8],\ [-0.8, 1.2]$. They point in opposite directions. The mean is $G = [0.1, 0.1]$, $\lVert G\rVert^2 = 0.02$. First component: deviations $0.9, -1.1, 1.1, -0.9$, squares $0.81 + 1.21 + 1.21 + 0.81 = 4.04$, divided by $4$ is $1.01$. The second component is the same, $1.01$. So $\operatorname{tr}(\Sigma) = 2.02$ and
-
-$$
-B_{\text{simple}} = 2.02 / 0.02 = 101.
-$$
-
-Same model size, same data, but the batch worth paying for went from about $1$ to about $100$.
-
-**What a batch buys.** Suppose $B_{\text{noise}} = 10$ early and $500$ late. Compare $B = 32$ and $B = 512$ (16× the tokens per step):
-
-| phase | $B_{\text{noise}}$ | fraction at $B=32$ | fraction at $B=512$ | 16× tokens buys |
-|---|---|---|---|---|
-| early | $10$ | $\frac{1}{1 + 10/32} = 0.76$ | $\frac{1}{1 + 10/512} = 0.98$ | $1.29\times$ progress |
-| late | $500$ | $\frac{1}{1 + 500/32} = 0.06$ | $\frac{1}{1 + 500/512} = 0.51$ | $8.4\times$ progress |
-
-Early, the big batch is a terrible deal: 16× the compute for 1.29× the progress per step. Late, it is a good deal. Hence: small early, large late.
-
-**Measuring the noise scale without per-example gradients.** You normally cannot afford per-example gradients for a large model. But you can measure $\lVert G_B\rVert^2$ at two batch sizes, $B_{\text{small}}$ and $B_{\text{big}}$, and solve the two equations from §5.2 for the two unknowns (McCandlish et al., Appendix A.1):
+**Step 1. Find the mean gradient early in training.** Average each component down the early column.
 
 $$
-\lVert G\rVert^2 \approx \frac{B_{\text{big}}\lVert G_{B_{\text{big}}}\rVert^2 - B_{\text{small}}\lVert G_{B_{\text{small}}}\rVert^2}{B_{\text{big}} - B_{\text{small}}}, \qquad
-\operatorname{tr}(\Sigma) \approx \frac{\lVert G_{B_{\text{small}}}\rVert^2 - \lVert G_{B_{\text{big}}}\rVert^2}{1/B_{\text{small}} - 1/B_{\text{big}}}.
+G = \left[\frac{1.1+0.9+1.0+1.0}{4},\ \frac{0.9+1.1+1.2+0.8}{4}\right] = [1, 1].
 $$
 
-Example: with $B_{\text{small}} = 4$ you measure $\lVert G_4\rVert^2 = 2.0$; with $B_{\text{big}} = 64$, $\lVert G_{64}\rVert^2 = 1.0625$. Then
+The denominator of the noise scale is the squared length of this mean gradient, $\lVert G\rVert^2 = 1^2 + 1^2 = 2$.
+
+**Step 2. Find the variance of each component.** Subtract its mean from each value, square the deviations, then average the four squares.
+
+| Component | Deviations from its mean | Variance |
+|---|---|---|
+| First | $0.1, -0.1, 0, 0$ | $(0.01 + 0.01 + 0 + 0)/4 = 0.005$ |
+| Second | $-0.1, 0.1, 0.2, -0.2$ | $(0.01 + 0.01 + 0.04 + 0.04)/4 = 0.025$ |
+
+**Step 3. Calculate the early noise scale.** The numerator, $\operatorname{tr}(\Sigma)$, is the sum of the two variances.
 
 $$
-\lVert G\rVert^2 = \frac{64\cdot 1.0625 - 4\cdot 2.0}{64 - 4} = \frac{68 - 8}{60} = 1.0, \qquad
-\operatorname{tr}(\Sigma) = \frac{2.0 - 1.0625}{0.25 - 0.015625} = \frac{0.9375}{0.234375} = 4.0,
+B_{\text{simple}} = \frac{0.005 + 0.025}{2} = 0.015.
 $$
 
-so $B_{\text{simple}} = 4.0/1.0 = 4$. (Check: plug back in. $1 + 4/4 = 2$ and $1 + 4/64 = 1.0625$.) In a data-parallel run this is almost free: each GPU's local gradient is a small-batch gradient and the all-reduced gradient is the big-batch one, so you get both numbers every step.
+This is far below $1$. Even a single example points close to the mean gradient direction.
+
+**Step 4. Find the mean gradient late in training.** Use the late column. The positive and negative components now mostly cancel.
+
+$$
+G = \left[\frac{1-1+1.2-0.8}{4},\ \frac{-1+1-0.8+1.2}{4}\right] = [0.1, 0.1].
+$$
+
+The squared length is now $\lVert G\rVert^2 = 0.1^2 + 0.1^2 = 0.02$.
+
+**Step 5. Calculate the late variances.** Subtract $0.1$ from each component and average the squared deviations again.
+
+| Component | Deviations from its mean | Variance |
+|---|---|---|
+| First | $0.9, -1.1, 1.1, -0.9$ | $(0.81 + 1.21 + 1.21 + 0.81)/4 = 1.01$ |
+| Second | $-1.1, 0.9, -0.9, 1.1$ | $(1.21 + 0.81 + 0.81 + 1.21)/4 = 1.01$ |
+
+**Step 6. Calculate the late noise scale.** Add the variances and divide by the new squared length.
+
+$$
+B_{\text{simple}} = \frac{1.01 + 1.01}{0.02} = 101.
+$$
+
+The individual gradients vary more, and their mean is much smaller. It now takes a batch of about $100$ for the noise in the batch average to be comparable to the squared mean gradient.
+
+#### Example 2. Compare two batch sizes
+
+**Step 1. Choose the batches and the quantity to compare.** Going from $B=32$ to $B=512$ uses $512/32=16$ times as many tokens per step. From §5.2, the fraction of an ideal full-gradient step's progress is
+
+$$
+f(B) = \frac{1}{1+B_{\text{noise}}/B} = \frac{B}{B+B_{\text{noise}}}.
+$$
+
+**Step 2. Calculate the early gain.** Suppose $B_{\text{noise}}=10$.
+
+- With $32$ examples, $f(32)=32/42\approx 0.76$.
+- With $512$ examples, $f(512)=512/522\approx 0.98$.
+
+Divide the larger batch's progress by the smaller batch's progress. The gain is $(512/522)/(32/42)\approx 1.29$ times as much progress per step.
+
+**Step 3. Calculate the late gain.** Now suppose $B_{\text{noise}}=500$.
+
+- With $32$ examples, $f(32)=32/532\approx 0.06$.
+- With $512$ examples, $f(512)=512/1012\approx 0.51$.
+
+The gain is now $(512/1012)/(32/532)\approx 8.4$. The same $16$-fold increase in tokens buys much more progress per step late in training, which explains the incentive to start small and ramp up.
+
+#### Example 3. Estimate the noise scale from two batch sizes
+
+**Step 1. Record two measurements.** Suppose the squared batch-gradient norms are $2.0$ at $B=4$ and $1.0625$ at $B=64$. Use these as estimates of the expected squared norms in §5.2 (McCandlish et al., Appendix A.1).
+
+**Step 2. Write one equation per batch.** Both contain the same squared mean gradient and the same total variance. Only the batch size changes.
+
+$$
+2.0 \approx \lVert G\rVert^2 + \frac{\operatorname{tr}(\Sigma)}{4}
+$$
+
+$$
+1.0625 \approx \lVert G\rVert^2 + \frac{\operatorname{tr}(\Sigma)}{64}
+$$
+
+**Step 3. Estimate the total variance.** Subtract the second equation from the first. The shared $\lVert G\rVert^2$ term cancels, leaving $2.0-1.0625 \approx (1/4-1/64)\operatorname{tr}(\Sigma)$. Divide by the coefficient to get
+
+$$
+\operatorname{tr}(\Sigma) \approx \frac{2.0-1.0625}{1/4-1/64} = \frac{0.9375}{0.234375} = 4.
+$$
+
+**Step 4. Estimate the squared mean gradient.** Substitute the variance estimate into the small-batch equation and subtract the noise contribution.
+
+$$
+\lVert G\rVert^2 \approx 2.0 - \frac{4}{4} = 1.
+$$
+
+**Step 5. Divide to get the noise scale.** The estimated $B_{\text{simple}}$ is $4/1=4$. Check it against the other measurement. At $B=64$, the predicted squared norm is $1+4/64=1.0625$, just as measured.
+
+In a data-parallel run, each GPU already computes a local small-batch gradient. Averaging those gradients across GPUs gives the big-batch gradient, so both measurements are available during training.
 
 ### 5.4 The schedule
 
