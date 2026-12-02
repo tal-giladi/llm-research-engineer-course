@@ -224,17 +224,17 @@ ZeRO-1 still keeps the <em>full</em> params ($4P$) and <em>full</em> grads ($4P$
 
 ## Advanced extension: optimizer-aware sharding for Muon (added 2026-11-29)
 
-> **Added 2026-11-29 by the weekly curriculum review** ([changelog](research/CHANGELOG.md)). Nothing above changes. ZeRO and FSDP as you just learned them are still how large models are sharded. This section covers one problem they run into with the Muon optimizer from [03.4](lessons/module-03/lesson-04.md), and the fix that frameworks have now shipped: decide *which rank holds which whole matrix* instead of splitting every matrix evenly.
+> **Added 2026-11-29 by the weekly curriculum review** ([changelog](research/CHANGELOG.md)). Nothing above changes. ZeRO and FSDP as you just learned them are still how large models are sharded. This section covers one problem they run into with the Muon optimizer from [03.5](lessons/module-03/lesson-05.md), and the fix that frameworks have now shipped: decide *which rank holds which whole matrix* instead of splitting every matrix evenly.
 
-**Prerequisites:** sections 1–5 above; Muon and Newton-Schulz from [03.4](lessons/module-03/lesson-04.md) (sections 2.3, 3 and 6); `all_gather` from [09.1](lessons/module-09/lesson-01.md); per-group scales from [08.8](lessons/module-08/lesson-08.md) (only for E.6).
+**Prerequisites:** sections 1–5 above; Muon and Newton-Schulz from [03.5](lessons/module-03/lesson-05.md) (sections 2.3, 3 and 6); `all_gather` from [09.1](lessons/module-09/lesson-01.md); per-group scales from [08.8](lessons/module-08/lesson-08.md) (only for E.6).
 **You will learn:** why an even row split, which is fine for AdamW, breaks Muon; what the gather-and-scatter workaround costs; the three placements *Shard*, *Owned* and *BlockShard*; how to assign whole matrices to ranks so the optimizer step stays balanced (longest-processing-time first); why FP8 all-gathers want block-aligned shards; and the memory arithmetic of a published 1T-parameter Muon run.
-**Why this matters for ML:** Muon is now used to pretrain frontier-scale models (03.4 section 7). If your sharding fights the optimizer, the optimizer step can become one of the slowest parts of every training step.
+**Why this matters for ML:** Muon is now used to pretrain frontier-scale models (03.5 section 7). If your sharding fights the optimizer, the optimizer step can become one of the slowest parts of every training step.
 
 ### E.1 Intuition: AdamW does not care how you cut a matrix, Muon does
 
 ZeRO (section 3) splits every tensor into $W$ flat, equal pieces. For AdamW that is harmless. Its update is **elementwise**: the new value of $\theta_i$ depends only on $g_i$, $m_i$ and $v_i$. A rank can update any slice of numbers without seeing the rest.
 
-Muon's update is not elementwise. It orthogonalizes the momentum-blended update $U$ of a whole matrix with Newton-Schulz ([03.4](lessons/module-03/lesson-04.md) section 3), so every output entry depends on **every** entry of $U$. Under FSDP, rank $w$ holds only rows $w\cdot m/W \ldots (w{+}1)\cdot m/W$ of each matrix. If each rank orthogonalizes its own rows, the result is wrong. If the ranks first gather the matrix, they pay communication that AdamW never needed.
+Muon's update is not elementwise. It orthogonalizes the momentum-blended update $U$ of a whole matrix with Newton-Schulz ([03.5](lessons/module-03/lesson-05.md) section 3), so every output entry depends on **every** entry of $U$. Under FSDP, rank $w$ holds only rows $w\cdot m/W \ldots (w{+}1)\cdot m/W$ of each matrix. If each rank orthogonalizes its own rows, the result is wrong. If the ranks first gather the matrix, they pay communication that AdamW never needed.
 
 The fix is to change the placement. Instead of giving every rank a slice of every matrix, give each rank **a set of whole matrices**. That rank then runs Newton-Schulz on its matrices locally, with no communication at all. This is the same ZeRO idea (each rank stores and updates only its part of the optimizer state), but the parts are cut along matrix boundaries rather than at even byte offsets.
 
@@ -251,7 +251,7 @@ Each block of $\tilde O$ has orthonormal rows on its own. But nothing makes a ro
 **By hand.** Take $U = \begin{bmatrix} 1 & 1 \\ 0 & 1 \end{bmatrix}$ on $W = 2$ ranks, one row each.
 
 - *Exact.* $U$ is a shear. Its orthogonal polar factor is a rotation with $\tan\varphi = 1/2$: $O = \frac{1}{\sqrt5}\begin{bmatrix} 2 & 1 \\ -1 & 2 \end{bmatrix} \approx \begin{bmatrix} 0.894 & 0.447 \\ -0.447 & 0.894 \end{bmatrix}$. Check: the rows have length 1 and dot product $(2\cdot(-1) + 1\cdot 2)/5 = 0$.
-- *Shard-wise.* A $1\times n$ matrix has a single singular direction, so $\operatorname{orth}$ only normalizes the row (this is the reduction test of 03.4). Rank 0 gets $[1, 1]/\sqrt2 = [0.707, 0.707]$ and rank 1 gets $[0, 1]$. The dot product of the two rows is $0.707$: they are 45° apart, not 90°. The update has been distorted, not just rounded.
+- *Shard-wise.* A $1\times n$ matrix has a single singular direction, so $\operatorname{orth}$ only normalizes the row (this is the reduction test of 03.5). Rank 0 gets $[1, 1]/\sqrt2 = [0.707, 0.707]$ and rank 1 gets $[0, 1]$. The dot product of the two rows is $0.707$: they are 45° apart, not 90°. The update has been distorted, not just rounded.
 
 **What the workaround costs.** To get $O$ right under row shards, every rank sends its rows to one *owner* rank (a gather), the owner runs Newton-Schulz, and the owner sends each rank its rows of $O$ back (a scatter). The owner already has $1/W$ of the rows, so per matrix
 
@@ -280,7 +280,7 @@ Owned has two costs of its own:
 
 ### E.4 Who owns which matrix: longest-processing-time first
 
-Each matrix $j$ has a Newton-Schulz cost $c_j = k\,(4r_j^2 s_j + 2r_j^3)$ FLOPs ($k$ steps, $r_j = \min$, $s_j = \max$ of its shape; 03.4's `newton_schulz_flops`). We want to give the matrices to $W$ ranks so that the largest per-rank total, the **makespan**, is as small as possible. Finding the best assignment exactly is NP-hard, but a greedy rule is close to optimal:
+Each matrix $j$ has a Newton-Schulz cost $c_j = k\,(4r_j^2 s_j + 2r_j^3)$ FLOPs ($k$ steps, $r_j = \min$, $s_j = \max$ of its shape; 03.5's `newton_schulz_flops`). We want to give the matrices to $W$ ranks so that the largest per-rank total, the **makespan**, is as small as possible. Finding the best assignment exactly is NP-hard, but a greedy rule is close to optimal:
 
 **LPT (longest processing time first):** sort the matrices from most to least expensive, then give each one to the rank whose total is currently smallest.
 
@@ -300,7 +300,7 @@ Graham (1969) proved that LPT's makespan is at most $\left(\tfrac43 - \tfrac1{3W
 | Object | Shape | dtype | Where |
 |---|---|---|---|
 | a Muon matrix $W_j$, its gradient and its momentum | $(m_j, n_j)$, whole on its owner under Owned; rows $\approx m_j/W$ on every rank under Shard | weights in bf16 or fp32 (08.3), momentum fp32 | owner GPU (or the host memory of that GPU, with offload) |
-| update $U_j$ fed to Newton-Schulz | $(m_j, n_j)$ | bf16 inside the iteration (03.4) | owner GPU |
+| update $U_j$ fed to Newton-Schulz | $(m_j, n_j)$ | bf16 inside the iteration (03.5) | owner GPU |
 | owner table | one integer per matrix, fixed before training | int | every rank (same table) |
 | FP8 weight tile and its scale (E.6) | $128\times128$ tile, 1 scale per tile | fp8 values, fp32 scale | must sit on one rank |
 
@@ -317,7 +317,7 @@ TorchTitan reports up to **20% faster end-to-end steps** on Llama 3 405B at 256 
 
 ### E.7 From scratch: `llmre.distributed.owned_sharding`
 
-The new module `code/src/llmre/distributed/owned_sharding.py` sits next to 09.1's collectives and reuses 03.4's `newton_schulz` unchanged. Like the rest of `llmre.distributed`, it is a single-process simulation: ranks are list indices, and communication is counted rather than performed.
+The new module `code/src/llmre/distributed/owned_sharding.py` sits next to 09.1's collectives and reuses 03.5's `newton_schulz` unchanged. Like the rest of `llmre.distributed`, it is a single-process simulation: ranks are list indices, and communication is counted rather than performed.
 
 - `shardwise_newton_schulz(G, W)`: the wrong way (E.2).
 - `gather_scatter_newton_schulz(G, W)`: the correct, communicating way. Returns the result and the number of elements moved.
@@ -355,13 +355,13 @@ small GPT, 3 ranks owning [2, 3, 3] matrices: identical to single-process Newton
 - **EUROPA 1T MoE** (Domyn, Fraunhofer IAIS/IIS; [PyTorch blog, 2026-11-12](https://pytorch.org/blog/training-a-1t-parameter-moe-on-eu-public-infrastructure-with-pytorch-and-torchtitan/)): 951.9B total / 32.8B active parameters, 74 layers, 384 routed experts (top-8), 65,536-token sequences. It ran on 4 replicas of 384 GH200 GPUs, with 384-way FSDP and 4-way expert parallelism inside each node. Muon handles every matrix except the router and embeddings, about 99.5% of the parameters. Experts are sharded by whole expert, and the fixes were upstreamed to TorchTitan and PyTorch. Moving Newton-Schulz from the Grace CPU to the GPU, while the parameters stay offloaded, cut the optimizer step from **41.7 s to 2.2 s** and raised throughput from 441 to 597 tokens/s per GPU.
 - **Yandex AliceAI-Foundation-80B-A3B** ([arXiv 2611.34529](https://arxiv.org/abs/2611.34529)): an independent implementation of the same idea under FSDP. MoE tensors are split along the expert axis, each matrix gets an owner GPU by LPT, and Newton-Schulz for one stage overlaps with gathering the next. They report that this "approximately halves optimizer-step time in the final training run".
 
-**The memory arithmetic of the 1T run.** You can check these numbers with the formulas from section 2 and [03.4](lessons/module-03/lesson-04.md) section 6. Our arithmetic is marked as such.
+**The memory arithmetic of the 1T run.** You can check these numbers with the formulas from section 2 and [03.5](lessons/module-03/lesson-05.md) section 6. Our arithmetic is marked as such.
 
 - *Optimizer state.* Muon keeps one fp32 buffer per parameter and AdamW two. With 99.5% of $P = 951.9$B on Muon, the state is $(0.995\cdot 4 + 0.005\cdot 8)\,P \approx 3.83$ TB, or **≈ 10.0 GB per rank** over 384-way sharding. All-AdamW would need $8P/384 \approx$ **19.8 GB** (our arithmetic). The post says removing the second state was "instrumental" in fitting 65,536-token sequences.
 - *Activations.* With activation checkpointing (keep only each layer's input, recompute the inside during backward), the stored layer inputs alone are $74 \times 65{,}536 \times 6{,}144 \times 2$ bytes $\approx 55.5$ GiB per GPU in bf16. That does not fit next to the weights in 96 GB of HBM, so they are copied to the Grace CPU's memory after the forward pass and brought back one layer before they are needed (+37% throughput, per the post).
 - *Allocator pools (a debugging lesson).* PyTorch's CUDA caching allocator keeps a **separate pool per CUDA stream**, and memory freed on one stream is reused only by that stream. FSDP runs its communication on side streams. At peak, the side-stream pools held 27.3 GiB of which only 6.4 GiB was in use, so the compute stream could not find a 4 GiB block although 20+ GiB was free. Running the all-gather setup on the compute stream (FSDP2's `unshard_async_op`, being made public in PyTorch #202343) brought peak reserved memory from 88.1 to 74.6 GiB.
 
-**Reasonable industry practice:** whole-matrix (or whole-expert) ownership for matrix optimizers at scale. Megatron Core's layer-wise distributed optimizer (03.4 section 6), TorchTitan/FlexShard and Yandex's implementation are three independent versions of it. **Inference:** that this becomes the default placement in general-purpose FSDP. FlexShard's own README still calls the library experimental.
+**Reasonable industry practice:** whole-matrix (or whole-expert) ownership for matrix optimizers at scale. Megatron Core's layer-wise distributed optimizer (03.5 section 6), TorchTitan/FlexShard and Yandex's implementation are three independent versions of it. **Inference:** that this becomes the default placement in general-purpose FSDP. FlexShard's own README still calls the library experimental.
 
 ### E.9 Side by side, and when to keep plain FSDP sharding
 

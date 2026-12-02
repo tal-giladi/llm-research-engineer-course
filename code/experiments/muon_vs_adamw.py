@@ -1,6 +1,6 @@
 """AdamW vs Muon (+ auxiliary AdamW) on a tiny GPT: equal steps and equal time.
 
-Runnable companion to lesson 03.4 (`lessons/module-03/lesson-04.md`). It trains
+Runnable companion to lesson 03.5 (`lessons/module-03/lesson-05.md`). It trains
 the course's GPT (Module 6) on a byte-level corpus made of the course's own
 Module 3 lesson files, once with AdamW on every parameter and once with
 ``MuonWithAuxAdamW`` (Muon on the hidden matrices, AdamW on embeddings / head /
@@ -40,7 +40,7 @@ STEPS, BLOCK, BATCH, SEEDS = 300, 64, 16, (0, 1)
 
 def build_data() -> tuple[torch.Tensor, torch.Tensor]:
     """Byte-encode lessons/module-03/*.md; return (train_ids, val_ids)."""
-    text = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "lessons" / "module-03").glob("lesson-0[1-3].md")))
+    text = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "lessons" / "module-03").glob("lesson-0[1-4].md")))
     ids = torch.tensor(list(text.encode("utf-8")), dtype=torch.long)
     cut = int(0.9 * ids.numel())
     return ids[:cut], ids[cut:]

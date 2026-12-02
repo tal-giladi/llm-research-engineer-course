@@ -7,7 +7,7 @@ things you already built and changes neither of them:
 * ``llmre.distributed.collectives`` (lesson 09.1) — its ``_chunk_bounds`` is the
   even, flat split that ZeRO / FSDP use to shard a tensor. We reuse it as the
   "row shard" placement.
-* ``llmre.optim.muon`` (lesson 03.4) — ``newton_schulz`` and
+* ``llmre.optim.muon`` (lesson 03.5) — ``newton_schulz`` and
   ``newton_schulz_flops`` are used unchanged. Newton-Schulz needs the **whole**
   matrix, which is exactly why an even flat split is the wrong placement for it.
 
@@ -116,7 +116,7 @@ def imbalance(loads: Sequence[float]) -> float:
 
 
 def newton_schulz_costs(shapes: Sequence[tuple[int, int]], steps: int = 5) -> list[int]:
-    """Newton-Schulz FLOPs per matrix (03.4's ``newton_schulz_flops``)."""
+    """Newton-Schulz FLOPs per matrix (03.5's ``newton_schulz_flops``)."""
     return [newton_schulz_flops(m, n, steps) for m, n in shapes]
 
 

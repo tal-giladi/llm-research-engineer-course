@@ -1,6 +1,6 @@
 """Muon from scratch — momentum, orthogonalized by Newton-Schulz, for 2-D weights.
 
-This is the optimizer of lesson 03.4 (`lessons/module-03/lesson-04.md`, added
+This is the optimizer of lesson 03.5 (`lessons/module-03/lesson-05.md`, added
 2026-10-18). It **extends** the two optimizers you already built and changes
 neither of them:
 

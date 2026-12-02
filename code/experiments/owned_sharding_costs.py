@@ -1,7 +1,7 @@
 """Who owns which matrix? Owned-placement Muon on the course GPT (09.2 extension).
 
 Builds the course GPT at GPT-2-small shape (12 layers, C = 768; no training),
-takes the matrices Muon would update (03.4's ``split_params_for_muon``), and for
+takes the matrices Muon would update (03.5's ``split_params_for_muon``), and for
 W = 2, 4, 8, 16 simulated ranks prints:
 
 * the Newton-Schulz load imbalance (max / mean FLOPs per rank) for a naive

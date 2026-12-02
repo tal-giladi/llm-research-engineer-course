@@ -3,7 +3,7 @@
 - **Topic ID:** muon-optimizer
 - **Status:** ADD
 - **Next review:** n/a
-- **Course change:** lessons/module-03/lesson-04.md (new lesson 03.4); code/src/llmre/optim/muon.py; code/tests/test_muon.py; code/experiments/muon_vs_adamw.py; _sidebar.md; curriculum/course-outline.md (paper-placement line)
+- **Course change:** lessons/module-03/lesson-05.md (new lesson 03.4); code/src/llmre/optim/muon.py; code/tests/test_muon.py; code/experiments/muon_vs_adamw.py; _sidebar.md; curriculum/course-outline.md (paper-placement line)
 - **Candidates:** C-20261018-01
 
 ## Summary

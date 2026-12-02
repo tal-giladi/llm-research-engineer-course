@@ -1,363 +1,419 @@
-# 03.4 · Muon: orthogonalized momentum for weight matrices
-
-<div class="callout key"><p><strong>Added 2026-10-18 by the weekly curriculum review</strong> (<a href="#/research/CHANGELOG">changelog</a>). This extends Module 3; nothing earlier is replaced. AdamW from <a href="#/lessons/module-03/lesson-02">03.2</a> is still the default optimizer of this course, still trains your GPT in Module 7, and still trains part of every model that uses Muon. This lesson adds a second optimizer that a growing number of large open-weight models use for their weight <em>matrices</em>, and it shows where its advantage is real and where it is not.</p></div>
+# 03.4 · Batch-size warmup (batch ramp)
 
 <div class="prereq">
-<p><strong>Prerequisites:</strong> momentum as an EMA of gradients and the <code>SGD</code> class from <a href="#/lessons/module-03/lesson-01">03.1</a>; AdamW, decoupled weight decay and the "first Adam step is $\eta\,\operatorname{sign}(g)$" fact from <a href="#/lessons/module-03/lesson-02">03.2</a>; warmup and clipping from <a href="#/lessons/module-03/lesson-03">03.3</a>; matrix multiplication and gradients of a linear layer from <a href="#/lessons/module-02/lesson-03">02.3</a>. The singular value decomposition is <em>taught here</em> (section 2.1); you do not need it beforehand. Section 7 (MuonClip) uses attention logits $q\cdot k/\sqrt{d}$; read it after <a href="#/lessons/module-05/lesson-02">05.2</a> if you have not met attention yet.</p>
-<p><strong>You will learn:</strong> the SVD and the spectral norm, just enough to state Muon; why the update of a weight <em>matrix</em> should be measured by how much it can change the layer's output (the spectral norm), and that the steepest step under that norm is the orthogonal factor $UV^\top$ of the gradient; how <strong>Newton-Schulz</strong> iterations compute that factor with five matrix-multiply rounds and no SVD, worked by hand; Muon's full update rule and its learning-rate scaling; why embeddings, the LM head and 1-D parameters still go to AdamW; a from-scratch implementation in <code>llmre.optim.muon</code> that matches <code>torch.optim.Muon</code> exactly; the compute and memory cost; and what an independent, budget-matched benchmark says about when Muon actually wins.</p>
-<p><strong>Why this matters for ML:</strong> Muon started in the open NanoGPT speedrun (2024). Moonshot AI scaled it to a 16B MoE (Moonlight) and then to the 1-trillion-parameter Kimi K2. NVIDIA added it to Megatron Core, and PyTorch now ships <code>torch.optim.Muon</code>. A research engineer will meet it in training configs and papers, will be asked whether to switch, and needs to know both the mechanism and the evidence well enough to answer "it depends, and here is on what".</p>
+<p><strong>Prerequisites:</strong> the minibatch gradient as an average of per-example gradients from <a href="#/lessons/module-03/lesson-01">03.1</a>; Adam's division by $\sqrt{\hat v}$ from <a href="#/lessons/module-03/lesson-02">03.2</a>; the warmup + cosine schedule <code>cosine_warmup_lr</code>, gradient clipping <code>clip_grad_norm_</code> and the training-loop skeleton from <a href="#/lessons/module-03/lesson-03">03.3</a>.</p>
+<p><strong>You will learn:</strong> <strong>batch-size warmup</strong> (batch ramp): why the useful batch size grows during training (the gradient noise scale $B_{\text{simple}} = \operatorname{tr}(\Sigma)/\lVert G\rVert^2$), how to measure it during a run, the schedules large runs publicly document, and how to implement a ramp with gradient accumulation and a token-based learning-rate schedule.</p>
+<p><strong>Why this matters for ML:</strong> most of the largest publicly documented pretraining runs (GPT-3, Gopher, Llama 3 405B, DeepSeek-V3, OLMo) grow their batch during training. A ramp done wrong does not crash: it silently shifts the learning-rate schedule, inflates the gradient norm, or resets on resume. You need to know why it works to know when it pays.</p>
 </div>
 
-<div class="hw">
-<p><strong>Hardware track:</strong> CPU-only is enough. Tests (<code>tests/test_muon.py</code>) run in a few seconds. The experiment <code>experiments/muon_vs_adamw.py</code> trains 14 tiny GPTs (128-wide, 2 layers, 300 steps) and takes about 1.5 minutes on a 4-thread laptop CPU, under 1 GB RAM, 0 GPU-hours. Recommended: the same; a GPU changes the timing ratios (section 6) but not the method.</p>
-</div>
+Lesson <a href="#/lessons/module-03/lesson-03">03.3</a> changed the *learning rate* over training with warmup and cosine decay. Many large runs also change the *batch size*: they start with a small global batch and grow it during the first part of training. This is called **batch-size warmup**, **batch ramp-up**, or just a **batch ramp**. It is less universal than learning-rate warmup (plenty of runs keep the batch fixed), but most of the largest publicly documented pretraining runs use some form of it, so you need to know what it is, why it works, and how to build it.
 
-## 1. Intuition: a weight matrix is not a bag of numbers
+## 1. Intuition: early gradients agree, late gradients argue
 
-Every optimizer so far treats a parameter tensor as a list of independent numbers. SGD (03.1) moves each number along its own gradient component. AdamW (03.2) also scales each number by its own running RMS. On the first step it moves every entry by exactly $\pm\eta$.
+Recall from <a href="#/lessons/module-03/lesson-01">03.1</a> that a minibatch gradient is an *average* of per-example gradients. Averaging $B$ examples does one thing: it cancels out the part of the per-example gradients that disagree with each other (the noise). How much averaging you need depends on how much the examples disagree.
 
-A weight matrix $W$ of a linear layer $y = Wx$ is not a list of numbers. It is a **map**. What matters for the network is how much the map's *output* changes when you change $W$. Two updates with the same entry sizes can change outputs very differently:
+- **At the start of training**, the model is terrible at everything in the same way. It has not even learned that "the" is common. Almost every example says the same thing: "raise the probability of common tokens, lower the rare ones." The per-example gradients all point roughly the same way. Averaging 8 of them gives nearly the same direction as averaging 8,000. A big batch spends 1,000× more tokens to buy almost no better a step.
+- **Later in training**, the easy patterns are learned. What is left are subtle, example-specific things: this document wants a rare word, that one wants a different one. Per-example gradients now point in many directions and mostly cancel. The true downhill direction is a small signal buried in large noise. Now you *need* a big batch to average the noise away, or each step is mostly a random walk.
 
-- An update whose entries are all $\pm 1$ in the same sign pattern, like $\begin{pmatrix}1&1\\1&1\end{pmatrix}$, pushes every input in one shared direction. It has one large "stretch" and one of zero.
-- An update like $\begin{pmatrix}1&0\\0&1\end{pmatrix}$ changes every direction by the same amount.
+So the batch size worth paying for grows as the model learns. A batch ramp follows that: small batch (more, cheaper steps) while the gradients agree, large batch (fewer, cleaner steps) once they disagree.
 
-A commonly cited motivation for Muon is that gradients and momentum of transformer weight matrices look like the first kind: close to low-rank, with a few directions dominating and the rest tiny. Do not take this on trust: the implementation exercise has you measure the singular values of a real gradient of the course GPT. Muon's idea: **keep the directions of the momentum, but make every direction equally large.** Mathematically, replace the momentum matrix $M = U S V^\top$ by $U V^\top$. Directions the gradient barely uses get a full-size step, so they learn as fast as the dominant ones.
+<div class="callout key"><p>The useful batch size is not a constant. It grows as the loss falls, because per-example gradients disagree more and more. A batch ramp starts small and grows the global batch so tokens are not wasted on oversized batches early in training.</p></div>
 
-<div class="callout key"><p>Muon = momentum-SGD whose update matrix is replaced by its nearest orthogonal matrix. Same singular directions, all singular values set to (about) 1. It needs one buffer per matrix (like SGD momentum, half of AdamW), and a few extra matrix multiplications per step.</p></div>
+## 2. The mathematics: the gradient noise scale
 
-## 2. Mathematics
+McCandlish et al. (2018) made this precise. Name the pieces:
 
-### 2.1 The SVD and the spectral norm (the prerequisite)
+- $G = \nabla L(\theta)$ — the **true gradient**: the average gradient over the whole data distribution. A vector with one entry per parameter.
+- $g_i$ — the gradient from a single example $i$. Its average over all examples is $G$.
+- $\Sigma$ — the **covariance** of the per-example gradients: how much the $g_i$ scatter around $G$. $\operatorname{tr}(\Sigma)$ (the trace, the sum of the diagonal) is the total scatter: the sum over all parameters of the variance of that parameter's gradient component.
+- $G_B = \frac{1}{B}\sum_{i=1}^{B} g_i$ — the minibatch gradient you actually compute, averaging $B$ random examples.
 
-Any real $m \times n$ matrix $G$ can be written as
+Averaging $B$ independent samples divides the variance by $B$, so the minibatch gradient's expected squared length is the true signal plus noise shrunk by $B$:
 
-$$G = U S V^\top = \sum_{i=1}^{r} \sigma_i\, u_i v_i^\top,$$
+$$
+\mathbb{E}\big[\lVert G_B\rVert^2\big] = \lVert G\rVert^2 + \frac{\operatorname{tr}(\Sigma)}{B}.
+$$
 
-- $r = \min(m, n)$, the number of singular values;
-- $U \in \mathbb{R}^{m \times r}$ with orthonormal columns $u_i$ (output directions), so $U^\top U = I$;
-- $V \in \mathbb{R}^{n \times r}$ with orthonormal columns $v_i$ (input directions), $V^\top V = I$;
-- $S = \operatorname{diag}(\sigma_1, \dots, \sigma_r)$ with $\sigma_1 \ge \dots \ge \sigma_r \ge 0$, the **singular values**.
+The batch size at which the noise term equals the signal term is the **(simple) gradient noise scale**:
 
-Read it as: $G$ takes the input direction $v_i$, stretches it by $\sigma_i$ and points it along $u_i$. Three norms we need:
+$$
+B_{\text{simple}} = \frac{\operatorname{tr}(\Sigma)}{\lVert G\rVert^2}.
+$$
 
-- **Spectral norm** $\lVert G\rVert_{\mathrm{op}} = \sigma_1$: the largest stretch, $\max_{x \ne 0} \lVert Gx\rVert / \lVert x\rVert$.
-- **Frobenius norm** $\lVert G\rVert_F = \sqrt{\sum_{jk} G_{jk}^2} = \sqrt{\sum_i \sigma_i^2}$. Always $\ge \sigma_1$.
-- **Nuclear norm** $\lVert G\rVert_* = \sum_i \sigma_i$.
+The paper's main quantity $B_{\text{noise}}$ also weights both terms by the curvature (Hessian); $B_{\text{simple}}$ drops that weighting and is what people measure in practice. With the learning rate tuned for each batch size, the paper shows the loss improvement from one step is
 
-The **orthogonal (polar) factor** of $G$ is $\operatorname{orth}(G) = U V^\top$: same $u_i, v_i$, every $\sigma_i$ replaced by $1$.
+$$
+\Delta L_{\text{opt}}(B) = \frac{\Delta L_{\max}}{1 + B_{\text{noise}}/B},
+$$
 
-Tiny example. $G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$ has $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$ with $\sigma_1 = 3$ (since $G(1,1)^\top = 3(1,1)^\top$) and $v_2 = u_2 = \tfrac{1}{\sqrt2}(1,-1)$ with $\sigma_2 = 1$. So $\lVert G\rVert_{\mathrm{op}} = 3$, $\lVert G\rVert_F = \sqrt{4+1+1+4} = \sqrt{10} \approx 3.162 = \sqrt{3^2 + 1^2}$, $\lVert G\rVert_* = 4$, and $\operatorname{orth}(G) = u_1u_1^\top + u_2u_2^\top = I$.
+where $\Delta L_{\max}$ is the improvement an infinitely large batch (the exact gradient $G$) would give. Read the fraction $\frac{1}{1 + B_{\text{noise}}/B}$ as "how much of a perfect step you get":
 
-### 2.2 Steepest descent depends on how you measure the step
+- $B \ll B_{\text{noise}}$: the fraction is about $B/B_{\text{noise}}$. Doubling the batch nearly doubles progress per step. Larger batches are efficient.
+- $B \gg B_{\text{noise}}$: the fraction is about $1$. Doubling the batch doubles the tokens per step and buys almost nothing. Larger batches are wasted compute.
 
-For a small change $\Delta W$, the loss changes by about $\langle G, \Delta W\rangle = \sum_{jk} G_{jk}\,\Delta W_{jk}$, where $G = \nabla_W L$. "Steepest descent" means: among all steps of size at most $\eta$, take the one that lowers this most. The answer depends on how "size" is measured:
+$B_{\text{noise}}$ is close to the **critical batch size**: the best trade between number of steps (wall-clock time) and number of examples (compute). And because $\lVert G\rVert^2$ shrinks as the model approaches a minimum while $\operatorname{tr}(\Sigma)$ shrinks much more slowly, $B_{\text{simple}}$ **grows during training**. That growth is the whole reason for a batch ramp.
 
-| Size measured by | Steepest step | Name |
+## 3. Worked examples by hand
+
+### Example 1. Calculate the noise scale from four gradients
+
+Each example gives one gradient with two components, one for each model parameter. Treat the four examples as equally likely. We'll calculate the noise scale twice to see how it changes during training.
+
+| Example | Gradient early in training | Gradient late in training |
 |---|---|---|
-| Frobenius norm $\lVert\Delta W\rVert_F \le \eta$ | $-\eta\, G / \lVert G\rVert_F$ | normalized SGD |
-| largest entry $\max_{jk}\lvert\Delta W_{jk}\rvert \le \eta$ | $-\eta\,\operatorname{sign}(G)$ | sign descent (Adam's first step, 03.2) |
-| spectral norm $\lVert\Delta W\rVert_{\mathrm{op}} \le \eta$ | $-\eta\, U V^\top$ | Muon (without momentum) |
+| 1 | $[1.1, 0.9]$ | $[1, -1]$ |
+| 2 | $[0.9, 1.1]$ | $[-1, 1]$ |
+| 3 | $[1.0, 1.2]$ | $[1.2, -0.8]$ |
+| 4 | $[1.0, 0.8]$ | $[-0.8, 1.2]$ |
 
-The third row is the one that fits a linear layer. For any input $x$, the output change is $\lVert \Delta W\, x\rVert \le \lVert\Delta W\rVert_{\mathrm{op}}\lVert x\rVert$, so the spectral norm is exactly "the most this step can change any output, per unit of input". Bernstein and Newhouse ([Old Optimizer, New Norm, arXiv 2409.20325](https://arxiv.org/abs/2409.20325)) work out this view: Adam without its EMAs is sign descent, and different layer types call for different norms.
-
-**Why $UV^\top$ is the answer (three lines).** Write $\langle G, \Delta W\rangle = \sum_i \sigma_i\, u_i^\top \Delta W\, v_i$. Each $\lvert u_i^\top \Delta W v_i\rvert \le \lVert\Delta W\rVert_{\mathrm{op}} \le \eta$, so $\langle G, \Delta W\rangle \ge -\eta \sum_i \sigma_i = -\eta \lVert G\rVert_*$. The choice $\Delta W = -\eta UV^\top$ gives $u_i^\top \Delta W v_i = -\eta$ for every $i$, so it reaches the bound.
-
-**Numbers.** Take $G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$ and allow spectral size $1$:
-
-- Muon step $-UV^\top = -I$: decrease $\langle G, I\rangle = 2 + 2 = 4$ ($= \lVert G\rVert_*$, the maximum).
-- Normalized-SGD direction scaled to spectral size 1, $-G/3$: decrease $\lVert G\rVert_F^2/3 = 10/3 \approx 3.33$.
-- Sign step $\operatorname{sign}(G) = \begin{pmatrix}1&1\\1&1\end{pmatrix}$ has singular values $2$ and $0$; scaled to spectral size 1 it is $-\tfrac12\begin{pmatrix}1&1\\1&1\end{pmatrix}$: decrease $\tfrac12 \cdot 6 = 3$.
-
-The sign step turned a full-rank gradient into a **rank-1** update. It changes no output along $(1,-1)$, the direction the gradient asked to change by $\sigma_2 = 1$. Muon changes it by a full unit.
-
-### 2.3 The Muon update
-
-For each 2-D parameter $W \in \mathbb{R}^{A \times B}$ ($A$ = fan-out, $B$ = fan-in, the `nn.Linear` weight layout) with gradient $G_t$:
+**Step 1. Find the mean gradient early in training.** Average each component down the early column.
 
 $$
-\begin{aligned}
-M_t &= \mu M_{t-1} + (1-\mu)\, G_t && \text{momentum EMA, } M_0 = 0\\
-\tilde M_t &= (1-\mu)\, G_t + \mu M_t && \text{Nesterov look-ahead (or } \tilde M_t = M_t)\\
-O_t &= \mathrm{NS}_5(\tilde M_t) \approx \operatorname{orth}(\tilde M_t) && \text{section 3}\\
-W_t &= W_{t-1}(1 - \eta\lambda) - \eta\, s(A,B)\, O_t && \text{decoupled decay, then the step}
-\end{aligned}
+G = \left[\frac{1.1+0.9+1.0+1.0}{4},\ \frac{0.9+1.1+1.2+0.8}{4}\right] = [1, 1].
 $$
 
-- $\mu$ — momentum, $0.95$ by default; $\eta$ — learning rate; $\lambda$ — weight decay (the same decoupled decay as AdamW).
-- $s(A, B)$ — a shape-dependent scale. Keller Jordan's original choice is $\sqrt{\max(1, A/B)}$. Moonlight's choice ([arXiv 2502.16982](https://arxiv.org/abs/2502.16982)) is $0.2\sqrt{\max(A, B)}$, explained next.
+The denominator of the noise scale is the squared length of this mean gradient, $\lVert G\rVert^2 = 1^2 + 1^2 = 2$.
 
-The EMA form $(1-\mu)$ differs from 03.1's $v \leftarrow \mu v + g$ only by the constant factor $1-\mu$. Orthogonalization ignores constant factors ($\operatorname{orth}(cM) = \operatorname{orth}(M)$ for $c > 0$), so the two give the same Muon step.
+**Step 2. Find the variance of each component.** Subtract its mean from each value, square the deviations, then average the four squares.
 
-**Why $0.2\sqrt{\max(A,B)}$.** An orthogonal $A \times B$ matrix has $\min(A,B)$ singular values equal to 1, so $\lVert O\rVert_F^2 = \min(A,B)$ and its RMS entry is $\sqrt{\min(A,B)/(AB)} = 1/\sqrt{\max(A,B)}$. Example: $A = 64$, $B = 256$: RMS $= 1/16 = 0.0625$. Multiplying by $0.2\sqrt{256} = 3.2$ gives RMS $0.2$, about the RMS of a typical AdamW update. With this scale Moonshot reused AdamW's learning rate and weight decay and needed no new tuning **(company claim; Moonlight report)**.
+| Component | Deviations from its mean | Variance |
+|---|---|---|
+| First | $0.1, -0.1, 0, 0$ | $(0.01 + 0.01 + 0 + 0)/4 = 0.005$ |
+| Second | $-0.1, 0.1, 0.2, -0.2$ | $(0.01 + 0.01 + 0.04 + 0.04)/4 = 0.025$ |
 
-<div class="callout warn"><p><strong>Muon is only for hidden weight matrices.</strong> Biases and norm gains are 1-D, so there is nothing to orthogonalize. The token embedding is a lookup table whose input is a one-hot vector, so the natural size of its update is per row (per token), not the spectral norm of the whole table; orthogonalizing would push a rare token's row, whose momentum has decayed to almost nothing, as hard as a frequent token's. The LM head is an output classifier. In both cases the Muon README and every published Muon run keep AdamW, and the reason given is mainly empirical: it works better. All of these stay on AdamW. Every published Muon run is therefore a <em>hybrid</em>: Muon for the transformer's 2-D hidden weights, AdamW for the rest. <code>split_params_for_muon</code> and <code>MuonWithAuxAdamW</code> in the code below do this split.</p></div>
+**Step 3. Calculate the early noise scale.** The numerator, $\operatorname{tr}(\Sigma)$, is the sum of the two variances.
 
-## 3. Newton-Schulz: orthogonalize without an SVD
+$$
+B_{\text{simple}} = \frac{0.005 + 0.025}{2} = 0.015.
+$$
 
-An SVD on a GPU is slow and hard to parallelize. Matrix multiplication is the fastest thing a GPU does (08.1). Newton-Schulz builds $\operatorname{orth}(G)$ from matrix multiplications only.
+This is far below $1$. Even a single example points close to the mean gradient direction.
 
-### 3.1 The trick: odd polynomials act on singular values
+**Step 4. Find the mean gradient late in training.** Use the late column. The positive and negative components now mostly cancel.
 
-Let $X = U S V^\top$. Then $X X^\top X = U S V^\top V S U^\top U S V^\top = U S^3 V^\top$, because $V^\top V = U^\top U = I$. In the same way $(XX^\top)^2 X = U S^5 V^\top$. So for any odd polynomial $p(x) = a x + b x^3 + c x^5$,
+$$
+G = \left[\frac{1-1+1.2-0.8}{4},\ \frac{-1+1-0.8+1.2}{4}\right] = [0.1, 0.1].
+$$
 
-$$a X + b\,(XX^\top) X + c\,(XX^\top)^2 X = U\, p(S)\, V^\top.$$
+The squared length is now $\lVert G\rVert^2 = 0.1^2 + 0.1^2 = 0.02$.
 
-The singular vectors stay the same; **each singular value goes through $p$ separately**. If we repeat a $p$ that pushes every value in $(0, 1]$ towards 1, we converge to $U V^\top$. First divide by $\lVert X\rVert_F$, which is $\ge \sigma_1$, so all singular values start in $(0, 1]$.
+**Step 5. Calculate the late variances.** Subtract $0.1$ from each component and average the squared deviations again.
 
-The classical choice is the cubic $p(x) = 1.5x - 0.5x^3$. It has $p(1) = 1$ and $p'(1) = 0$, so it converges fast near 1. Near 0, though, it only multiplies by 1.5 per step.
+| Component | Deviations from its mean | Variance |
+|---|---|---|
+| First | $0.9, -1.1, 1.1, -0.9$ | $(0.81 + 1.21 + 1.21 + 0.81)/4 = 1.01$ |
+| Second | $-1.1, 0.9, -0.9, 1.1$ | $(1.21 + 0.81 + 0.81 + 1.21)/4 = 1.01$ |
 
-### 3.2 By hand: two cubic steps
+**Step 6. Calculate the late noise scale.** Add the variances and divide by the new squared length.
 
-Take $G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$ from section 2.1, with $\sigma = (3, 1)$. Because only singular values change, track them as numbers.
+$$
+B_{\text{simple}} = \frac{1.01 + 1.01}{0.02} = 101.
+$$
 
-- Normalize: $\lVert G\rVert_F = \sqrt{10} = 3.1623$, so $\sigma^{(0)} = (3, 1)/3.1623 = (0.9487,\ 0.3162)$.
-- Step 1: $p(0.9487) = 1.4230 - 0.5\cdot 0.8538 = 0.9961$; $p(0.3162) = 0.4743 - 0.5\cdot 0.0316 = 0.4585$.
-- Step 2: $p(0.9961) = 1.4942 - 0.4942 = 1.0000$; $p(0.4585) = 0.6878 - 0.0482 = 0.6396$.
+The individual gradients vary more, and their mean is much smaller. It now takes a batch of about $100$ for the noise in the batch average to be comparable to the squared mean gradient.
 
-Put the directions back after step 1: $X_1 = 0.9961\,u_1u_1^\top + 0.4585\,u_2u_2^\top = \begin{pmatrix}0.7273&0.2688\\0.2688&0.7273\end{pmatrix}$. The large value is done after two steps. The small one goes $0.32 \to 0.46 \to 0.64 \to 0.83$ and needs about 5 steps. If the ratio were $30{:}1$ instead of $3{:}1$ (start $0.033$), the cubic would need about 10 steps. That is the cost of a slope of only 1.5 at zero.
+**What this example shows.** Early in training, any single example already points the right way, so a big batch adds almost nothing. Late in training, a single example is mostly noise, and you need to average about $100$ of them before the real direction shows up. That "about $100$" is a rough guide to where bigger batches stop paying off, not an exact optimum.
 
-### 3.3 The tuned quintic: fast and deliberately inexact
+The takeaway: the right batch size is not fixed. It is small at the start and large later, which is why training runs ramp the batch up. The arithmetic (mean, variances, divide) is only how you get those two numbers. Example 2 turns the noise scale into a percentage: how much of a perfect step a given batch size buys.
 
-Muon uses $p(x) = 3.4445x - 4.7750x^3 + 2.0315x^5$. Its slope at zero is $3.4445$, so small singular values grow more than twice as fast as with the cubic. The price: $p(1) = 3.4445 - 4.7750 + 2.0315 = 0.701$, so 1 is *not* a fixed point. Values do not settle on 1; they bounce around in a band. On the same example:
+### Example 2. Compare two batch sizes
 
-| step | 0 | 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|---|
-| $\sigma_1$ | 0.949 | 0.752 | 1.048 | 0.682 | 1.134 | 0.753 |
-| $\sigma_2$ | 0.316 | 0.945 | 0.757 | 1.041 | 0.682 | 1.134 |
+**Step 1. Choose the batches and the quantity to compare.** Going from $B=32$ to $B=512$ uses $512/32=16$ times as many tokens per step. From §2, the fraction of an ideal full-gradient step's progress is
 
-After 5 steps every singular value of a random matrix lies roughly in $[0.68, 1.13]$ (the test checks a band around 1). The PyTorch source comments that this does not hurt model quality compared with exact $UV^\top$. What matters is that *no* direction stays tiny. Exactly equal values are not needed.
+$$
+f(B) = \frac{1}{1+B_{\text{noise}}/B} = \frac{B}{B+B_{\text{noise}}}.
+$$
 
-Each step costs three matmuls, written as $A = XX^\top$, $B = bA + cA^2$, $X \leftarrow aX + BX$. The iteration works on the wide orientation (rows $\le$ columns, transposing if needed) so that $A$ is the small $r\times r$ Gram matrix.
+**Step 2. Calculate the early gain.** Suppose $B_{\text{noise}}=10$.
 
-## 4. Tensor shapes, dtype, device
+- With $32$ examples, $f(32)=32/42\approx 0.76$.
+- With $512$ examples, $f(512)=512/522\approx 0.98$.
 
-For one hidden matrix, e.g. the GPT's `mlp.c_fc.weight` with $C = 128$:
+Divide the larger batch's progress by the smaller batch's progress. The gain is $(512/522)/(32/42)\approx 1.29$ times as much progress per step.
 
-- `p`: `(A, B) = (512, 128)` float32, on the model's device. The gradient and the momentum buffer have the same shape, dtype and device.
-- Newton-Schulz runs on the transpose `(128, 512)` (wide orientation). The Gram matrix `A` is `(128, 128)`. The iteration runs in **bfloat16** in `torch.optim.Muon` and in our default, then is cast back to float32. bf16 is accurate enough here because the result only has to be *roughly* orthogonal, and it makes the matmuls about twice as fast on tensor cores.
-- `lr_scale((512, 128), "original")` $= \sqrt{\max(1, 4)} = 2$; for `mlp.c_proj` `(128, 512)` it is 1.
-- Every Muon tensor stays 2-D. 1-D tensors raise an error and must go to AdamW.
+**Step 3. Calculate the late gain.** Now suppose $B_{\text{noise}}=500$.
 
-## 5. From scratch: `llmre.optim.muon`
+- With $32$ examples, $f(32)=32/532\approx 0.06$.
+- With $512$ examples, $f(512)=512/1012\approx 0.51$.
 
-The core of [`llmre.optim.muon`](../../code/src/llmre/optim/muon.py):
+The gain is now $(512/1012)/(32/532)\approx 8.4$. The same $16$-fold increase in tokens buys much more progress per step late in training, which explains the incentive to start small and ramp up.
+
+**Step 4. Weigh the gain against its cost.** A gain above $1$ does not by itself make the bigger batch worth it, because the bigger batch costs $16$ times as many tokens per step. Ask instead: how many small steps do the same work as one big step?
+
+- Early ($B_{\text{noise}}=10$): $1.29$ small steps match one big step. That is $1.29 \times 32 \approx 41$ examples against $512$, so the big batch spends about $12$ times more compute for the same progress and saves only a fraction of a step.
+- Late ($B_{\text{noise}}=500$): $8.4$ small steps match one big step. That is $8.4 \times 32 \approx 269$ examples against $512$, so the big batch costs only about $2$ times more compute and finishes the work in $8.4$ times fewer steps.
+
+Early, the big batch mostly burns compute. Late, it trades a little extra compute for a large saving in steps, and fewer steps means less wall-clock time. That is a good trade. The early $1.29\times$ is worth paying for only if you have idle GPUs and care only about finishing sooner.
+
+**So is there an optimal batch size?** Only once you say what you are optimizing. Two costs pull in opposite directions: the number of steps (wall-clock time) and the number of examples (compute). A smaller batch always uses fewer examples in total, so if compute were all that mattered, the best batch would be tiny. A bigger batch always needs fewer steps, so if time were all that mattered, the best batch would be huge. McCandlish et al. show the two costs lie on a fixed trade-off curve, and a batch equal to $B_{\text{noise}}$ sits at its balanced point: about $2$ times the minimum possible steps and about $2$ times the minimum possible compute. That is why $B_{\text{noise}}$ is called the **critical batch size** and why runs aim for it. It is the best compromise when time and compute matter equally, not a universal optimum. It is also a moving target, because $B_{\text{noise}}$ grows during training.
+
+### Example 3. Estimate the noise scale during one training run
+
+Choose a starting batch of **64 examples per optimizer update**. With 16 GPUs and an even split, each GPU gets 4 examples. You already know both sizes before training starts. What you learn from the data is how much the 16 local gradients agree.
+
+Imagine the model has just one weight, so each GPU reports a single number, its mean gradient over 4 examples. Consider two possible outcomes for the same batch sizes.
+
+| Gradients reported by the 16 GPUs | Average of the squares | Square of the average |
+|---|---:|---:|
+| All report $+1$ | $1$ | $1$ |
+| Eight report $+1$, eight report $-1$ | $1$ | $0$ |
+
+In the first row, averaging preserves the update. In the second, the local updates cancel. The GPU count tells you how many gradients get averaged. The gap between the last two columns tells you how much they disagree.
+
+**Measure both columns on the same step.** For a model with many weights, let $g_i$ be GPU $i$'s mean gradient over its 4 examples. Its squared length $\lVert g_i\rVert^2$ is the sum of its squared components. Record the local squared lengths before averaging gradients across GPUs. The two readings are
+
+$$
+q_4=\frac{1}{16}\sum_{i=1}^{16}\lVert g_i\rVert^2,
+\qquad
+q_{64}=\left\lVert\frac{1}{16}\sum_{i=1}^{16}g_i\right\rVert^2.
+$$
+
+The optimizer uses the mean gradient over all 64 examples for one update. For the arithmetic below, suppose the readings are $q_4=2.0$ and $q_{64}=1.0625$. These are illustrative measurements.
+
+**Recover the noise and signal.** Let $V=\operatorname{tr}(\Sigma)$ be the total per-example gradient variance and $S=\lVert G\rVert^2$ the squared length of the true mean gradient. At the same model weights, §2 gives $\mathbb{E}[\lVert G_B\rVert^2]=S+V/B$ for independently sampled examples. Each local group estimates the batch-4 expectation, so averaging their squared lengths does too. The full gradient gives the batch-64 reading (McCandlish et al., Appendix A.1).
+
+$$
+2.0 \approx S+V/4, \qquad 1.0625 \approx S+V/64.
+$$
+
+Subtract the equations to cancel $S$, then substitute the variance estimate into the first equation.
+
+$$
+\widehat V=\frac{2.0-1.0625}{1/4-1/64}=\frac{0.9375}{0.234375}=4,
+\qquad
+\widehat S=2.0-\frac{4}{4}=1.
+$$
+
+The estimated noise scale is $\widehat B_{\text{simple}}=\widehat V/\widehat S=4/1=4$ examples. The second reading checks out because $1+4/64=1.0625$. The **4 examples per GPU** came from $64/16$. The **noise scale of 4 examples** came from the gradients. Their equality is a coincidence.
+
+**Use the estimate in an adaptive training loop.**
+
+1. Start at the chosen global batch of 64 and train normally. On each step you measure, use that step's local and global readings to estimate $V$ and $S$ as above.
+2. Keep separate running averages of $\widehat V$ and $\widehat S$ over recent steps. A single step is noisy. Divide the smoothed variance by the smoothed signal to estimate the current noise scale.
+3. Under a step-doubling rule, compare that ratio with the **current global batch**. An estimate of 4 keeps the batch at 64. If the smoothed estimate later reaches 90, double to 128 for subsequent updates. Each GPU can still handle 4 examples at a time by accumulating two groups before the update ($16\times 4\times 2=128$). Continue measuring with local groups of 4 and a global batch of 128, and compare future estimates with 128.
+
+## 4. The schedule
+
+Real runs use one of two shapes. Both are **publicly documented**:
+
+- **Linear ramp in tokens.** GPT-3 (Brown et al. 2020, Appendix B) increases the batch linearly from 32k tokens to the full batch (3.2M tokens for the 175B model) over the first 4–12 billion tokens, depending on model size.
+- **Step doubling.** Gopher (Rae et al. 2021) increases its batch from 3M to 6M tokens partway through training. Llama 3 405B (2024) starts at 4M tokens with 4,096-token sequences, doubles to 8M after 252M tokens (switching to 8,192-token sequences), and doubles again to 16M after 2.87T tokens. DeepSeek-V3 (2024) grows its batch from 3,072 to 15,360 sequences over the first 469B tokens. Merrill et al. (2025, AI2) measure the critical batch size during OLMo training and double the batch each time it has grown past the current one.
+
+Not every run does this: LLaMA 1 and 2, for example, used a fixed 4M-token batch. Whether a run ramps is a design choice, not a requirement like learning-rate warmup.
+
+The linear version, written like the learning-rate formula. Let $n$ be the number of tokens seen so far, $B_0$ the starting batch, $B_{\text{final}}$ the full batch (both in sequences), $R$ the ramp length in tokens, and $k$ the **granularity**:
+
+$$
+B(n) = \begin{cases}
+\operatorname{clamp}\!\Big(k\Big\lfloor \tfrac{1}{k}\big(B_0 + (B_{\text{final}} - B_0)\,\tfrac{n}{R}\big)\Big\rfloor,\ B_0,\ B_{\text{final}}\Big) & n < R\\[1ex]
+B_{\text{final}} & n \ge R
+\end{cases}
+$$
+
+Why round down to a multiple of $k$? Because a batch is not one tensor. It is built from **micro-batches** of $b$ sequences — the most that fits in one GPU's memory — on each of $W$ GPUs, summed over $G$ accumulation steps (Module 7 builds this): $B = b \cdot G \cdot W$. The micro-batch $b$ is fixed by memory, so the only knob that changes during a ramp is $G$, and $B$ must be a multiple of $k = b\cdot W$.
+
+**Worked table.** Sequences of $1{,}024$ tokens, micro-batch $b = 8$ on one GPU (so $k = 8$), ramp from $B_0 = 8$ to $B_{\text{final}} = 64$ sequences over $R = 1{,}000{,}000$ tokens:
+
+| tokens seen $n$ | raw $B_0 + 56\cdot n/R$ | rounded down to $\times 8$ | accumulation $G = B/8$ | tokens per step |
+|---|---|---|---|---|
+| $0$ | $8$ | $8$ | $1$ | $8{,}192$ |
+| $250{,}000$ | $22$ | $16$ | $2$ | $16{,}384$ |
+| $500{,}000$ | $36$ | $32$ | $4$ | $32{,}768$ |
+| $750{,}000$ | $50$ | $48$ | $6$ | $49{,}152$ |
+| $\ge 1{,}000{,}000$ | — | $64$ | $8$ | $65{,}536$ |
+
+Train on $4{,}194{,}304$ tokens ($= 64$ full batches). Without a ramp that is $64$ steps of $64$ sequences. With the ramp it is $95$ steps: $47$ steps during the ramp (18 at batch 8, 9 at 16, 6 at 24, 4 at 32, 4 at 40, 3 at 48, 3 at 56) consume about $1.06$M tokens, which the fixed batch would have spent in only about $16$ steps. Same tokens, same compute, about $31$ more optimizer updates, all of them in the phase where small batches lose almost nothing (§3). That is the trade: **more steps for the same compute, early, where they are cheap in quality.**
+
+## 5. Tensor shapes, dtype, device
+
+The schedule itself is plain Python `int` arithmetic, like the learning-rate schedule. The tensors it controls:
+
+- Each micro-batch `x, y`: shape `(b, T)` = `(8, 1024)`, dtype `int64` token ids, on the training device. **This never changes during the ramp**, so peak activation memory never changes either.
+- What changes is how many micro-batches feed one optimizer step, $G$: $1$ at the start, $8$ at the end in the table above. Gradients are accumulated in each parameter's `.grad` (same shape and dtype as the parameter, e.g. `float32`) across the $G$ backward passes.
+- For the noise-scale estimate, the per-example gradients in §3 form a `(B, P)` matrix (examples × parameters). That is exactly what you never materialize for a real model; the two-batch-size estimator only needs two scalars, $\lVert G_{B_{\text{small}}}\rVert^2$ and $\lVert G_{B_{\text{big}}}\rVert^2$.
+
+## 6. The from-scratch implementation
+
+`code/src/llmre/optim/batch_schedule.py`:
 
 ```python
-def newton_schulz(G, steps=5, coeffs=(3.4445, -4.7750, 2.0315), eps=1e-7, dtype=torch.bfloat16):
-    a, b, c = coeffs
-    X = G if dtype is None else G.to(dtype)
-    tall = X.size(0) > X.size(1)
-    if tall:
-        X = X.T                                   # work on the wide side: (r, s), r <= s
-    X = X / X.norm().clamp(min=eps)               # Frobenius >= spectral: all sigma <= 1
-    for _ in range(steps):
-        A = X @ X.T                               # (r, r)
-        B = torch.addmm(A, A, A, beta=b, alpha=c) # b*A + c*A@A, one rounding
-        X = torch.addmm(X, B, X, beta=a)          # a*X + B@X  ->  sigma -> p(sigma)
-    if tall:
-        X = X.T
-    return X.to(G.dtype)
+def batch_size_at(tokens_seen, start_batch, final_batch, ramp_tokens, granularity=1):
+    if start_batch % granularity or final_batch % granularity:
+        raise ValueError("start_batch and final_batch must be multiples of granularity")
+    if tokens_seen >= ramp_tokens:
+        return final_batch
+    raw = start_batch + (final_batch - start_batch) * tokens_seen / ramp_tokens
+    rounded = int(raw // granularity) * granularity   # whole micro-batches only
+    return max(start_batch, min(final_batch, rounded))
 
-class Muon:
-    @torch.no_grad()
-    def step(self):
-        for p, buf in zip(self.params, self.bufs):
-            if p.grad is None:
-                continue
-            g = p.grad
-            buf.lerp_(g, 1.0 - self.momentum)            # M <- mu*M + (1-mu)*G
-            update = g.lerp(buf, self.momentum) if self.nesterov else buf
-            O = self.orthogonalize(update)               # Newton-Schulz (or exact SVD)
-            if self.weight_decay != 0.0:
-                p.mul_(1.0 - self.lr * self.weight_decay)
-            p.add_(O, alpha=-self.lr * lr_scale(p.shape, self.adjust_lr))
+def grad_accum_for(batch_size, micro_batch_size, world_size=1):
+    per_step = micro_batch_size * world_size          # sequences per accumulation step
+    if batch_size % per_step:
+        raise ValueError(f"batch_size {batch_size} is not a multiple of {per_step}")
+    return batch_size // per_step                     # G
+
+def gradient_noise_scale(g_small_sq, g_big_sq, b_small, b_big):
+    g_sq = (b_big * g_big_sq - b_small * g_small_sq) / (b_big - b_small)       # |G|^2
+    trace_sigma = (g_small_sq - g_big_sq) / (1.0 / b_small - 1.0 / b_big)     # tr(Sigma)
+    return g_sq, trace_sigma, trace_sigma / g_sq                              # B_simple
 ```
 
-`torch.addmm(M, P, Q, beta=s, alpha=t)` computes $sM + t\,PQ$ in one call. It is the same mathematics as the readable two-line form. We use it so the bf16 rounding is identical to `torch.optim.Muon`, which lets the test require agreement to $10^{-6}$ over five steps (in practice the results are bit-identical). The module also has:
+```python
+for n in [0, 250_000, 500_000, 750_000, 1_000_000]:
+    b = batch_size_at(n, 8, 64, 1_000_000, granularity=8)
+    print(n, b, grad_accum_for(b, micro_batch_size=8))
+# 0         8  1
+# 250000   16  2
+# 500000   32  4
+# 750000   48  6
+# 1000000  64  8
 
-- `orthogonalize_svd(G)` — exact $UV^\top$, the reference;
-- `CUBIC_COEFFS` — the classical iteration; the test checks it converges to $UV^\top$ to $10^{-10}$;
-- `lr_scale`, `newton_schulz_flops`, `split_params_for_muon(model)` and `MuonWithAuxAdamW(model, muon_kwargs, adamw_kwargs)`, the hybrid. The hybrid reuses 03.2's `AdamW` class unchanged.
-
-Tests in `code/tests/test_muon.py`: cubic convergence to the SVD answer; the quintic band and unchanged singular vectors; the hand example of section 3.2; step-for-step equality with `torch.optim.Muon` (Nesterov on/off, two lr scalings); the **reduction test**: for a $1 \times n$ matrix the only singular direction is $m/\lVert m\rVert$, so exact Muon is momentum-SGD with a normalized step; the parameter split on the course GPT (tied `wte`/`lm_head` to AdamW, once); and a hybrid training smoke test.
-
-<div class="callout pt"><p><strong>What <code>torch.optim.Muon</code> does.</strong> The same algorithm: an EMA momentum buffer via <code>lerp_</code>, the Nesterov blend, five quintic Newton-Schulz steps in bfloat16 with Keller Jordan's coefficients, decoupled weight decay with the unscaled lr, and an <code>adjust_lr_fn</code> of <code>"original"</code>, <code>"match_rms_adamw"</code> or <code>"spectral_unclamped"</code>. It refuses non-2-D parameters, so you build a second AdamW for the rest. It has no fused or multi-tensor path yet. At scale the extra work is distributing Newton-Schulz across GPUs, which is a framework feature (section 6), not part of the optimizer math.</p></div>
-
-## 6. Cost: compute, memory, and where the time goes
-
-**Memory.** Muon keeps one buffer per matrix, AdamW two. For the parameters Muon handles, fp32 training needs $4P$ (weights) $+ 4P$ (grads) $+ 4P$ (momentum) $= 12P$ bytes instead of AdamW's $16P$ (03.2). That is a 25% saving on the largest part of the model.
-
-**Compute.** One quintic step on an $m \times n$ matrix with $r = \min$, $s = \max$ costs $4r^2s + 2r^3$ FLOPs (`newton_schulz_flops`). For a square $d \times d$ matrix: $6d^3$ per step, $30d^3$ for five steps. The forward and backward pass through that matrix for a batch of $N$ tokens costs $6Nd^2$ FLOPs (2 forward, 4 backward). So
-
-$$\frac{\text{Newton-Schulz FLOPs}}{\text{layer FLOPs}} = \frac{30 d^3}{6 N d^2} = \frac{5d}{N}.$$
-
-- Our toy, $d = 128$, $N = 16 \times 64 = 1024$ tokens: $5 \cdot 128/1024 = 0.63$. Newton-Schulz costs more than half as much as the training itself.
-- $d = 4096$ with $N = 10^6$ tokens per optimizer step: $0.02$, i.e. 2%.
-
-Two consequences. First, Muon's overhead **shrinks with batch size** and is large for small models with small batches. Second, under plain data parallelism (09.1) every replica would repeat the same Newton-Schulz on the full matrix while the forward/backward is split, so $N$ in the formula becomes the *per-GPU* batch. NVIDIA's Megatron Core therefore gives each layer's Newton-Schulz to a single data-parallel rank (a "layer-wise distributed optimizer", in the spirit of ZeRO in 09.2). For tensor-parallel shards it offers three modes: duplicate the iteration on each shard, distribute the matmuls, or orthogonalize each block separately (no communication, but only an approximation of full orthogonalization).
-
-**Measured.** NVIDIA reports, on GB300 NVL72 in MXFP8, Kimi K2 at 1,051 TFLOP/s/GPU with AdamW vs 1,080 with Muon (of which 51 are Newton-Schulz), and Qwen3-30B-A3B at 713 vs 721 (35 Newton-Schulz) ([NVIDIA blog, 2026-04-22](https://developer.nvidia.com/blog/advancing-emerging-optimizers-for-accelerated-llm-training-with-nvidia-megatron/)) **(company claim)**. In other words, at that scale the model math runs about 2–4% slower and Newton-Schulz fills the gap.
-
-### Run it
-
-```bash
-cd code && PYTHONPATH=src python experiments/muon_vs_adamw.py
+print(gradient_noise_scale(2.0, 1.0625, 4, 64))   # (1.0, 4.0, 4.0)
 ```
 
-It trains the course GPT ($C = 128$, 2 layers, byte vocabulary, $16 \times 64$ tokens per step, 300 steps, 2 seeds) on the text of lessons 03.1–03.3. AdamW gets lr $\in \{3\cdot10^{-4}, 10^{-3}, 3\cdot10^{-3}\}$ and Muon gets lr $\in \{0.01, 0.02, 0.05\}$ with an auxiliary AdamW at $3\cdot10^{-3}$. One run on a 4-thread CPU printed:
+The same file has `plan_batch_ramp(...)`, which simulates the whole run and returns one row per step (step, tokens seen, batch, $G$, tokens). Print it before you launch: it is how the $95$-step count above was produced. The tests `test_batch_ramp_schedule_and_accumulation` and `test_gradient_noise_scale_recovers_known_value` check the worked table, the step count, and that the estimator recovers a known noise scale from synthetic per-example gradients.
 
-| | best lr | val loss after 300 steps | ms / step | share of step time in `optimizer.step()` |
-|---|---|---|---|---|
-| AdamW | $10^{-3}$ | 2.41 | 17.3 | 8.7% |
-| Muon + AdamW | 0.02 | **1.90** | 23.5 | 33% |
-| AdamW, **same wall-clock** (407 steps) | $10^{-3}$ | 2.21 | — | — |
+Inside the training loop from 03.3 §5, the ramp only changes how many micro-batches you accumulate. `clip_grad_norm_` and `cosine_warmup_lr` are the functions you built in 03.3. Two things must switch from *steps* to *tokens*:
 
-Expected observations: at equal steps Muon is clearly ahead; the optimizer takes about a third of each step (section 6 predicts Newton-Schulz FLOPs around half of the layer FLOPs on this toy); and giving AdamW the extra time closes only part of the gap *here*. Exact numbers depend on your CPU. With the auxiliary AdamW lr set to $10^{-3}$, the same as AdamW-only, Muon still reaches about 1.92, so the gap is not caused by the embedding learning rate.
+```python
+tokens_seen = 0
+while tokens_seen < total_tokens:
+    B = batch_size_at(tokens_seen, B0, B_final, ramp_tokens, granularity=b * world)
+    G = grad_accum_for(B, micro_batch_size=b, world_size=world)
+    opt.zero_grad()
+    for _ in range(G):
+        x, y = get_batch()                        # (b, T) int64 — fixed shape
+        loss = compute_loss(model, x, y)
+        (loss / G).backward()                     # divide by THIS step's G
+    clip_grad_norm_(model.parameters(), 1.0)
+    # The lr schedule is now a function of tokens, not steps (W_tok, T_tok in tokens).
+    opt.lr = cosine_warmup_lr(tokens_seen, W_tok, T_tok, max_lr, min_lr)
+    opt.step()
+    tokens_seen += B * seq_len
+```
 
-## 7. At scale: what the evidence says
+- **Divide by the current $G$.** Each micro-batch loss is a mean over $b$ sequences. Summing $G$ of them and dividing by $G$ gives the mean over all $B$ sequences, so the gradient has the same scale at every batch size.
+- **Schedule the learning rate in tokens.** With a fixed batch, "step 100" and "6.5M tokens" mean the same thing. With a ramp they do not: the first 100 steps of the table's run cover about $4.5$M tokens instead of $6.6$M. GPT-3 states its learning-rate warmup (375M tokens) and decay in tokens for this reason. `cosine_warmup_lr` does not care about units, so pass it tokens and token-valued $W$ and $T$.
+- **Checkpoint `tokens_seen`.** It is now part of the training state. Resume without it and the run restarts its ramp at the small batch.
 
-**Adoption (publicly documented).**
+<div class="callout pt"><p>Neither <code>torch.optim</code> nor <code>torch.utils.data.DataLoader</code> has a batch ramp: a DataLoader's batch size is fixed when you build it. Production training frameworks implement it the way above, by varying the number of accumulated micro-batches per step; Megatron-LM, for example, has a <code>--rampup-batch-size</code> option. In a hand-written loop it is the few lines shown.</p></div>
 
-- **NanoGPT speedrun** ([modded-nanogpt](https://github.com/KellerJordan/modded-nanogpt)): Muon is one of the techniques behind its training-speed records. The current records combine it with later variants.
-- **Moonlight** (Moonshot AI, [arXiv 2502.16982](https://arxiv.org/abs/2502.16982), Feb 2025): two changes were needed to scale Muon, weight decay and the per-matrix update-RMS scale of section 2.3. Their scaling-law runs report about 2× the compute efficiency of AdamW for compute-optimal training, and they trained a 16B-total / 3B-active MoE on 5.7T tokens **(company claim)**.
-- **Kimi K2** ([arXiv 2507.20534](https://arxiv.org/abs/2507.20534)): a 1T-total / 32B-active MoE pretrained on 15.5T tokens with **MuonClip**, "with zero loss spike" **(company claim)**.
-- **NVIDIA Megatron Core** and **PyTorch** (`torch.optim.Muon`) ship it. NVIDIA's blog also names GLM-5 as Muon-trained; we have not checked that against GLM-5's own report.
+## 7. Should the learning rate change when the batch grows?
 
-**MuonClip (read after 05.2).** Moonshot found that attention logits blow up more often with Muon than with AdamW: in a 9B-active / 53B-total run with plain Muon, the maximum logit quickly passed 1000. Their fix, **QK-Clip**, runs *after* each optimizer step. For each head $h$ it records $S^h_{\max} = \max_{i,j} q_i^h \cdot k_j^h / \sqrt{d}$ over the batch. If $S^h_{\max} > \tau$ (they use $\tau = 100$), it sets $\gamma_h = \tau / S^h_{\max}$ and multiplies that head's $W_q$ and $W_k$ by $\sqrt{\gamma_h}$ each. The logit $q\cdot k$ scales by $\sqrt{\gamma_h}\cdot\sqrt{\gamma_h} = \gamma_h$, so the next forward pass is back near $\tau$. Example: $S_{\max} = 400$ gives $\gamma = 0.25$, so both weights are multiplied by $0.5$ and logits drop to about 100. Only heads over the threshold are touched, and the step's own gradient is unchanged. (K2 uses MLA attention, so its version scales the per-head query/key parts and leaves the shared rotary key alone. The idea is the same.)
+A larger batch gives a less noisy gradient, which can tolerate a larger step. Two rules of thumb exist: scale $\eta$ linearly with $B$ (common for SGD) or with $\sqrt{B}$ (common for Adam). What is documented:
 
-**When does Muon actually win? (independent benchmark).** Akhtar, Nounou, Mansouri and Nounou ([arXiv 2610.21555](https://arxiv.org/abs/2610.21555), NeurIPS 2026 OPT workshop) tuned both optimizers with the same 23-configuration budget and then ran 5 matched seeds on 17.7M and 33.6M-parameter causal LMs and a 2.7M-parameter ViT on one A100:
+- **Merrill et al. (2025)** raise the base learning rate by $\sqrt{2}$ each time they double the batch (square-root rule), and report slightly better loss than the original OLMo run with 43% fewer gradient steps.
+- **GPT-3** describes its batch ramp and its learning-rate schedule separately and does not say the learning rate was rescaled during the ramp.
+- **Smith et al. (2017)** show the link from the other side: for SGD the gradient noise depends on the ratio $\eta/B$, so *increasing the batch size* during training can replace *decaying the learning rate*, reaching the same accuracy in fewer steps.
 
-- **At equal data**, Muon had lower test loss in all 20 primary pairs (validation-loss area 3.25–22.44% lower).
-- **At equal wall-clock time**, Muon still won on vision (19.68–22.31%), but **AdamW won on language** (3.38–6.96%). The full Muon call took 56.1–69.6% of the training time versus 6.1–9.1% for AdamW. That matches the $5d/N$ estimate for small models with small batches.
-- With a restricted tuning budget, Muon showed higher expected regret, i.e. it was less forgiving of a poor configuration.
-- The authors state that small models with reference kernels do not settle the ranking for large models or optimized implementations.
+So: **publicly documented** that both choices have been used; **reasonable practice** to rescale $\eta$ with $\sqrt{B}$ under Adam when the batch jumps by a large factor, and to watch the loss and gradient norm right after each jump.
 
-Read the two halves together: **Muon reliably gets more out of each token; whether it gets more out of each second depends on how well its overhead is amortized.** At frontier scale with a distributed implementation the overhead is a few percent (NVIDIA's numbers). On a small model with a single-GPU reference implementation it can cancel the gain. Our CPU toy happened to stay ahead at equal time; the paper's language runs did not. Both are honest results for their own setup. That is why you measure on your own workload.
+## 8. Cost
 
-<div class="callout key"><p><strong>When to still use plain AdamW.</strong> Small models with small batches, where Newton-Schulz is a large share of the step; fine-tuning a model that was pretrained with AdamW, where its existing recipe is known to work; a tight tuning budget, where AdamW's known defaults are safer; and everything that is not a hidden matrix, in every setup.</p></div>
+- **Memory.** Each GPU finishes the backward pass for one micro-batch before loading the next. That pass frees its saved activations and adds its gradients to the same parameter buffers. Going from $G=1$ to $G=8$ therefore keeps peak activation memory about the same even though eight times as many tokens contribute to the update.
+- **Throughput.** At $G=8$, each GPU processes eight micro-batches per optimizer update. That takes about eight times as long as one micro-batch when forward and backward passes dominate, but it also processes eight times as many tokens. Tokens per second per GPU therefore stay roughly steady. Gradient clipping and the optimizer update happen only once per group, so their cost per token falls as $G$ grows.
+- **Minimum starting batch.** With $b$ sequences per micro-batch and $W$ GPUs, one micro-batch on every GPU already consumes $bW$ sequences. For example, with $b=8$ and $W=4$, the smallest global batch is 32 sequences, and each extra accumulation round adds another 32. To start at 16, you would need smaller micro-batches or fewer active GPUs. This limit follows from the loop in §6.
+- **Benefit.** In the single-GPU example, 64 sequences buy eight weight updates at $G=1$ or one update at $G=8$. Early in training, when averaging more examples adds little progress per update (§3), those extra chances to adjust the weights can help the model reach a target loss with fewer tokens. Later, a larger batch gives a less noisy gradient and allows fewer updates per token. Merrill et al. report slightly better loss than their fixed-batch OLMo run with 43% fewer optimizer steps. The compute savings depend on how many tokens each step processes.
 
-**Documented vs inferred.** *Publicly documented:* the Muon algorithm and coefficients (the Muon repository, `torch.optim.Muon`); Moonlight's scaling changes and reported efficiency; Kimi K2's MuonClip and QK-Clip formula; NVIDIA's throughput table; the benchmark paper's numbers and caveats. *Reasonable industry practice:* the Muon/AdamW parameter split; bf16 Newton-Schulz; distributing Newton-Schulz across data-parallel ranks at scale. *Inference:* that Muon's data-efficiency advantage persists at every frontier scale for every architecture. Each lab reports its own runs, and no independent large-scale replication exists yet.
+<div class="callout paper"><p><strong>Read:</strong> McCandlish et al. 2018, <a href="https://arxiv.org/abs/1812.06162">An Empirical Model of Large-Batch Training</a>. Read §2 (the noise scale, eqs. 2.7–2.11) and Appendix A.1 (the two-batch-size estimator); skim the per-task experiments. Then Merrill et al. 2025, <a href="https://arxiv.org/abs/2505.23971">Critical Batch Size Revisited</a>, for a modern LLM measurement and a batch-warmup recipe. Optional: Smith et al. 2017, <a href="https://arxiv.org/abs/1711.00489">Don't Decay the Learning Rate, Increase the Batch Size</a>. Sources for §4: <a href="https://arxiv.org/abs/2005.14165">GPT-3</a> Appendix B, <a href="https://arxiv.org/abs/2112.11446">Gopher</a> §3.2, <a href="https://arxiv.org/abs/2407.21783">Llama 3</a> §3.4.1, <a href="https://arxiv.org/abs/2412.19437">DeepSeek-V3</a> §4.2. Checked 2026-11-14.</p></div>
+
+## 9. Code this after reading
+
+Run `code/experiments/noise_scale_toy.py` (CPU, a few seconds). It trains a linear regression with SGD and measures $B_{\text{simple}}$ with the two-batch-size estimator at several points:
+
+```text
+step    0  loss  14.5636  |G|^2   29.2846  tr(Sigma)    431.42  B_simple      14.7
+step   25  loss   1.3251  |G|^2    2.3543  tr(Sigma)     46.73  B_simple      19.9
+step   50  loss   0.2241  |G|^2    0.2000  tr(Sigma)      7.32  B_simple      36.6
+step  100  loss   0.1254  |G|^2    0.0023  tr(Sigma)      4.12  B_simple    1768.9
+step  300  loss   0.1248  |G|^2    0.0022  tr(Sigma)      3.85  B_simple    1778.2
+```
+
+Both $\lVert G\rVert^2$ and $\operatorname{tr}(\Sigma)$ fall, but the signal falls far faster, so the noise scale grows about 100× as the loss approaches its floor. Then change it: add a batch ramp to the SGD loop (start at 8, grow to 256) and compare the loss after the same number of *examples* against fixed batches of 8 and 256.
+
+## 10. Common mistakes
+
+- **Learning-rate schedule still in steps.** Warmup and cosine decay end at a different point in training than planned. Use tokens.
+- **Dividing the loss by a fixed $G$.** Divide by the current step's $G$, or the gradient's scale jumps every time the batch grows.
+- **Batch not a multiple of $b\cdot W$.** The last accumulation step is a partial micro-batch or the batch silently differs across GPUs. Round down to the granularity.
+- **Not saving `tokens_seen`.** A resumed run drops back to the starting batch.
+- **Ramping the micro-batch instead of $G$.** Growing $b$ changes peak memory mid-run and can OOM hours into training. Keep $b$ fixed.
 
 ## Exercise
 
-Show that Muon's step does not change if the gradient is multiplied by a positive constant: if every $G_t$ becomes $kG_t$ with $k > 0$, the parameters follow exactly the same path. Then name one thing AdamW (03.2) does that has the same property, and one thing in this lesson that breaks it.
+A run uses 4 GPUs with micro-batch $b = 4$ sequences each, and ramps the global batch linearly from $16$ to $128$ sequences over $2{,}000{,}000$ tokens. After $1{,}300{,}000$ tokens, what batch size does `batch_size_at` return, and how many accumulation steps $G$ does each GPU run?
 
 <details><summary>Hint</summary>
 
-Follow $k$ through the momentum EMA and the Nesterov blend: both are linear. Then look at the very first operation inside `newton_schulz`.
+The granularity is $b\cdot W$. Compute the raw linear value first, then round it down.
 
 </details>
 
 <details><summary>Stronger hint</summary>
 
-$\operatorname{orth}(kM)$: the SVD of $kM$ is $U(kS)V^\top$. And `X / X.norm()` divides out any scale before the polynomial runs.
+Granularity $k = 4\cdot 4 = 16$. Raw value $= 16 + (128 - 16)\cdot 1.3/2.0$. Round down to a multiple of $16$, then $G = B/(b\cdot W)$.
 
 </details>
 
 <details><summary>Solution</summary>
 
-The EMA and the blend are linear, so $\tilde M_t$ becomes $k\tilde M_t$. Newton-Schulz first divides by $\lVert k\tilde M_t\rVert_F = k\lVert\tilde M_t\rVert_F$, so its input, and therefore $O_t$, is unchanged. (Exact orthogonalization agrees: $kM = U(kS)V^\top$ has the same $UV^\top$.) The step $\eta\,s(A,B)\,O_t$ and the decay do not involve $G$, so the path is identical. AdamW has the same property up to $\epsilon$: $\hat m/\sqrt{\hat v}$ is unchanged when $g \to kg$. What breaks it: the `eps` floor (only for near-zero matrices) and, more importantly, **gradient clipping** (03.3), which rescales only when the norm passes a threshold. With Muon, clipping only matters through the momentum mix of steps with different scales, not through the step size.
-
-</details>
-
-## Implementation exercise
-
-Add the **cubic** variant as an option to the experiment script: train with `ns_coeffs=CUBIC_COEFFS` and `ns_steps` $\in \{5, 10\}$, and compare the validation loss and time per step with the quintic at 5 steps. Then use `newton_schulz` with `dtype=None` on a real gradient from the GPT (`model.transformer.h[0].mlp.c_fc.weight.grad` after one `backward()`) and print its singular values before and after: is the gradient really close to low-rank?
-
-<details><summary>Hint</summary>
-
-`torch.linalg.svdvals(g)` gives the singular values in descending order. Compare `s[0]` with `s[10]` and `s[-1]`; the ratio `s[0]**2 / (s**2).sum()` tells you how much of the gradient lives in its top direction.
-
-</details>
-
-<details><summary>Expected observation</summary>
-
-The singular values fall off steeply: the first few hold most of the squared Frobenius norm. After 5 quintic steps they all sit near 1. The cubic at 5 steps leaves the small ones well below 1 (section 3.2), so it behaves more like an under-orthogonalized step. The cubic at 10 steps is close to exact but costs twice as many matmuls. Typically the loss is about the same as with the quintic, which is the reason the inexact quintic is used.
+Raw $= 16 + 112\cdot 0.65 = 88.8$. Rounded down to a multiple of $16$: $80$. Then $G = 80/16 = 5$: each of the 4 GPUs runs 5 micro-batches of 4 sequences ($4\cdot 5\cdot 4 = 80$). Check in code: `batch_size_at(1_300_000, 16, 128, 2_000_000, 16)` → `80`, `grad_accum_for(80, 4, 4)` → `5`.
 
 </details>
 
 ## Debugging exercise
 
-A colleague switches a GPT training run from AdamW to `torch.optim.Muon(model.parameters(), lr=0.02)` and gets a `ValueError` about 1-D parameters. They "fix" it by reshaping every bias and LayerNorm gain to shape `(1, n)` and also pass the tied embedding/LM-head matrix to Muon. Training now runs but the loss is worse than AdamW and the embedding rows of rare tokens drift. What went wrong, in two parts?
+You add a batch ramp ($8 \to 64$ sequences, micro-batch $8$) to a working loop. The loss curve looks fine, but the logged pre-clip gradient norm climbs in a staircase: it jumps up each time the batch size changes and stays there, ending about $8\times$ higher than in the old run. Clipping now triggers on every step late in training. The accumulation code is:
+
+```python
+G = grad_accum_for(B, micro_batch_size=8)
+for _ in range(G):
+    x, y = get_batch()
+    compute_loss(model, x, y).backward()
+```
+
+What is wrong, why does the loss still look fine, and what is the fix?
+
+<details><summary>Hint</summary>
+
+What is the gradient of a *sum* of $G$ mean losses, compared with the gradient of their mean?
+
+</details>
 
 <details><summary>Solution</summary>
 
-(1) A `(1, n)` matrix has one singular direction, so its "orthogonalized" update is $m/\lVert m\rVert$: every bias and gain now moves by a fixed total length of $\eta\, s(A,B)$ per step, however small its gradient. That is normalized SGD, not anything Muon is designed for. Those parameters belong to AdamW. (2) The `(V, C)` embedding gets a sparse gradient: only rows of tokens in the batch are non-zero, and rare tokens' rows only carry slowly decaying momentum. Orthogonalization sets every singular value to about 1, so those weak directions, including stale rare-token rows, are pushed as hard as the strong ones. It is also the LM head, where per-entry (AdamW) scaling is the documented practice. Fix: `muon, rest = split_params_for_muon(model)`, Muon on `muon`, AdamW on `rest` (or `MuonWithAuxAdamW`).
+The loss is never divided by $G$, so `.grad` holds the *sum* of $G$ micro-batch gradients instead of their mean: $G$ times too large. $G$ grows from $1$ to $8$ during the ramp, which is exactly the staircase. The loss looks fine because Adam divides by $\sqrt{\hat v}$, which cancels a constant gradient scale (03.2), so the update barely changes. But clipping now acts on the inflated norm and fires constantly, and every batch jump mixes old and new scales in $\hat m$ and $\hat v$ for a while. SGD would have taken $8\times$ larger steps and probably diverged. Fix: `(compute_loss(model, x, y) / G).backward()` with the current step's $G$.
 
 </details>
-
-## Common mistakes
-
-- **Muon on everything.** 1-D tensors, embeddings and the LM head go to AdamW (section 2.3).
-- **Forgetting the shape scale.** Without $s(A,B)$, wide and tall matrices get updates of very different RMS sizes, and the AdamW learning rate does not transfer. Decide on `"original"` or `"match_rms_adamw"` and tune lr for it.
-- **Orthogonalizing the gradient instead of the momentum.** Momentum comes first. Orthogonalize-then-average gives a different and worse optimizer.
-- **Fused QKV matrices.** Our GPT's `c_attn` is one `(3C, C)` matrix, so Muon orthogonalizes Q, K and V *together*. Many implementations split it and orthogonalize Q, K and V separately. Neither is wrong, but they are different optimizers. Say which one you used.
-- **Judging by steps alone.** Report loss against tokens *and* against wall-clock time, as the benchmark paper does. Muon can win the first and lose the second.
-- **Expecting exact orthogonality.** The quintic's singular values sit in roughly $[0.7, 1.1]$. Testing `O @ O.T == I` against the default iteration will fail. Use `orthogonalize_svd` or the cubic for exact checks.
-
-## What to read / what to skip
-
-- **Muon repository** ([GitHub](https://github.com/KellerJordan/Muon)): read the README's usage (the parameter split) and follow its link to the original writeup for the motivation and the coefficient tuning. Skip the CIFAR-10 details.
-- **Old Optimizer, New Norm** ([arXiv 2409.20325](https://arxiv.org/abs/2409.20325)): read the steepest-descent-under-a-norm view and the Adam-as-sign-descent section. Skim the Shampoo and Prodigy parts.
-- **Muon is Scalable for LLM Training** ([arXiv 2502.16982](https://arxiv.org/abs/2502.16982)): read the weight-decay and update-RMS sections and the scaling-law comparison. Skip the distributed implementation unless you work on Module 9 systems.
-- **Kimi K2** ([arXiv 2507.20534](https://arxiv.org/abs/2507.20534)): read the MuonClip / QK-Clip section and its algorithm box. The rest is a model report.
-- **When Does Muon Actually Win?** ([arXiv 2610.21555](https://arxiv.org/abs/2610.21555)): read the protocol (shared tuning budget, matched seeds, frozen test) and the equal-time results. It is a good template for any optimizer comparison you run.
-- **NVIDIA Megatron Core blog** ([link](https://developer.nvidia.com/blog/advancing-emerging-optimizers-for-accelerated-llm-training-with-nvidia-megatron/)): read the layer-wise distributed optimizer and the three tensor-parallel modes; the throughput table is a vendor measurement.
-
-## Code this after reading
-
-Implement **QK-Clip** for the course's `CausalSelfAttention`: during the forward pass record, per head, the maximum pre-softmax logit over the batch; after `optimizer.step()`, for each head over $\tau$, scale the matching rows of the Q and K parts of `c_attn.weight` (and their biases) by $\sqrt{\tau/S_{\max}}$. Test that after clipping, re-running the forward pass on the same batch gives a maximum logit of at most $\tau$ (up to floating-point error). Note that with biases the logit is not exactly bilinear in the weights; set `bias=False` for an exact test.
-
-## Research connection
-
-<div class="callout paper"><p><strong>Muon: An optimizer for hidden layers in neural networks</strong> — Jordan, Jin, Boza, You, Cesista, Newhouse, Bernstein, 2024 (<a href="https://github.com/KellerJordan/Muon">repository and writeup</a>). <strong>Old Optimizer, New Norm</strong> — Bernstein &amp; Newhouse, 2024, <a href="https://arxiv.org/abs/2409.20325">arXiv 2409.20325</a>. <strong>Muon is Scalable for LLM Training</strong> — Liu, Su et al. (Moonshot AI), 2025, <a href="https://arxiv.org/abs/2502.16982">arXiv 2502.16982</a>. <strong>Kimi K2: Open Agentic Intelligence</strong> — Kimi Team, 2025, <a href="https://arxiv.org/abs/2507.20534">arXiv 2507.20534</a> (MuonClip). <strong>When Does Muon Actually Win? A Paired Data-, Time-, and Tuning-Budget Benchmark</strong> — Akhtar, Nounou, Mansouri, Nounou, 2026, <a href="https://arxiv.org/abs/2610.21555">arXiv 2610.21555</a>. Open directions: the optimizer still changes quickly (newer Muon variants appear in the speedrun records, and a 2026 preprint, <a href="https://arxiv.org/abs/2610.20256">Long-Horizon RL Needs Muon</a>, uses it for agentic RL), so treat specific variants as research, not standard practice.</p></div>
 
 ## Check yourself
 
-<details><summary>What does Muon do to the singular values and singular vectors of the momentum matrix?</summary>
+<details><summary>Why can a run use a small batch early in training without losing much, but not late?</summary>
 
-It keeps the singular vectors ($U$, $V$) and sets every non-zero singular value to about 1 (exactly 1 for $UV^\top$; roughly $0.7$–$1.1$ with the five-step quintic). Directions the gradient barely used get the same step size as the dominant ones.
-
-</details>
-
-<details><summary>Why does $aX + b(XX^\top)X + c(XX^\top)^2X$ leave the singular vectors unchanged?</summary>
-
-With $X = USV^\top$, $(XX^\top)X = US^3V^\top$ and $(XX^\top)^2X = US^5V^\top$ because $U^\top U = V^\top V = I$. The sum is $U(aS + bS^3 + cS^5)V^\top$: same $U$ and $V$, with the polynomial applied to each singular value.
+Early, per-example gradients mostly agree, so the gradient noise scale $B_{\text{simple}} = \operatorname{tr}(\Sigma)/\lVert G\rVert^2$ is small and a small batch already gives nearly the true direction. As the loss falls, $\lVert G\rVert^2$ shrinks much faster than $\operatorname{tr}(\Sigma)$, so the noise scale grows and a larger batch is needed to average the noise away.
 
 </details>
 
-<details><summary>Why divide by the Frobenius norm before iterating, and not by the spectral norm?</summary>
+<details><summary>With $B_{\text{noise}} = 100$, what fraction of a perfect step do you get at $B = 100$ and at $B = 1000$?</summary>
 
-The polynomial is designed for singular values in $(0, 1]$, so the largest must be at most 1. The spectral norm would be exact, but it needs an SVD or a power iteration. The Frobenius norm is one cheap reduction and is always $\ge \sigma_1$, so dividing by it is safe. The cost is that small singular values start even smaller, which the large slope at 0 handles.
-
-</details>
-
-<details><summary>Under which norm is $\operatorname{sign}(G)$ the steepest step, and under which is $UV^\top$? Why is the second one natural for a linear layer?</summary>
-
-$\operatorname{sign}(G)$ is steepest under the max-entry norm, $UV^\top$ under the spectral norm. The spectral norm bounds how much the layer's output can change for any input, $\lVert\Delta W x\rVert \le \lVert\Delta W\rVert_{\mathrm{op}}\lVert x\rVert$, which is what we want to control when we take a step.
+$\frac{1}{1 + 100/100} = 0.5$ and $\frac{1}{1 + 100/1000} \approx 0.91$. Ten times the tokens per step for under twice the progress: past $B_{\text{noise}}$, extra batch is mostly wasted.
 
 </details>
 
-<details><summary>A $4096 \times 4096$ matrix, 5 Newton-Schulz steps, per-GPU batch of 8192 tokens under plain data parallel. Roughly what fraction of that layer's training FLOPs does Newton-Schulz add? What does a layer-wise distributed optimizer on 64 ranks change?</summary>
+<details><summary>During a batch ramp, which part of the batch changes: the micro-batch size, the number of accumulation steps, or the number of GPUs? Why?</summary>
 
-$5d/N = 5 \cdot 4096/8192 = 2.5$, i.e. Newton-Schulz costs 2.5 times the layer's forward+backward. That is far too much. With a layer-wise distributed optimizer each matrix is orthogonalized by one rank instead of all 64, so the per-GPU cost drops by 64× to about $2.5/64 \approx 4\%$. Larger per-step batches reduce it further.
-
-</details>
-
-<details><summary>What does QK-Clip do when a head's maximum logit is 250 and $\tau = 100$?</summary>
-
-$\gamma = 100/250 = 0.4$. That head's $W_q$ and $W_k$ are each multiplied by $\sqrt{0.4} \approx 0.632$, so its logits scale by $0.4$ and the maximum drops to about 100. Other heads are untouched. It happens after the optimizer step and does not change the gradient.
+The number of accumulation steps $G$. The micro-batch $b$ is set by GPU memory, and changing it mid-run would change peak memory and could OOM; the number of GPUs is fixed for the job. $B = b\cdot G\cdot W$, so $G$ is the knob.
 
 </details>
 
-<details><summary>The benchmark paper finds Muon better at equal data but AdamW better at equal time on small language models. Which result would you expect to change at frontier scale, and why?</summary>
+<details><summary>Why should the learning-rate schedule be expressed in tokens when the batch ramps?</summary>
 
-The equal-time result. Muon's data efficiency is a property of the update direction. Its time overhead is $\propto 5d/N$ per replica and depends on the implementation. Frontier runs have large batches and distribute Newton-Schulz across ranks, which brings it down to a few percent (NVIDIA's measurement). Then the data-efficiency advantage, if it holds at that scale, also shows up in time. Whether it holds is what each lab reports for its own runs; independent large-scale replications are still missing.
+With a fixed batch, steps and tokens are proportional, so it does not matter. With a ramp, early steps consume fewer tokens than late ones, so a warmup of $W$ steps covers fewer tokens than planned and the cosine decay ends at a different point in training. Tokens are the unit that stays meaningful.
 
 </details>
 
 ## Next
 
-You now have three optimizers for one job: SGD with momentum (03.1), AdamW with its per-entry scaling (03.2), and Muon, which scales the whole matrix through its singular values (this lesson), together with the schedules and clipping that wrap all of them (03.3). The rest of the course trains with AdamW. Muon is an option you can now evaluate on your own runs, with both token-matched and time-matched comparisons. The next module turns to how text becomes the numbers the model consumes: **tokenization**.
+You now have the full optimization toolkit: the update rule and momentum (03.1), adaptive per-parameter scaling and decoupled weight decay in AdamW (03.2), the warmup + cosine schedule with gradient clipping that keep a real run stable (03.3), and the batch ramp that large runs use to spend their early tokens well (this lesson). Every training loop for the rest of the course uses exactly these pieces.
 
-Continue to [04.1 · Characters, bytes, Unicode, the vocab problem](lessons/module-04/lesson-01.md).
+Continue to [03.5 · Muon: orthogonalized momentum for weight matrices](lessons/module-03/lesson-05.md), then on to tokenization in [04.1 · Characters, bytes, Unicode, the vocab problem](lessons/module-04/lesson-01.md).

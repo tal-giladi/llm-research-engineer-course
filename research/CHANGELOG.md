@@ -4,6 +4,11 @@ How the course evolves. Changes happen at most once a week, only when a developm
 bar in [the weekly review protocol](research/PROTOCOL-weekly.md). New material extends the
 existing lessons; it never replaces them. "No curriculum changes this week" is a normal entry.
 
+## 2026-W49 (2026-12-02, requested by Tal outside the weekly cycle)
+
+- **Split [03.3](lessons/module-03/lesson-03.md) in two.** Batch-size warmup (former §5 of 03.3) is now its own lesson, **[03.4 · Batch-size warmup (batch ramp)](lessons/module-03/lesson-04.md)**, with its exercise, debugging exercise and Check-yourself questions. Content unchanged; sections renumbered (5.x → x) and 03.3's "Where these sit" and "Tensor shapes" sections became §5 and §6.
+- **Renumbered** Muon from 03.4 to **[03.5](lessons/module-03/lesson-05.md)** (file moved from `lesson-04.md` to `lesson-05.md`, content unchanged). Sidebar, "Next" links, cross-references in 09.2, code docstrings and the course outline updated; `experiments/muon_vs_adamw.py` now reads lessons 03.1–03.4 (same text as before the split). Links in older entries and reports were repointed to the moved file.
+
 ## 2026-W49 (2026-11-30, requested by Tal outside the weekly cycle)
 
 - **Split [08.6](lessons/module-08/lesson-06.md) in two.** Speculative decoding is now its own lesson, **[08.7 · Speculative decoding: draft, verify, and why it is lossless](lessons/module-08/lesson-07.md)**, with a new section on how it is built on the KV cache (the verify step is a chunked cached forward; rejection is a cache rollback; two caches; it competes with batching for the same idle compute), a cache-through-one-round worked example, an exercise on choosing the draft length, a new debugging exercise (missing rollback) and 2 new quiz questions. 08.6 keeps the KV cache, prefill vs decode, batching and paging, gains a three-sentence explanation of GQA and a paged-cache "code this after reading" task, and now uses the course notation ($T$ context, $T_0$ prompt, $n_{\text{new}}$ generated tokens, $N$ parameters, $T_{\text{cache}}$/$T_{\text{new}}$ for chunks, $\gamma$ draft length). Nothing was removed.
@@ -48,7 +53,7 @@ existing lessons; it never replaces them. "No curriculum changes this week" is a
 
 ## 2026-W42 (2026-10-18)
 
-- Added **[03.4 · Muon: orthogonalized momentum for weight matrices](lessons/module-03/lesson-04.md)**: the SVD and spectral norm, why the steepest step for a weight matrix under the spectral norm is its orthogonal factor $UV^\top$, Newton-Schulz iterations that compute it with matrix multiplications only (worked by hand), the Muon/AdamW parameter split, MuonClip's QK-Clip, the compute and memory cost, and what an independent budget-matched benchmark says about equal-data vs equal-time wins. With `llmre/optim/muon.py`, `tests/test_muon.py` and `experiments/muon_vs_adamw.py`. Extends 03.1–03.2; AdamW stays the course default and nothing is replaced. [Review](research/weekly/2026-W42.md).
+- Added **[03.4 · Muon: orthogonalized momentum for weight matrices](lessons/module-03/lesson-05.md)**: the SVD and spectral norm, why the steepest step for a weight matrix under the spectral norm is its orthogonal factor $UV^\top$, Newton-Schulz iterations that compute it with matrix multiplications only (worked by hand), the Muon/AdamW parameter split, MuonClip's QK-Clip, the compute and memory cost, and what an independent budget-matched benchmark says about equal-data vs equal-time wins. With `llmre/optim/muon.py`, `tests/test_muon.py` and `experiments/muon_vs_adamw.py`. Extends 03.1–03.2; AdamW stays the course default and nothing is replaced. [Review](research/weekly/2026-W42.md).
 
 ## 2026-W41 (2026-10-11)
 

@@ -151,7 +151,7 @@ def test_clip_grad_norm_matches_torch():
 def test_batch_ramp_schedule_and_accumulation():
     from llmre.optim.batch_schedule import batch_size_at, grad_accum_for, plan_batch_ramp
 
-    # Worked table of lesson 03.3 section 5.3: 8 -> 64 sequences over 1M tokens, multiples of 8.
+    # Worked table of lesson 03.4 section 4: 8 -> 64 sequences over 1M tokens, multiples of 8.
     got = [batch_size_at(t, 8, 64, 1_000_000, 8) for t in (0, 250_000, 500_000, 750_000, 1_000_000)]
     assert got == [8, 16, 32, 48, 64]
     assert batch_size_at(5_000_000, 8, 64, 1_000_000, 8) == 64
@@ -169,7 +169,7 @@ def test_batch_ramp_schedule_and_accumulation():
 def test_gradient_noise_scale_recovers_known_value():
     from llmre.optim.batch_schedule import gradient_noise_scale, progress_fraction
 
-    # Hand example of section 5.2: exact expectations for |G|^2 = 1, tr(Sigma) = 4.
+    # Hand example of lesson 03.4 section 3 (Example 3): exact expectations for |G|^2 = 1, tr(Sigma) = 4.
     g_sq, tr, b = gradient_noise_scale(2.0, 1.0625, 4, 64)
     assert abs(g_sq - 1.0) < 1e-12 and abs(tr - 4.0) < 1e-12 and abs(b - 4.0) < 1e-12
 

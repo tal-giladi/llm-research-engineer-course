@@ -1,4 +1,4 @@
-"""Tests for llmre.optim.muon (lesson 03.4) — Muon from scratch vs references.
+"""Tests for llmre.optim.muon (lesson 03.5) — Muon from scratch vs references.
 
 Checks, in order: the cubic Newton-Schulz iteration converges to the exact
 orthogonal factor U V^T; the tuned quintic lands every singular value in a
@@ -50,7 +50,7 @@ def test_quintic_singular_values_land_near_one_and_keep_singular_vectors():
 
 
 def test_diagonal_worked_example_from_lesson():
-    # Lesson 03.4 section 3.2: G = diag(3, 1), one cubic step from X0 = G / ||G||_F.
+    # Lesson 03.5 section 3.2: G = diag(3, 1), one cubic step from X0 = G / ||G||_F.
     G = torch.tensor([[3.0, 0.0], [0.0, 1.0]], dtype=torch.float64)
     X1 = newton_schulz(G, steps=1, coeffs=CUBIC_COEFFS, dtype=None)
     assert torch.allclose(torch.diagonal(X1), torch.tensor([0.99605, 0.45850], dtype=torch.float64), atol=1e-4)

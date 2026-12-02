@@ -1,6 +1,6 @@
 """Batch-size warmup ("batch ramp") and the gradient noise scale behind it.
 
-This is section 5 of lesson 03.3 (`lessons/module-03/lesson-03.md`). Many large
+This is lesson 03.4 (`lessons/module-03/lesson-04.md`). Many large
 pretraining runs start with a small global batch and grow it early in training
 (GPT-3, Gopher, Llama 3 405B, DeepSeek-V3). The reason is the *gradient noise
 scale* of McCandlish et al. 2018: early in training every example's gradient

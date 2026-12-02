@@ -1,4 +1,4 @@
-"""Watch the gradient noise scale grow as a model trains (lesson 03.3, section 5).
+"""Watch the gradient noise scale grow as a model trains (lesson 03.4).
 
 Linear regression y = X w* + noise, trained with plain SGD. At a few points in
 training we measure |G_B|^2 at a small and a big batch, average over many
