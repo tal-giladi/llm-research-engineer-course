@@ -271,6 +271,7 @@ python course.py struggle 05.2 "note"
 
 ## Recent activity
 
+- 2026-12-02 — put 59 old lessons on the 4-pass schedule (pass 1 = today)
 - 2026-12-02 — in-progress 16.2
 - 2026-11-30 — completed 16.1
 - 2026-11-29 — completed 08.5
@@ -285,4 +286,3 @@ python course.py struggle 05.2 "note"
 - 2026-11-16 — completed 15.2
 - 2026-11-13 — in-progress 15.2
 - 2026-11-13 — completed 15.1
-- 2026-11-12 — in-progress 15.1
