@@ -358,35 +358,50 @@ Early, the big batch mostly burns compute. Late, it trades a little extra comput
 
 **So is there an optimal batch size?** Only once you say what you are optimizing. Two costs pull in opposite directions: the number of steps (wall-clock time) and the number of examples (compute). A smaller batch always uses fewer examples in total, so if compute were all that mattered, the best batch would be tiny. A bigger batch always needs fewer steps, so if time were all that mattered, the best batch would be huge. McCandlish et al. show the two costs lie on a fixed trade-off curve, and a batch equal to $B_{\text{noise}}$ sits at its balanced point: about $2$ times the minimum possible steps and about $2$ times the minimum possible compute. That is why $B_{\text{noise}}$ is called the **critical batch size** and why runs aim for it. It is the best compromise when time and compute matter equally, not a universal optimum. It is also a moving target, because $B_{\text{noise}}$ grows during training.
 
-#### Example 3. Estimate the noise scale from two batch sizes
+#### Example 3. Estimate the noise scale during one training run
 
-**Step 1. Record two measurements.** Suppose the squared batch-gradient norms are $2.0$ at $B=4$ and $1.0625$ at $B=64$. Use these as estimates of the expected squared norms in §5.2 (McCandlish et al., Appendix A.1).
+Choose a starting batch of **64 examples per optimizer update**. With 16 GPUs and an even split, each GPU gets 4 examples. You already know both sizes before training starts. What you learn from the data is how much the 16 local gradients agree.
 
-**Step 2. Write one equation per batch.** Both contain the same squared mean gradient and the same total variance. Only the batch size changes.
+Imagine the model has just one weight, so each GPU reports a single number, its mean gradient over 4 examples. Consider two possible outcomes for the same batch sizes.
 
-$$
-2.0 \approx \lVert G\rVert^2 + \frac{\operatorname{tr}(\Sigma)}{4}
-$$
+| Gradients reported by the 16 GPUs | Average of the squares | Square of the average |
+|---|---:|---:|
+| All report $+1$ | $1$ | $1$ |
+| Eight report $+1$, eight report $-1$ | $1$ | $0$ |
 
-$$
-1.0625 \approx \lVert G\rVert^2 + \frac{\operatorname{tr}(\Sigma)}{64}
-$$
+In the first row, averaging preserves the update. In the second, the local updates cancel. The GPU count tells you how many gradients get averaged. The gap between the last two columns tells you how much they disagree.
 
-**Step 3. Estimate the total variance.** Subtract the second equation from the first. The shared $\lVert G\rVert^2$ term cancels, leaving $2.0-1.0625 \approx (1/4-1/64)\operatorname{tr}(\Sigma)$. Divide by the coefficient to get
-
-$$
-\operatorname{tr}(\Sigma) \approx \frac{2.0-1.0625}{1/4-1/64} = \frac{0.9375}{0.234375} = 4.
-$$
-
-**Step 4. Estimate the squared mean gradient.** Substitute the variance estimate into the small-batch equation and subtract the noise contribution.
+**Measure both columns on the same step.** For a model with many weights, let $g_i$ be GPU $i$'s mean gradient over its 4 examples. Its squared length $\lVert g_i\rVert^2$ is the sum of its squared components. Record the local squared lengths before averaging gradients across GPUs. The two readings are
 
 $$
-\lVert G\rVert^2 \approx 2.0 - \frac{4}{4} = 1.
+q_4=\frac{1}{16}\sum_{i=1}^{16}\lVert g_i\rVert^2,
+\qquad
+q_{64}=\left\lVert\frac{1}{16}\sum_{i=1}^{16}g_i\right\rVert^2.
 $$
 
-**Step 5. Divide to get the noise scale.** The estimated $B_{\text{simple}}$ is $4/1=4$. Check it against the other measurement. At $B=64$, the predicted squared norm is $1+4/64=1.0625$, just as measured.
+The optimizer uses the mean gradient over all 64 examples for one update. For the arithmetic below, suppose the readings are $q_4=2.0$ and $q_{64}=1.0625$. These are illustrative measurements.
 
-In a data-parallel run, each GPU already computes a local small-batch gradient. Averaging those gradients across GPUs gives the big-batch gradient, so both measurements are available during training.
+**Recover the noise and signal.** Let $V=\operatorname{tr}(\Sigma)$ be the total per-example gradient variance and $S=\lVert G\rVert^2$ the squared length of the true mean gradient. At the same model weights, §5.2 gives $\mathbb{E}[\lVert G_B\rVert^2]=S+V/B$ for independently sampled examples. Each local group estimates the batch-4 expectation, so averaging their squared lengths does too. The full gradient gives the batch-64 reading (McCandlish et al., Appendix A.1).
+
+$$
+2.0 \approx S+V/4, \qquad 1.0625 \approx S+V/64.
+$$
+
+Subtract the equations to cancel $S$, then substitute the variance estimate into the first equation.
+
+$$
+\widehat V=\frac{2.0-1.0625}{1/4-1/64}=\frac{0.9375}{0.234375}=4,
+\qquad
+\widehat S=2.0-\frac{4}{4}=1.
+$$
+
+The estimated noise scale is $\widehat B_{\text{simple}}=\widehat V/\widehat S=4/1=4$ examples. The second reading checks out because $1+4/64=1.0625$. The **4 examples per GPU** came from $64/16$. The **noise scale of 4 examples** came from the gradients. Their equality is a coincidence.
+
+**Use the estimate in an adaptive training loop.**
+
+1. Start at the chosen global batch of 64 and train normally. On each step you measure, use that step's local and global readings to estimate $V$ and $S$ as above.
+2. Keep separate running averages of $\widehat V$ and $\widehat S$ over recent steps. A single step is noisy. Divide the smoothed variance by the smoothed signal to estimate the current noise scale.
+3. Under a step-doubling rule, compare that ratio with the **current global batch**. An estimate of 4 keeps the batch at 64. If the smoothed estimate later reaches 90, double to 128 for subsequent updates. Each GPU can still handle 4 examples at a time by accumulating two groups before the update ($16\times 4\times 2=128$). Continue measuring with local groups of 4 and a global batch of 128, and compare future estimates with 128.
 
 ### 5.4 The schedule
 
