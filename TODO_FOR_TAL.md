@@ -82,3 +82,9 @@ GitHub → repo Settings → Pages → Source: "Deploy from a branch", branch `m
 - Quiz bank: 08.6 kept 11 questions, 08.7 has 3 moved + 2 new, 08.8 has the old 08.7 questions with new ids (`08.8-NNN`). Old `08.7-NNN` ids now mean different questions.
 - `serving.py`: cache length renamed `S` → `T`, chunk length `T` → `T_new` to match the lessons; behaviour unchanged, full test suite passes.
 - Historical research logs (daily/weekly) still say 08.6/08.7 as they were at the time; forward-looking deferred/accepted files got a dated renumbering note.
+
+## course.py — 4-pass schedule (2026-12-02)
+- New: `today` (due repeats, else one new lesson), `pass <id> [--half]`, `code <id>`; `struggle <id>` note now optional and never affects recommendations.
+- Pass n+1 is due 1 / 7 / 30 days after pass n (counted from the previous pass, so a late repeat does not make the next one due immediately).
+- Lessons done before this change were migrated as pass 1 (completed → exercises done) but kept OFF the schedule, otherwise ~60 old lessons would all be due today. Running `pass <id>` on one puts it back on the schedule.
+- `read` / `complete` still work and record pass 1 if the lesson has none.

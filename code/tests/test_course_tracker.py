@@ -50,7 +50,7 @@ def test_complete_and_next(course, capsys):
     assert state(course)["lessons"]["00.1"]["status"] == "completed"
     capsys.readouterr()
     course.main(["next"])
-    assert "Next:     00.2" in capsys.readouterr().out
+    assert "New lesson: 00.2" in capsys.readouterr().out
     assert "✅" in (course.tmp / "PROGRESS.md").read_text(encoding="utf-8")
 
 
@@ -75,3 +75,58 @@ def test_skip_reset_and_notes(course):
     assert s["status"] == "skipped" and s["reason"] == "known" and s["notes"][0]["note"] == "nice"
     course.main(["reset", "01.1"])
     assert "01.1" not in state(course)["lessons"]
+
+
+def test_four_pass_schedule(course, capsys, monkeypatch):
+    import datetime as dt
+    day = [dt.date(2026, 1, 1)]
+    monkeypatch.setattr(course, "today", lambda: day[0].isoformat())
+    _, lessons = course.load_lessons()
+
+    def plan():
+        p = course.load_progress()
+        return course.today_plan(p, lessons, on=day[0])
+
+    course.main(["pass", "00.1"])
+    assert plan()[0] == []
+    day[0] += dt.timedelta(days=1)
+    assert plan()[0] == ["00.1"]
+    course.main(["pass", "00.2", "--half"])
+    assert plan()[1] == ["00.2"]
+    course.main(["pass", "00.2", "--half"])
+    course.main(["pass", "00.1"])
+    day[0] += dt.timedelta(days=1)
+    assert plan()[0] == ["00.2"]
+    capsys.readouterr()
+    course.main(["pass", "00.2"])
+    day[0] = dt.date(2026, 1, 10)
+    assert plan()[0] == ["00.1", "00.2"]
+    capsys.readouterr()
+    course.main(["today"])
+    assert "You need to repeat 00.1" in capsys.readouterr().out
+    course.main(["pass", "00.1"])
+    course.main(["pass", "00.2"])
+    day[0] += dt.timedelta(days=30)
+    assert plan()[0] == ["00.1", "00.2"]
+    course.main(["pass", "00.1"])
+    course.main(["code", "00.1"])
+    s = state(course)["lessons"]["00.1"]
+    assert len(s["passes"]) == 4 and s["exercises"] and course.due_date(course.load_progress(), "00.1") is None
+    course.main(["struggle", "00.2"])
+    assert plan()[0] == ["00.2"]  # difficulty does not change the pacing
+
+
+def test_new_lesson_when_nothing_due(course):
+    _, lessons = course.load_lessons()
+    assert course.today_plan(course.load_progress(), lessons)[2] == "00.1"
+
+
+def test_migration_keeps_old_lessons_off_schedule(course):
+    (course.tmp / "progress.json").write_text(json.dumps({"schema": 1, "lessons": {
+        "00.1": {"status": "completed", "completed": "2026-01-01"},
+        "00.2": {"status": "read", "read": "2026-01-01"}}, "struggles": [], "log": []}), encoding="utf-8")
+    p = course.load_progress()
+    assert p["lessons"]["00.1"]["passes"] == [{"date": "2026-01-01"}] and p["lessons"]["00.1"]["exercises"]
+    assert "exercises" not in p["lessons"]["00.2"]
+    _, lessons = course.load_lessons()
+    assert course.today_plan(p, lessons)[0] == []

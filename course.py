@@ -7,9 +7,18 @@ change. It never touches course content.
 
 Lesson ids: 00.2 = lessons/module-00/lesson-02.md · 20.1 = the capstone · F.1 = frontier update 1
 
+Learning by 4 passes: learn a lesson, repeat it the next day, again a week later, again a
+month later. Long lesson? Do half (`pass 05.2 --half`); the second half completes the pass.
+Programming exercises are tracked on their own (`code 05.2`).
+
 Quick reference
+  python course.py today                    what to do today (due repeats, else the next new lesson)
+  python course.py pass 05.2                I went through the lesson once more (pass 1..4)
+  python course.py pass 05.2 --half         I did half of the lesson
+  python course.py code 05.2                I did the programming exercises
+  python course.py struggle 05.2 ["note"]   this lesson was hard (not used in recommendations)
   python course.py status                   where am I?
-  python course.py next                     what should I study next?
+  python course.py next                     same as today
   python course.py start 05.2               mark a lesson in progress
   python course.py read 05.2                I read it (did not do the exercises yet)
   python course.py complete 05.2            I did it, exercises included
@@ -44,6 +53,10 @@ STATUSES = ("not-started", "in-progress", "read", "completed", "skipped")
 DONE = {"completed", "skipped"}
 ICON = {"not-started": "⬜", "in-progress": "🟨", "read": "📖", "completed": "✅", "skipped": "⏭️"}
 LOW_QUIZ = 0.7
+PASSES = 4
+GAP_DAYS = {1: 1, 2: 7, 3: 30}  # days after pass n until pass n+1 is due
+PASS_ICON = ["", "①", "②", "③", "④"]
+ORDINAL = ["", "1st", "2nd", "3rd", "4th"]
 
 
 # --------------------------------------------------------------------------- lessons
@@ -94,14 +107,75 @@ def today() -> str:
 
 
 def empty_progress() -> dict:
-    return {"schema": 1, "started": today(), "lessons": {}, "struggles": [], "log": []}
+    return {"schema": 2, "started": today(), "lessons": {}, "struggles": [], "log": []}
 
 
 def load_progress() -> dict:
     base = empty_progress()
     if PROGRESS.exists():
         base.update(json.loads(PROGRESS.read_text(encoding="utf-8")))
+    if base.get("schema", 1) < 2:
+        migrate_v2(base)
     return base
+
+
+def migrate_v2(p: dict) -> None:
+    """Lessons done before the 4-pass schedule count as pass 1, outside the schedule
+    (otherwise ~60 old lessons would all be due today). A new pass puts them back on it."""
+    for e in p["lessons"].values():
+        st = e.get("status")
+        if st in ("completed", "read") and not e.get("passes"):
+            date = e.get(st) or (e.get("history") or [{"date": today()}])[-1]["date"]
+            e["passes"] = [{"date": date}]
+            e["unscheduled"] = True
+            if st == "completed":
+                e["exercises"] = date
+    p["schema"] = 2
+
+
+# --------------------------------------------------------------------------- 4-pass schedule
+def n_passes(p: dict, lid: str) -> int:
+    return len(p["lessons"].get(lid, {}).get("passes", []))
+
+
+def due_date(p: dict, lid: str):
+    e = p["lessons"].get(lid, {})
+    n = len(e.get("passes", []))
+    if e.get("unscheduled") or not 1 <= n < PASSES:
+        return None
+    return dt.date.fromisoformat(e["passes"][-1]["date"]) + dt.timedelta(days=GAP_DAYS[n])
+
+
+def pass_badge(p: dict, lid: str) -> str:
+    e = p["lessons"].get(lid, {})
+    b = PASS_ICON[min(len(e.get("passes", [])), PASSES)]
+    if e.get("half"):
+        b += "½"
+    if e.get("exercises"):
+        b += "💻"
+    return b
+
+
+def today_plan(p: dict, lessons: dict, on=None):
+    """(due repeats, unfinished halves, new lesson if nothing else). Pacing only."""
+    on = on or dt.date.today()
+    ordered = sorted(lessons, key=lambda k: lessons[k]["order"])
+    due = [l for l in ordered if due_date(p, l) and due_date(p, l) <= on]
+    due.sort(key=lambda l: due_date(p, l))
+    halves = [l for l in ordered if p["lessons"].get(l, {}).get("half")]
+    new = None
+    if not due and not halves:
+        fresh = [l for l in ordered if n_passes(p, l) == 0 and status(p, l) != "skipped"]
+        new = next((l for l in fresh if status(p, l) == "in-progress"), fresh[0] if fresh else None)
+    return due, halves, new
+
+
+def record_pass(p: dict, lid: str) -> int:
+    e = p["lessons"].setdefault(lid, {"status": "not-started"})
+    e.setdefault("passes", []).append({"date": today()})
+    e.pop("half", None)
+    e.pop("unscheduled", None)
+    return len(e["passes"])
 
 
 def save_progress(p: dict, modules: list[dict], lessons: dict) -> None:
@@ -203,23 +277,59 @@ def cmd_status(p, modules, lessons, args) -> None:
 
 
 def cmd_next(p, modules, lessons, args) -> None:
-    in_progress, nxt = next_lessons(p, lessons)
-    for l in in_progress:
-        print(f"Continue: {fmt(lessons, l)}  →  {lessons[l]['path']}")
-    if nxt:
-        print(f"Next:     {fmt(lessons, nxt)}  →  {lessons[nxt]['path']}")
-    rev = review_items(p, lessons)
-    if rev:
-        l, why = rev[0]
-        print(f"Revisit:  {fmt(lessons, l)}  ({why})" + (f"  +{len(rev) - 1} more: python course.py review" if len(rev) > 1 else ""))
-    if not (in_progress or nxt):
-        print("Every lesson is done or skipped.")
+    due, halves, new = today_plan(p, lessons)
+    if due:
+        names = [f"{l} {lessons[l]['title']}" for l in due]
+        joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        print(f"You need to repeat {joined}.")
+        for l in due:
+            print(f"  {pass_badge(p, l)} -> {ORDINAL[n_passes(p, l) + 1]} pass  {fmt(lessons, l)}  ->  {lessons[l]['path']}")
+    for l in halves:
+        print(f"Finish the second half of {fmt(lessons, l)}  ->  {lessons[l]['path']}")
+    if new:
+        print(f"Nothing to repeat today. New lesson: {fmt(lessons, new)}  ->  {lessons[new]['path']}")
+    if not (due or halves or new):
+        print("Nothing left to do.")
+
+
+def cmd_pass(p, modules, lessons, args) -> None:
+    lid = normalize_id(args.id, lessons)
+    e = p["lessons"].setdefault(lid, {"status": "not-started"})
+    if args.half and not e.get("half"):
+        e["half"] = today()
+        log(p, f"half pass {lid}")
+        save_progress(p, modules, lessons)
+        print(f"½ {fmt(lessons, lid)}: first half done. Finish it with: python course.py pass {lid} --half")
+        return
+    n = record_pass(p, lid)
+    if status(p, lid) in ("not-started", "in-progress"):
+        set_status(p, lid, "read")
+    log(p, f"pass {n} {lid}")
+    save_progress(p, modules, lessons)
+    d = due_date(p, lid)
+    tail = f"next pass due {d.isoformat()} (in {GAP_DAYS[n]} day{'s' if GAP_DAYS[n] > 1 else ''})" if d else "all 4 passes done"
+    print(f"{pass_badge(p, lid)} {fmt(lessons, lid)}: {ORDINAL[min(n, PASSES)]} pass, {tail}.")
+
+
+def cmd_code(p, modules, lessons, args) -> None:
+    lid = normalize_id(args.id, lessons)
+    if not n_passes(p, lid):
+        record_pass(p, lid)
+    p["lessons"][lid]["exercises"] = today()
+    set_status(p, lid, "completed")
+    log(p, f"exercises {lid}")
+    save_progress(p, modules, lessons)
+    print(f"💻 {fmt(lessons, lid)}: programming exercises done.")
 
 
 def change_status(new: str):
     def run(p, modules, lessons, args) -> None:
         lid = normalize_id(args.id, lessons)
         set_status(p, lid, new)
+        if new in ("read", "completed") and not n_passes(p, lid):
+            record_pass(p, lid)
+        if new == "completed":
+            p["lessons"][lid].setdefault("exercises", today())
         if new == "skipped":
             p["lessons"][lid]["reason"] = args.reason or ""
         log(p, f"{new} {lid}")
@@ -249,8 +359,9 @@ def cmd_quiz(p, modules, lessons, args) -> None:
 
 def cmd_struggle(p, modules, lessons, args) -> None:
     lid = normalize_id(args.id, lessons)
-    p["struggles"].append({"id": lid, "note": args.note, "date": today(), "resolved": None})
-    log(p, f"struggle {lid}: {args.note}")
+    note = args.note or "hard lesson"
+    p["struggles"].append({"id": lid, "note": note, "date": today(), "resolved": None})
+    log(p, f"struggle {lid}: {note}")
     save_progress(p, modules, lessons)
     total = sum(1 for s in p["struggles"] if s["id"] == lid)
     print(f"Noted. Struggles on {lid}: {len(open_struggles(p, lid))} open, {total} total.")
@@ -291,8 +402,17 @@ def cmd_show(p, modules, lessons, args) -> None:
     e = p["lessons"].get(lid, {})
     print(f"{ICON[status(p, lid)]} {fmt(lessons, lid)}  [{status(p, lid)}]")
     print(f"   {lessons[lid]['path']}")
-    for h in e.get("history", []):
-        print(f"   {h['date']}  {h['status']}")
+    for i, ps in enumerate(e.get("passes", []), 1):
+        print(f"   {ps['date']}  pass {i}")
+    if e.get("half"):
+        print(f"   {e['half']}  half a pass")
+    if e.get("exercises"):
+        print(f"   {e['exercises']}  programming exercises")
+    d = due_date(p, lid)
+    if d:
+        print(f"   next pass due {d.isoformat()}")
+    elif e.get("unscheduled"):
+        print("   done before the 4-pass schedule; `pass` puts it back on it")
     if e.get("reason"):
         print(f"   skipped: {e['reason']}")
     for q in e.get("quiz", []):
@@ -312,7 +432,7 @@ def cmd_list(p, modules, lessons, args) -> None:
         print(f"{m['title']}  {d}/{len(m['lessons'])}")
         for i in m["lessons"]:
             flag = "  ⚠" if open_struggles(p, i) else ""
-            print(f"  {ICON[status(p, i)]} {fmt(lessons, i)}{flag}")
+            print(f"  {ICON[status(p, i)]} {pass_badge(p, i):<4} {fmt(lessons, i)}{flag}")
 
 
 def cmd_log(p, modules, lessons, args) -> None:
@@ -354,13 +474,21 @@ def render_markdown(p: dict, modules: list[dict], lessons: dict) -> str:
         L.append("- **In progress:** " + ", ".join(f"[{fmt(lessons, l)}]({lessons[l]['path']})" for l in in_progress))
     if nxt:
         L.append(f"- **Next:** [{fmt(lessons, nxt)}]({lessons[nxt]['path']})")
+    due, halves, new = today_plan(p, lessons)
+    L += ["", f"## Today ({today()})", ""]
+    L += [f"- Repeat ({ORDINAL[n_passes(p, l) + 1]} pass): [{fmt(lessons, l)}]({lessons[l]['path']})" for l in due]
+    L += [f"- Finish the second half: [{fmt(lessons, l)}]({lessons[l]['path']})" for l in halves]
+    if new:
+        L.append(f"- Nothing to repeat. New lesson: [{fmt(lessons, new)}]({lessons[new]['path']})")
     L += [
         "",
-        "Legend: ⬜ not started · 🟨 in progress · 📖 read (exercises not done) · ✅ completed · ⏭️ skipped · ⚠ open struggle",
+        "Legend: ⬜ not started · 🟨 in progress · 📖 read (exercises not done) · ✅ completed · ⏭️ skipped · ⚠ hard / open struggle",
+        "· ①②③④ passes done (learn, +1 day, +1 week, +1 month) · ½ half a pass · 💻 programming exercises done",
         "",
         "```bash",
-        "python course.py next",
-        "python course.py complete 05.2",
+        "python course.py today",
+        "python course.py pass 05.2          # or --half",
+        "python course.py code 05.2",
         "python course.py struggle 05.2 \"note\"",
         "```",
         "",
@@ -382,7 +510,7 @@ def render_markdown(p: dict, modules: list[dict], lessons: dict) -> str:
             if open_struggles(p, i):
                 extra += " · ⚠"
             box = "x" if status(p, i) in DONE else " "
-            L.append(f"- [{box}] {ICON[status(p, i)]} [{fmt(lessons, i)}]({lessons[i]['path']}){extra}")
+            L.append(f"- [{box}] {ICON[status(p, i)]} {pass_badge(p, i)} [{fmt(lessons, i)}]({lessons[i]['path']}){extra}")
         L += ["", "</details>", ""]
 
     L += ["## Worth revisiting", ""]
@@ -411,13 +539,15 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="LLM course progress tracker", epilog=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("status", "next", "review", "render"):
+    for name in ("status", "next", "today", "review", "render"):
         sub.add_parser(name)
     for name in ("start", "read", "complete", "resolve", "show", "reset"):
         sub.add_parser(name).add_argument("id")
     s = sub.add_parser("skip"); s.add_argument("id"); s.add_argument("--reason", default="")
     s = sub.add_parser("quiz"); s.add_argument("id"); s.add_argument("score")
-    s = sub.add_parser("struggle"); s.add_argument("id"); s.add_argument("note")
+    s = sub.add_parser("struggle"); s.add_argument("id"); s.add_argument("note", nargs="?", default="")
+    s = sub.add_parser("pass"); s.add_argument("id"); s.add_argument("--half", action="store_true")
+    s = sub.add_parser("code"); s.add_argument("id")
     s = sub.add_parser("note"); s.add_argument("id"); s.add_argument("note")
     s = sub.add_parser("list"); s.add_argument("filter", nargs="?")
     s = sub.add_parser("log"); s.add_argument("-n", type=int, default=20)
@@ -428,7 +558,7 @@ def main(argv: list[str] | None = None) -> None:
     modules, lessons = load_lessons()
     p = load_progress()
     handlers = {
-        "status": cmd_status, "next": cmd_next, "review": cmd_review, "render": cmd_render,
+        "status": cmd_status, "next": cmd_next, "today": cmd_next, "pass": cmd_pass, "code": cmd_code, "review": cmd_review, "render": cmd_render,
         "start": change_status("in-progress"), "read": change_status("read"),
         "complete": change_status("completed"), "skip": change_status("skipped"),
         "quiz": cmd_quiz, "struggle": cmd_struggle, "resolve": cmd_resolve, "note": cmd_note,
