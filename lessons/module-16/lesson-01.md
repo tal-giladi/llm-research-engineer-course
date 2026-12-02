@@ -214,4 +214,4 @@ Compare your reductions with the two functions in the [course GRPO implementatio
 
 ## Next
 
-Train the arithmetic policy over many fresh groups and track whether verifier-accepted answers become more frequent. [16.2 · RLVR and verifiable rewards](lesson-02.md)
+Train the arithmetic policy over many fresh groups and track whether verifier-accepted answers become more frequent. [16.2 · RLVR and verifiable rewards](lessons/module-16/lesson-02.md)
