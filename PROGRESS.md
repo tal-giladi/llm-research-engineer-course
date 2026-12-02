@@ -30,20 +30,20 @@ python course.py struggle 05.2 "note"
 <details>
 <summary><b>0 · ML / PyTorch foundations</b> — 4/4</summary>
 
-- [x] ✅ ①💻 [00.1 Tensors: shape, dtype, device](lessons/module-00/lesson-01.md) · quiz 5/5
-- [x] ✅ ①💻 [00.2 Ops, broadcasting, views vs copies](lessons/module-00/lesson-02.md) · quiz 5/5
-- [x] ✅ ①💻 [00.3 Autograd: backward and grad](lessons/module-00/lesson-03.md) · quiz 5/5
-- [x] ✅ ①💻 [00.4 nn.Module and a minimal training loop](lessons/module-00/lesson-04.md)
+- [x] ✅ ②💻 [00.1 Tensors: shape, dtype, device](lessons/module-00/lesson-01.md) · quiz 5/5
+- [x] ✅ ②💻 [00.2 Ops, broadcasting, views vs copies](lessons/module-00/lesson-02.md) · quiz 5/5
+- [x] ✅ ②💻 [00.3 Autograd: backward and grad](lessons/module-00/lesson-03.md) · quiz 5/5
+- [x] ✅ ②💻 [00.4 nn.Module and a minimal training loop](lessons/module-00/lesson-04.md)
 
 </details>
 
 <details open>
 <summary><b>1 · Probability & language modeling</b> — 4/5</summary>
 
-- [x] ✅ ①💻 [01.1 Random variables, expectation, variance](lessons/module-01/lesson-01.md)
-- [x] ✅ ①💻 [01.2 Conditional probability, Bayes, likelihood](lessons/module-01/lesson-02.md)
-- [x] ✅ ①💻 [01.3 Entropy, cross-entropy, KL divergence](lessons/module-01/lesson-03.md)
-- [x] ✅ ①💻 [01.4 The language-modeling objective & perplexity](lessons/module-01/lesson-04.md) · ⚠
+- [x] ✅ ②💻 [01.1 Random variables, expectation, variance](lessons/module-01/lesson-01.md)
+- [x] ✅ ②💻 [01.2 Conditional probability, Bayes, likelihood](lessons/module-01/lesson-02.md)
+- [x] ✅ ②💻 [01.3 Entropy, cross-entropy, KL divergence](lessons/module-01/lesson-03.md)
+- [x] ✅ ②💻 [01.4 The language-modeling objective & perplexity](lessons/module-01/lesson-04.md) · ⚠
 - [ ] ⬜  [01.5 Practice set (01.3–01.4)](lessons/module-01/lesson-05.md)
 
 </details>
@@ -51,19 +51,19 @@ python course.py struggle 05.2 "note"
 <details>
 <summary><b>2 · Gradients & backpropagation</b> — 4/4</summary>
 
-- [x] ✅ ①💻 [02.1 Derivatives, partials, chain rule, gradients](lessons/module-02/lesson-01.md)
-- [x] ✅ ①💻 [02.2 Jacobians, VJPs, computational graphs](lessons/module-02/lesson-02.md)
-- [x] ✅ ①💻 [02.3 Backprop through linear + softmax + CE by hand](lessons/module-02/lesson-03.md)
-- [x] ✅ ①💻 [02.4 Autograd internals](lessons/module-02/lesson-04.md)
+- [x] ✅ ②💻 [02.1 Derivatives, partials, chain rule, gradients](lessons/module-02/lesson-01.md)
+- [x] ✅ ②💻 [02.2 Jacobians, VJPs, computational graphs](lessons/module-02/lesson-02.md)
+- [x] ✅ ②💻 [02.3 Backprop through linear + softmax + CE by hand](lessons/module-02/lesson-03.md)
+- [x] ✅ ②💻 [02.4 Autograd internals](lessons/module-02/lesson-04.md)
 
 </details>
 
 <details open>
 <summary><b>3 · Optimization</b> — 3/5</summary>
 
-- [x] ✅ ①💻 [03.1 Gradient descent, SGD, momentum](lessons/module-03/lesson-01.md)
-- [x] ✅ ①💻 [03.2 RMSProp, Adam, AdamW, weight decay](lessons/module-03/lesson-02.md)
-- [x] ✅ ①💻 [03.3 Warmup, cosine decay, gradient clipping](lessons/module-03/lesson-03.md)
+- [x] ✅ ②💻 [03.1 Gradient descent, SGD, momentum](lessons/module-03/lesson-01.md)
+- [x] ✅ ②💻 [03.2 RMSProp, Adam, AdamW, weight decay](lessons/module-03/lesson-02.md)
+- [x] ✅ ②💻 [03.3 Warmup, cosine decay, gradient clipping](lessons/module-03/lesson-03.md)
 - [ ] ⬜  [03.4 Batch-size warmup (batch ramp)](lessons/module-03/lesson-04.md)
 - [ ] ⬜  [03.5 Muon: orthogonalized momentum for weight matrices](lessons/module-03/lesson-05.md)
 
@@ -72,37 +72,37 @@ python course.py struggle 05.2 "note"
 <details>
 <summary><b>4 · Tokenization & data representation</b> — 3/3</summary>
 
-- [x] ✅ ①💻 [04.1 Characters, bytes, Unicode, the vocab problem](lessons/module-04/lesson-01.md)
-- [x] ✅ ①💻 [04.2 Byte-Pair Encoding from scratch](lessons/module-04/lesson-02.md)
-- [x] ✅ ①💻 [04.3 Special tokens, packing, data loading](lessons/module-04/lesson-03.md)
+- [x] ✅ ②💻 [04.1 Characters, bytes, Unicode, the vocab problem](lessons/module-04/lesson-01.md)
+- [x] ✅ ②💻 [04.2 Byte-Pair Encoding from scratch](lessons/module-04/lesson-02.md)
+- [x] ✅ ②💻 [04.3 Special tokens, packing, data loading](lessons/module-04/lesson-03.md)
 
 </details>
 
 <details>
 <summary><b>5 · Transformer from scratch</b> — 4/4</summary>
 
-- [x] ✅ ①💻 [05.1 Embeddings & positional encoding](lessons/module-05/lesson-01.md)
-- [x] ✅ ①💻 [05.2 Q/K/V & scaled dot-product attention](lessons/module-05/lesson-02.md) · ⚠
-- [x] ✅ ①💻 [05.3 Multi-head attention](lessons/module-05/lesson-03.md)
-- [x] ✅ ①💻 [05.4 MLP, residual, LayerNorm, the block](lessons/module-05/lesson-04.md)
+- [x] ✅ ②💻 [05.1 Embeddings & positional encoding](lessons/module-05/lesson-01.md)
+- [x] ✅ ②💻 [05.2 Q/K/V & scaled dot-product attention](lessons/module-05/lesson-02.md) · ⚠
+- [x] ✅ ②💻 [05.3 Multi-head attention](lessons/module-05/lesson-03.md)
+- [x] ✅ ②💻 [05.4 MLP, residual, LayerNorm, the block](lessons/module-05/lesson-04.md)
 
 </details>
 
 <details>
 <summary><b>6 · GPT-2 from scratch</b> — 3/3</summary>
 
-- [x] ✅ ①💻 [06.1 Assembling GPT-2](lessons/module-06/lesson-01.md)
-- [x] ✅ ①💻 [06.2 Init, forward pass, parameter count](lessons/module-06/lesson-02.md)
-- [x] ✅ ①💻 [06.3 Generation: greedy, temperature, top-k, top-p](lessons/module-06/lesson-03.md)
+- [x] ✅ ②💻 [06.1 Assembling GPT-2](lessons/module-06/lesson-01.md)
+- [x] ✅ ②💻 [06.2 Init, forward pass, parameter count](lessons/module-06/lesson-02.md)
+- [x] ✅ ②💻 [06.3 Generation: greedy, temperature, top-k, top-p](lessons/module-06/lesson-03.md)
 
 </details>
 
 <details open>
 <summary><b>7 · Pretraining infrastructure</b> — 3/5</summary>
 
-- [x] ✅ ①💻 [07.1 The training loop: batching & loss](lessons/module-07/lesson-01.md)
-- [x] ✅ ①💻 [07.2 Micro-batch, global batch, grad accumulation](lessons/module-07/lesson-02.md)
-- [x] ✅ ①💻 [07.3 Checkpointing, resuming, seeds, reproducibility](lessons/module-07/lesson-03.md)
+- [x] ✅ ②💻 [07.1 The training loop: batching & loss](lessons/module-07/lesson-01.md)
+- [x] ✅ ②💻 [07.2 Micro-batch, global batch, grad accumulation](lessons/module-07/lesson-02.md)
+- [x] ✅ ②💻 [07.3 Checkpointing, resuming, seeds, reproducibility](lessons/module-07/lesson-03.md)
 - [ ] 📖 ① [07.4 Throughput, FLOPs, MFU, memory accounting](lessons/module-07/lesson-04.md) · ⚠
 - [ ] ⬜  [07.P4 Practice set](lessons/module-07/practice-04.md)
 
@@ -111,10 +111,10 @@ python course.py struggle 05.2 "note"
 <details open>
 <summary><b>8 · GPU performance & memory</b> — 5/8</summary>
 
-- [x] ✅ ①💻 [08.1 GPU architecture & memory hierarchy](lessons/module-08/lesson-01.md)
-- [x] ✅ ①💻 [08.2 Arithmetic intensity, roofline, fusion](lessons/module-08/lesson-02.md)
-- [x] ✅ ①💻 [08.3 Profiling & mixed precision](lessons/module-08/lesson-03.md) · ⚠
-- [x] ✅ ①💻 [08.4 FlashAttention & a Triton kernel; benchmark](lessons/module-08/lesson-04.md)
+- [x] ✅ ②💻 [08.1 GPU architecture & memory hierarchy](lessons/module-08/lesson-01.md)
+- [x] ✅ ②💻 [08.2 Arithmetic intensity, roofline, fusion](lessons/module-08/lesson-02.md)
+- [x] ✅ ②💻 [08.3 Profiling & mixed precision](lessons/module-08/lesson-03.md) · ⚠
+- [x] ✅ ②💻 [08.4 FlashAttention & a Triton kernel; benchmark](lessons/module-08/lesson-04.md)
 - [x] ✅ ①💻 [08.5 Fused linear cross-entropy: the loss without the logits](lessons/module-08/lesson-05.md)
 - [ ] ⬜  [08.6 Inference serving: KV cache, prefill vs decode, batching and paging](lessons/module-08/lesson-06.md)
 - [ ] ⬜  [08.7 Speculative decoding: draft, verify, and why it is lossless](lessons/module-08/lesson-07.md)
@@ -271,6 +271,7 @@ python course.py struggle 05.2 "note"
 
 ## Recent activity
 
+- 2026-12-02 — pass 2 for 32 completed lessons before 08.5
 - 2026-12-02 — put 59 old lessons on the 4-pass schedule (pass 1 = today)
 - 2026-12-02 — in-progress 16.2
 - 2026-11-30 — completed 16.1
@@ -285,4 +286,3 @@ python course.py struggle 05.2 "note"
 - 2026-11-16 — struggle 15.2: needs a second pass
 - 2026-11-16 — completed 15.2
 - 2026-11-13 — in-progress 15.2
-- 2026-11-13 — completed 15.1
