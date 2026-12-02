@@ -237,7 +237,7 @@ Other engine features follow directly from the cache and scheduler you just trac
 
 ### 6.1 Why rollouts dominate RL post-training cost
 
-In GRPO, the model generates several completions for each prompt. These generated trajectories are called *rollouts*. A synchronous training step waits for the whole group, then trains on the resulting tokens. Why can generating those tokens take as long as training on them?
+GRPO is an RL method that trains a model by sampling several answers per prompt and rewarding the better ones; it is taught in [16.1](lessons/module-16/lesson-01.md). In GRPO, the model generates several completions for each prompt. These generated trajectories are called *rollouts*. A synchronous training step waits for the whole group, then trains on the resulting tokens. Why can generating those tokens take as long as training on them?
 
 Training on one token costs roughly $6N$ FLOPs. For our 7B model, at an assumed 40% of the A100's peak compute rate, that works out to about 0.34 ms per training token. Generation needs only about $2N$ FLOPs per token in the linear layers. Yet our decode estimate was 23.7 ms for 64 tokens, or **0.37 ms per token across the server**. Moving the weights and histories takes enough time to erase the arithmetic advantage.
 
