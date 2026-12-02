@@ -39,7 +39,7 @@ Before any math, here is the whole loop in plain language. The rest of the lesso
 6. **Compute the loss and update the policy.** The loss combines three ingredients: the advantages, the ratio of the *current* policy's token probabilities to the saved *old* ones, and a penalty for drifting too far from the reference model. Backpropagate and step the optimizer. You may split the batch into several minibatches, or make a few update passes over the same answers, before moving on. The old probabilities stay fixed during those passes. Only the current ones are recomputed.
 7. **Repeat with fresh samples.** Take the next batch of prompts and generate *new* answers with the *updated* policy. Old answers are not reused once you move on. The same prompt may come up again in a later batch, and then it gets a brand-new group.
 
-**Reward-model training is a separate preparation step.** If you use a reward model, you train it beforehand on human preference data ([15.1](../module-15/lesson-01.md)) and then freeze it. During GRPO it only scores answers. It is not updated. With a verifier there is nothing to train at all.
+**Reward-model training is a separate preparation step.** If you use a reward model, you train it beforehand on human preference data ([15.1](lessons/module-15/lesson-01.md)) and then freeze it. During GRPO it only scores answers. It is not updated. With a verifier there is nothing to train at all.
 
 The toy below uses 4 answers per group instead of 8, and it leaves out the reference penalty, so you can follow every number by hand.
 
@@ -58,11 +58,11 @@ The **policy** is the model’s probability distribution over its possible choic
 
 Even if all four draws had been 9, each would earn zero. Agreement among samples has no say in arithmetic. The **group** matters in the next step, when we ask how well each answer did *relative to the other attempts*. Also notice what the rule measures. A lucky guess of 7 earns the same point as a carefully worked answer. A final-answer verifier alone cannot certify the reasoning that produced it.
 
-For a task such as writing a helpful explanation, the team might collect human rankings and train a **reward model** to predict those preferences. That scorer can supply one number per completion through the same interface. GRPO needs scores from a source you specify. The choice of scorer determines what behavior earns them. [15.1 · Training a reward model](../module-15/lesson-01.md)
+For a task such as writing a helpful explanation, the team might collect human rankings and train a **reward model** to predict those preferences. That scorer can supply one number per completion through the same interface. GRPO needs scores from a source you specify. The choice of scorer determines what behavior earns them. [15.1 · Training a reward model](lessons/module-15/lesson-01.md)
 
 ## From a reward to an advantage
 
-A reward measures the outcome. An **advantage** measures how much better or worse that outcome was than expected. In the simple PPO example, the **critic** estimates the return from the state before an action. If the observed return is 1 and the critic predicted 0.6, the advantage estimate is $1 - 0.6 = +0.4$. Training a separate transformer critic takes memory for its weights, gradients and optimizer state, as well as compute to fit its predictions. [15.2 · Policy gradient and PPO](../module-15/lesson-02.md)
+A reward measures the outcome. An **advantage** measures how much better or worse that outcome was than expected. In the simple PPO example, the **critic** estimates the return from the state before an action. If the observed return is 1 and the critic predicted 0.6, the advantage estimate is $1 - 0.6 = +0.4$. Training a separate transformer critic takes memory for its weights, gradients and optimizer state, as well as compute to fit its predictions. [15.2 · Policy gradient and PPO](lessons/module-15/lesson-02.md)
 
 GRPO already has several attempts at *this very prompt*. It uses their mean reward as the baseline and their spread to set the scale. Let $G$ be the group size, $i$ the draw index, and $r_i$ its reward. The group mean $\mu$, population standard deviation $\sigma$, and advantage $\hat A_i$ are
 
@@ -131,7 +131,7 @@ For each token in the answer, ask two questions:
 Both policies see exactly the same context when you ask: the same prompt, plus the same tokens that came before this one in the answer. The ratio of those two probabilities is the token's ratio. It works exactly like the single ratio in the toy.
 
 **2. Every token in an answer gets the same advantage.**
-The verifier scores the whole answer, not individual tokens. If the answer was right and earned advantage $+1$, every one of its tokens gets $+1$. If it was wrong with $-1$, every token gets $-1$. (This is called **outcome supervision**: the reward comes only from the final outcome. [17.2 · Process reward](../module-17/lesson-02.md) covers rewarding individual steps instead.)
+The verifier scores the whole answer, not individual tokens. If the answer was right and earned advantage $+1$, every one of its tokens gets $+1$. If it was wrong with $-1$, every token gets $-1$. (This is called **outcome supervision**: the reward comes only from the final outcome. [17.2 · Process reward](lessons/module-17/lesson-02.md) covers rewarding individual steps instead.)
 
 **3. Clip each token separately, then average.**
 Apply the clipped objective from above to each token on its own. Then average over the tokens of each answer, and finally average over all the answers.
@@ -210,7 +210,7 @@ The verifier returns four zeros. Each advantage is zero, so this reward-only ste
 
 </details>
 
-Compare your reductions with the two functions in the [course GRPO implementation](../../code/src/llmre/rl/grpo.py). The [arithmetic training loop](../../code/src/llmre/reasoning/rlvr.py) samples fresh answers for every update. It can therefore use the current log-probabilities detached from autograd as its rollout values on that single step. With multiple steps per group, save the rollout values once before the first update. The population-standard-deviation API used above was checked against [PyTorch 2.15](https://docs.pytorch.org/docs/2.15/generated/torch.std.html) on November 27, 2026.
+Compare your reductions with the two functions in the [course GRPO implementation](code/src/llmre/rl/grpo.py). The [arithmetic training loop](code/src/llmre/reasoning/rlvr.py) samples fresh answers for every update. It can therefore use the current log-probabilities detached from autograd as its rollout values on that single step. With multiple steps per group, save the rollout values once before the first update. The population-standard-deviation API used above was checked against [PyTorch 2.15](https://docs.pytorch.org/docs/2.15/generated/torch.std.html) on November 27, 2026.
 
 ## Next
 
