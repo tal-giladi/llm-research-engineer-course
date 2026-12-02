@@ -1,9 +1,9 @@
 # 16.2 · RLVR & verifiable rewards
 
 <div class="prereq">
-<p><strong>Prerequisites:</strong> <a href="#/lessons/module-16/lesson-01">16.1 · From PPO to GRPO</a> (the group-relative advantage and the clipped objective), the <a href="#/lessons/module-15/lesson-01">15.1 · reward model</a> (the <em>learned</em> reward this lesson replaces), and <code>softmax</code> / <code>log_softmax</code> / <code>torch.multinomial</code> from the earlier PyTorch lessons.</p>
+<p><strong>Prerequisites:</strong> <a href="#/lessons/module-16/lesson-01">16.1 · From PPO to GRPO</a> (the group-relative advantage and the clipped objective), the <a href="#/lessons/module-15/lesson-01">15.1 · reward model</a> (the scorer trained on human preferences), and <code>softmax</code> / <code>log_softmax</code> / <code>torch.multinomial</code> from the earlier PyTorch lessons.</p>
 <p><strong>You will learn:</strong> what <strong>RLVR</strong> (RL with Verifiable Rewards) is and why an <em>automatic checker</em> beats a learned reward model for reasoning; how a verifier is just a function <code>(problem, answer) -&gt; {0.0, 1.0}</code>; the exact-match and arithmetic verifiers in <code>llmre/reasoning/verifiers.py</code>; and the complete RLVR training loop in <code>llmre/reasoning/rlvr.py</code> — sample a group, verify, compute GRPO advantages, take a clipped step — watching a toy policy's correct-rate climb from chance to 1.0.</p>
-<p><strong>Why this matters for ML:</strong> the single change that made RL for reasoning take off was swapping the fragile, gameable learned reward model for a cheap, exact, ungameable rule that <em>knows the right answer</em>. That is why math and code — domains where correctness is checkable by a program — are where reasoning RL first worked (DeepSeekMath, DeepSeek-R1). This lesson is the mechanism, end to end, small enough to run on a laptop.</p>
+<p><strong>Why this matters for ML:</strong> lesson 16.1 already used RLVR when it scored answers to “3 + 4” with an arithmetic checker. Here you open up that checker and run the same GRPO update over many fresh groups. The policy learns throughout the run. The checker stays fixed.</p>
 </div>
 
 ## 1. The problem with a learned reward
@@ -14,7 +14,7 @@ The reward model only approximates "what a human would prefer." The policy, opti
 
 For **reasoning**, we have something RLHF does not: many problems have a **checkable ground-truth answer**. `3 + 4` is `7`. A function either passes its unit tests or it does not. A proof either type-checks or it does not. When the truth is checkable, there is no reason to *guess* the reward with a network — just *check the answer*.
 
-<div class="callout key"><p><strong>RLVR = RL with Verifiable Rewards.</strong> Replace the learned reward model with an <em>automatic, rule-based checker</em> that knows the ground truth. The reward is cheap, exact, and cannot be hacked the way a learned proxy can — because it is not a proxy, it is the actual correctness of the answer.</p></div>
+<div class="callout key"><p><strong>RLVR = RL with Verifiable Rewards.</strong> In module 15, a trained model predicted which answer a human would prefer. In the arithmetic examples in <em>both</em> 16.1 and 16.2, a function computes the correct result and checks each answer. GRPO can use scores from either source. If both scorers give the same scores for the same samples, switching between them leaves the policy update identical, all else held equal.</p></div>
 
 ## 2. A verifier is a tiny function
 
@@ -85,7 +85,7 @@ print(arithmetic_verifier("6 x 7", "42")) # 1.0  (string answer, x = multiply)
 
 ## 3. The RLVR loop, end to end
 
-Now assemble the two halves — the verifier (this lesson) and GRPO (lesson [16.1](lessons/module-16/lesson-01.md)) — into a training loop that actually improves. `code/src/llmre/reasoning/rlvr.py` does this on a deliberately tiny problem so it runs on a CPU in under a second and you can *watch the correct-rate rise*.
+In [16.1](lessons/module-16/lesson-01.md) you traced one group through verification and a GRPO update. Now sample a fresh group from the updated policy and repeat, tracking the fraction of correct answers as training progresses. `code/src/llmre/reasoning/rlvr.py` does this on a deliberately tiny problem so it runs on a CPU in under a second and you can *watch the correct-rate rise*.
 
 ### 3.1 A toy policy so the algorithm is unobscured
 

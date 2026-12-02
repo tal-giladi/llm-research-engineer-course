@@ -25,7 +25,7 @@ last_verified: "2026-11-27"
 <p><strong>Why this matters for ML:</strong> GRPO is the update rule behind DeepSeekMath and DeepSeek-R1 and the default starting point for RL on reasoning. Dropping the critic removes a whole second transformer's weights, gradients and optimizer state, which is a large part of why RL on large models became affordable.</p>
 </div>
 
-Imagine training a model to answer “3 + 4”. You choose what earns a reward. The model tries several answers, a checker scores each one, and you use those scores to make successful answers more likely. Group Relative Policy Optimization (GRPO) tells you how to turn those attempts into an update. Follow one group through the loop and you can account for every number the optimizer uses.
+Imagine training a model to answer “3 + 4”. You choose what earns a reward. The model tries several answers, a checker scores each one, and you use those scores to make successful answers more likely. This example uses both **reinforcement learning with verifiable rewards (RLVR)** and **Group Relative Policy Optimization (GRPO)**. RLVR describes where the scores come from (the arithmetic checker). GRPO describes how the policy uses those scores (compare attempts at the same prompt and update their probabilities). Follow one group through the loop and you can account for every number the optimizer uses.
 
 ## GRPO: the overall process
 
@@ -39,7 +39,7 @@ Before any math, here is the whole loop in plain language. The rest of the lesso
 6. **Compute the loss and update the policy.** The loss combines three ingredients: the advantages, the ratio of the *current* policy's token probabilities to the saved *old* ones, and a penalty for drifting too far from the reference model. Backpropagate and step the optimizer. You may split the batch into several minibatches, or make a few update passes over the same answers, before moving on. The old probabilities stay fixed during those passes. Only the current ones are recomputed.
 7. **Repeat with fresh samples.** Take the next batch of prompts and generate *new* answers with the *updated* policy. Old answers are not reused once you move on. The same prompt may come up again in a later batch, and then it gets a brand-new group.
 
-**Reward-model training is a separate preparation step.** If you use a reward model, you train it beforehand on human preference data ([15.1](lessons/module-15/lesson-01.md)) and then freeze it. During GRPO it only scores answers. It is not updated. With a verifier there is nothing to train at all.
+**Reward-model training is a separate preparation step.** If you use a reward model, you train it beforehand on human preference data ([15.1](lessons/module-15/lesson-01.md)) and then freeze it. During GRPO it only scores answers. It is not updated. The arithmetic verifier simply executes the rule you wrote. In both cases the policy learns from the scores. Given the same sampled answers, scores, and starting policy, the GRPO update is identical whichever scorer supplied them.
 
 The toy below uses 4 answers per group instead of 8, and it leaves out the reference penalty, so you can follow every number by hand.
 
@@ -214,4 +214,4 @@ Compare your reductions with the two functions in the [course GRPO implementatio
 
 ## Next
 
-Train the arithmetic policy over many fresh groups and track whether verifier-accepted answers become more frequent. [16.2 · RLVR and verifiable rewards](lessons/module-16/lesson-02.md)
+Keep the same verifier and GRPO update, train the arithmetic policy over many fresh groups and track whether verifier-accepted answers become more frequent. [16.2 · RLVR and verifiable rewards](lessons/module-16/lesson-02.md)
