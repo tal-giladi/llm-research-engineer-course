@@ -30,20 +30,20 @@ python course.py struggle 05.2 "note"
 <details>
 <summary><b>0 · ML / PyTorch foundations</b> — 4/4</summary>
 
-- [x] ✅ ②💻 [00.1 Tensors: shape, dtype, device](lessons/module-00/lesson-01.md) · quiz 5/5
-- [x] ✅ ②💻 [00.2 Ops, broadcasting, views vs copies](lessons/module-00/lesson-02.md) · quiz 5/5
-- [x] ✅ ②💻 [00.3 Autograd: backward and grad](lessons/module-00/lesson-03.md) · quiz 5/5
-- [x] ✅ ②💻 [00.4 nn.Module and a minimal training loop](lessons/module-00/lesson-04.md)
+- [x] ✅ ③💻 [00.1 Tensors: shape, dtype, device](lessons/module-00/lesson-01.md) · quiz 5/5
+- [x] ✅ ③💻 [00.2 Ops, broadcasting, views vs copies](lessons/module-00/lesson-02.md) · quiz 5/5
+- [x] ✅ ③💻 [00.3 Autograd: backward and grad](lessons/module-00/lesson-03.md) · quiz 5/5
+- [x] ✅ ③💻 [00.4 nn.Module and a minimal training loop](lessons/module-00/lesson-04.md)
 
 </details>
 
 <details open>
 <summary><b>1 · Probability & language modeling</b> — 4/5</summary>
 
-- [x] ✅ ②💻 [01.1 Random variables, expectation, variance](lessons/module-01/lesson-01.md)
-- [x] ✅ ②💻 [01.2 Conditional probability, Bayes, likelihood](lessons/module-01/lesson-02.md)
-- [x] ✅ ②💻 [01.3 Entropy, cross-entropy, KL divergence](lessons/module-01/lesson-03.md)
-- [x] ✅ ②💻 [01.4 The language-modeling objective & perplexity](lessons/module-01/lesson-04.md) · ⚠
+- [x] ✅ ③💻 [01.1 Random variables, expectation, variance](lessons/module-01/lesson-01.md)
+- [x] ✅ ③💻 [01.2 Conditional probability, Bayes, likelihood](lessons/module-01/lesson-02.md)
+- [x] ✅ ③💻 [01.3 Entropy, cross-entropy, KL divergence](lessons/module-01/lesson-03.md)
+- [x] ✅ ③💻 [01.4 The language-modeling objective & perplexity](lessons/module-01/lesson-04.md) · ⚠
 - [ ] ⬜  [01.5 Practice set (01.3–01.4)](lessons/module-01/lesson-05.md)
 
 </details>
@@ -51,19 +51,19 @@ python course.py struggle 05.2 "note"
 <details>
 <summary><b>2 · Gradients & backpropagation</b> — 4/4</summary>
 
-- [x] ✅ ②💻 [02.1 Derivatives, partials, chain rule, gradients](lessons/module-02/lesson-01.md)
-- [x] ✅ ②💻 [02.2 Jacobians, VJPs, computational graphs](lessons/module-02/lesson-02.md)
-- [x] ✅ ②💻 [02.3 Backprop through linear + softmax + CE by hand](lessons/module-02/lesson-03.md)
-- [x] ✅ ②💻 [02.4 Autograd internals](lessons/module-02/lesson-04.md)
+- [x] ✅ ③💻 [02.1 Derivatives, partials, chain rule, gradients](lessons/module-02/lesson-01.md)
+- [x] ✅ ③💻 [02.2 Jacobians, VJPs, computational graphs](lessons/module-02/lesson-02.md)
+- [x] ✅ ③💻 [02.3 Backprop through linear + softmax + CE by hand](lessons/module-02/lesson-03.md)
+- [x] ✅ ③💻 [02.4 Autograd internals](lessons/module-02/lesson-04.md)
 
 </details>
 
 <details open>
 <summary><b>3 · Optimization</b> — 3/5</summary>
 
-- [x] ✅ ②💻 [03.1 Gradient descent, SGD, momentum](lessons/module-03/lesson-01.md)
-- [x] ✅ ②💻 [03.2 RMSProp, Adam, AdamW, weight decay](lessons/module-03/lesson-02.md)
-- [x] ✅ ②💻 [03.3 Warmup, cosine decay, gradient clipping](lessons/module-03/lesson-03.md)
+- [x] ✅ ③💻 [03.1 Gradient descent, SGD, momentum](lessons/module-03/lesson-01.md)
+- [x] ✅ ③💻 [03.2 RMSProp, Adam, AdamW, weight decay](lessons/module-03/lesson-02.md)
+- [x] ✅ ③💻 [03.3 Warmup, cosine decay, gradient clipping](lessons/module-03/lesson-03.md)
 - [ ] ⬜  [03.4 Batch-size warmup (batch ramp)](lessons/module-03/lesson-04.md)
 - [ ] ⬜  [03.5 Muon: orthogonalized momentum for weight matrices](lessons/module-03/lesson-05.md)
 
@@ -271,6 +271,7 @@ python course.py struggle 05.2 "note"
 
 ## Recent activity
 
+- 2026-12-02 — pass 3 for 15 completed lessons before 03.4
 - 2026-12-02 — pass 2 for 32 completed lessons before 08.5
 - 2026-12-02 — put 59 old lessons on the 4-pass schedule (pass 1 = today)
 - 2026-12-02 — in-progress 16.2
@@ -285,4 +286,3 @@ python course.py struggle 05.2 "note"
 - 2026-11-23 — completed 15.2
 - 2026-11-16 — struggle 15.2: needs a second pass
 - 2026-11-16 — completed 15.2
-- 2026-11-13 — in-progress 15.2
