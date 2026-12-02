@@ -323,6 +323,10 @@ $$
 
 The individual gradients vary more, and their mean is much smaller. It now takes a batch of about $100$ for the noise in the batch average to be comparable to the squared mean gradient.
 
+**What this example shows.** Early in training, any single example already points the right way, so a big batch adds almost nothing. Late in training, a single example is mostly noise, and you need to average about $100$ of them before the real direction shows up. That "about $100$" is a rough guide to where bigger batches stop paying off, not an exact optimum.
+
+The takeaway: the right batch size is not fixed. It is small at the start and large later, which is why training runs ramp the batch up. The arithmetic (mean, variances, divide) is only how you get those two numbers. Example 2 turns the noise scale into a percentage: how much of a perfect step a given batch size buys.
+
 #### Example 2. Compare two batch sizes
 
 **Step 1. Choose the batches and the quantity to compare.** Going from $B=32$ to $B=512$ uses $512/32=16$ times as many tokens per step. From §5.2, the fraction of an ideal full-gradient step's progress is
