@@ -349,6 +349,15 @@ Divide the larger batch's progress by the smaller batch's progress. The gain is 
 
 The gain is now $(512/1012)/(32/532)\approx 8.4$. The same $16$-fold increase in tokens buys much more progress per step late in training, which explains the incentive to start small and ramp up.
 
+**Step 4. Weigh the gain against its cost.** A gain above $1$ does not by itself make the bigger batch worth it, because the bigger batch costs $16$ times as many tokens per step. Ask instead: how many small steps do the same work as one big step?
+
+- Early ($B_{\text{noise}}=10$): $1.29$ small steps match one big step. That is $1.29 \times 32 \approx 41$ examples against $512$, so the big batch spends about $12$ times more compute for the same progress and saves only a fraction of a step.
+- Late ($B_{\text{noise}}=500$): $8.4$ small steps match one big step. That is $8.4 \times 32 \approx 269$ examples against $512$, so the big batch costs only about $2$ times more compute and finishes the work in $8.4$ times fewer steps.
+
+Early, the big batch mostly burns compute. Late, it trades a little extra compute for a large saving in steps, and fewer steps means less wall-clock time. That is a good trade. The early $1.29\times$ is worth paying for only if you have idle GPUs and care only about finishing sooner.
+
+**So is there an optimal batch size?** Only once you say what you are optimizing. Two costs pull in opposite directions: the number of steps (wall-clock time) and the number of examples (compute). A smaller batch always uses fewer examples in total, so if compute were all that mattered, the best batch would be tiny. A bigger batch always needs fewer steps, so if time were all that mattered, the best batch would be huge. McCandlish et al. show the two costs lie on a fixed trade-off curve, and a batch equal to $B_{\text{noise}}$ sits at its balanced point: about $2$ times the minimum possible steps and about $2$ times the minimum possible compute. That is why $B_{\text{noise}}$ is called the **critical batch size** and why runs aim for it. It is the best compromise when time and compute matter equally, not a universal optimum. It is also a moving target, because $B_{\text{noise}}$ grows during training.
+
 #### Example 3. Estimate the noise scale from two batch sizes
 
 **Step 1. Record two measurements.** Suppose the squared batch-gradient norms are $2.0$ at $B=4$ and $1.0625$ at $B=64$. Use these as estimates of the expected squared norms in §5.2 (McCandlish et al., Appendix A.1).
