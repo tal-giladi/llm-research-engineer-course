@@ -554,7 +554,7 @@ Both $\lVert G\rVert^2$ and $\operatorname{tr}(\Sigma)$ fall, but the signal fal
 
 ## 6. Where these sit in the training loop
 
-All three techniques slot into the loop between `backward()` and `step()`, in this order:
+Gradient clipping and the learning-rate schedule slot into the loop between `backward()` and `step()`, in this order:
 
 ```python
 for step in range(max_steps):
