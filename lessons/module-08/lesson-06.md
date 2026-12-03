@@ -155,6 +155,10 @@ For a batch of equal-length requests, the same trace has these shapes. Let $T$ b
 | Causal mask | $(T_{\text{new}},T)$ | One row per new query, one column per available key |
 | Logits | $(B,T_{\text{new}},V)$ | A vocabulary score vector at each new position |
 
+The tables above track positions and shapes. The page below follows actual numbers through a two-layer, one-head model with a hidden size of 2: it processes the prompt `A B`, picks the next token, then processes that token using each layer's cache. It shows which values each layer keeps in its own cache and which value moves on to the next layer.
+
+[Simulation: KV cache, every number through two layers](../../simulations/kv-cache-exact-example/index.html)
+
 ## 5. From scratch with `llmre.model.serving`
 
 ### 5.1 The cache and the chunked attention
