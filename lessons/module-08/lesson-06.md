@@ -401,11 +401,11 @@ Use the four-token trace. Prefill needs positions `[0, 1, 2, 3]`, which this cod
 
 ## Common mistakes
 
-- If prefill and single-token decode agree but a multi-token chunk fails, draw its mask. Check which absolute key position the first query can see.
-- If the cache length is off by one, list the tokens actually *fed* to the model. The most recently sampled token enters the cache on the next call.
-- If a batch fits at startup and runs out of memory later, recalculate the KV size at the longest generated context. Allow room for activations and allocator overhead.
-- Compare logits with a numerical tolerance. Changing the matrix shape can change the order of floating-point operations.
-- When reporting tokens/s, include the batch size, context length and whether the rate is per request or across the server.
+- **The model is right one token at a time but wrong several tokens at a time.** Your cached model can match the plain model when it reads the whole prompt at once (prefill) and when it adds one token per call (decode), and still go wrong when one call adds two or more new tokens. Section 2.1 calls such a call a *chunk*, and section 5.1 draws its mask. When this happens, the mask is the usual suspect. Write out the mask table for that call as section 5.1 does: one row for each new token, one column for each key, and every row and column labeled with the token's real place in the whole text, not its place inside the chunk. The first new token comes straight after the cached ones, so it must see every cached key plus itself, and nothing after itself. A common bug builds the mask as if the chunk started at the beginning of the text. Then the new tokens can't see the cached keys they need, or they see tokens that come after them.
+- **The cache is one token too long or too short.** Write down which tokens you actually gave the model in each call, not which tokens it produced. A token the model has just picked is not in the cache yet. It goes in on the next call, when you feed it back as input.
+- **A batch fits in GPU memory at the start and runs out later.** The cache grows with every new token, for every request in the batch. Redo the cache-size calculation from section 2.2 using the longest length the text will reach (prompt plus everything generated), not the prompt length. Also leave spare memory for the temporary results each layer creates and for the memory PyTorch keeps in reserve.
+- **The cached and plain models give slightly different scores.** Allow a small difference when you compare them instead of demanding an exact match. Processing one token at a time instead of all at once adds the same numbers in a different order, and a computer rounds a little differently depending on that order.
+- **A tokens-per-second number with no context.** When you report a speed, also say how many requests ran together, how long the texts were, and whether the number is for one user's stream or the total across the server. The same GPU can give numbers many times apart depending on these.
 
 ## What to read / what to skip
 
