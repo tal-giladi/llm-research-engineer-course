@@ -25,7 +25,9 @@ McCandlish et al. (2018) made this precise. Name the pieces:
 
 - $G = \nabla L(\theta)$ — the **true gradient**: the average gradient over the whole data distribution. A vector with one entry per parameter.
 - $g_i$ — the gradient from a single example $i$. Its average over all examples is $G$.
-- $\Sigma$ — the **covariance** of the per-example gradients: how much the $g_i$ scatter around $G$. $\operatorname{tr}(\Sigma)$ (the trace, the sum of the diagonal) is the total scatter: the sum over all parameters of the variance of that parameter's gradient component.
+- $\operatorname{tr}(\Sigma)$ — the **total gradient noise**: how much the $g_i$ scatter around $G$. Take one parameter, look at its gradient value in every example, and compute the ordinary variance of those values (across examples, not across parameters). Do that for each parameter and add the variances up. With 4 parameters you get 4 variances and $\operatorname{tr}(\Sigma)$ is their sum.
+
+  Why the notation: the full statistic is the covariance matrix $\Sigma$ of the per-example gradients, which also records how pairs of parameters move together. Its diagonal holds exactly the per-parameter variances above, and the trace $\operatorname{tr}$ means "sum of the diagonal". The noise-scale formula never uses the pairs, only this sum. The paper and the papers that cite it write $\operatorname{tr}(\Sigma)$, so you will see it in the literature. Read it as "sum of per-parameter variances".
 - $G_B = \frac{1}{B}\sum_{i=1}^{B} g_i$ — the minibatch gradient you actually compute, averaging $B$ random examples.
 
 Averaging $B$ independent samples divides the variance by $B$, so the minibatch gradient's expected squared length is the true signal plus noise shrunk by $B$:
@@ -81,7 +83,7 @@ The denominator of the noise scale is the squared length of this mean gradient, 
 | First | $0.1, -0.1, 0, 0$ | $(0.01 + 0.01 + 0 + 0)/4 = 0.005$ |
 | Second | $-0.1, 0.1, 0.2, -0.2$ | $(0.01 + 0.01 + 0.04 + 0.04)/4 = 0.025$ |
 
-**Step 3. Calculate the early noise scale.** The numerator, $\operatorname{tr}(\Sigma)$, is the sum of the two variances.
+**Step 3. Calculate the early noise scale.** The numerator, $\operatorname{tr}(\Sigma)$, is simply the sum of the two per-parameter variances from Step 2.
 
 $$
 B_{\text{simple}} = \frac{0.005 + 0.025}{2} = 0.015.
