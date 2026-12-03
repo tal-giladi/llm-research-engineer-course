@@ -213,7 +213,7 @@ The correct-rate stays at 0.0: the right answers (19, 39) are outside the answer
 
 - **Answer unreachable by the policy.** If the correct answer is outside `answer_space` (or the model can never generate it), every reward is 0, every group is unanimous, and learning stalls — see the exercise.
 - **Treating the verifier's output as a tensor.** It returns a Python `float`; the loop assembles floats into the `rewards` tensor. Don't call `.item()` on it.
-- **Forgetting `replacement=True` semantics.** The group samples *with* replacement, so the same answer can appear several times in a group — that is fine and expected; the group is a Monte-Carlo estimate of the policy's distribution.
+- **Forgetting `replacement=True` semantics.** The group samples *with* replacement, so the same answer can appear several times in a group — that is fine and expected. Each of the $G$ answers is drawn independently from the model's current probabilities, so an answer the model likes a lot shows up often, and that is how the group reflects what the model tends to say. Drawing without replacement would force $G$ *different* answers and distort that picture. (Real model: the same holds. The $G$ generations are independent, so two of them can end with the same final answer, and often do once the model gets good.)
 - **Passing a problem the verifier can't parse.** `arithmetic_verifier` raises `ValueError` on malformed input rather than returning 0 — catch it or fix the problem string; don't mask it.
 
 ## Check yourself
