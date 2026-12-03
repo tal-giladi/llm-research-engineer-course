@@ -6,9 +6,9 @@ _Last updated 2026-12-02. Started 2026-09-26._
 
 ## Where I am
 
-- **Lessons done:** 56/85 (65%)
+- **Lessons done:** 57/85 (67%)
 - **Open struggles:** 7
-- **In progress:** [12.1 RoPE](lessons/module-12/lesson-01.md), [16.2 RLVR & verifiable rewards](lessons/module-16/lesson-02.md)
+- **In progress:** [12.1 RoPE](lessons/module-12/lesson-01.md)
 - **Next:** [01.5 Practice set (01.3–01.4)](lessons/module-01/lesson-05.md)
 
 ## Today (2026-12-02)
@@ -193,10 +193,10 @@ python course.py struggle 05.2 "note"
 </details>
 
 <details open>
-<summary><b>16 · RL for reasoning</b> — 1/5</summary>
+<summary><b>16 · RL for reasoning</b> — 2/5</summary>
 
 - [x] ✅ ①💻 [16.1 From PPO to GRPO](lessons/module-16/lesson-01.md)
-- [ ] 🟨  [16.2 RLVR & verifiable rewards](lessons/module-16/lesson-02.md)
+- [x] ✅ ②💻 [16.2 RLVR & verifiable rewards](lessons/module-16/lesson-02.md)
 - [ ] ⬜  [16.3 Rejection sampling & verifiers](lessons/module-16/lesson-03.md)
 - [ ] ⬜  [16.4 Training–inference mismatch](lessons/module-16/lesson-04.md)
 - [ ] ⬜  [16.5 Where RL prompts come from, and how to build a verifiable set](lessons/module-16/lesson-05.md)
@@ -271,6 +271,8 @@ python course.py struggle 05.2 "note"
 
 ## Recent activity
 
+- 2026-12-02 — pass 2 16.2
+- 2026-12-02 — completed 16.2
 - 2026-12-02 — pass 3 for 15 completed lessons before 03.4
 - 2026-12-02 — pass 2 for 32 completed lessons before 08.5
 - 2026-12-02 — put 59 old lessons on the 4-pass schedule (pass 1 = today)
@@ -284,5 +286,3 @@ python course.py struggle 05.2 "note"
 - 2026-11-23 — completed 15.4
 - 2026-11-23 — completed 15.3
 - 2026-11-23 — completed 15.2
-- 2026-11-16 — struggle 15.2: needs a second pass
-- 2026-11-16 — completed 15.2

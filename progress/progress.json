@@ -1395,14 +1395,28 @@
       "exercises": "2026-11-29"
     },
     "16.2": {
-      "status": "in-progress",
+      "status": "completed",
       "history": [
         {
           "date": "2026-12-02",
           "status": "in-progress"
+        },
+        {
+          "date": "2026-12-02",
+          "status": "completed"
         }
       ],
-      "started": "2026-12-02"
+      "started": "2026-12-02",
+      "completed": "2026-12-02",
+      "passes": [
+        {
+          "date": "2026-12-02"
+        },
+        {
+          "date": "2026-12-02"
+        }
+      ],
+      "exercises": "2026-12-02"
     }
   },
   "struggles": [
@@ -1947,6 +1961,14 @@
     {
       "date": "2026-12-02",
       "event": "pass 3 for 15 completed lessons before 03.4"
+    },
+    {
+      "date": "2026-12-02",
+      "event": "completed 16.2"
+    },
+    {
+      "date": "2026-12-02",
+      "event": "pass 2 16.2"
     }
   ]
 }
