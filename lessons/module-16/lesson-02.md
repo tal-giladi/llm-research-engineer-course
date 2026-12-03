@@ -99,7 +99,16 @@ opt = torch.optim.Adam([logits], lr=lr)
 - **Shape / dtype / device:** `logits` is `(num_prompts, num_answers)` float32 on CPU; `logits[p]` is the distribution over the answer space for problem $p$. Everything stays on CPU.
 - Initialized to all zeros, so `softmax` is uniform — the policy starts at *chance*, $\approx 1/\text{num\_answers}$. With the default 10-answer space, chance is $\approx 0.1$.
 
-Swap this categorical table for a GPT that emits answer tokens and the outer loop is *unchanged* — only "sample an answer" and "score its log-prob" become "generate tokens" and "sum their log-probs."
+A real LLM doesn't give the answer in one draw. It writes it one token at a time, for example `1`, `3`, `2` for 132. So the two steps that touch the policy change:
+
+- **Sampling becomes generating.** You run the GPT autoregressively: sample a token, append it, sample the next, until it stops.
+- **Scoring becomes a sum of log-probs.** The probability of the whole answer is the product of each token's probability given everything before it. Taking the log turns that product into a sum:
+
+$$\log \pi(\text{"132"} \mid \text{prompt}) = \log p(\text{"1"} \mid \text{prompt}) + \log p(\text{"3"} \mid \text{prompt}, \text{"1"}) + \log p(\text{"2"} \mid \text{prompt}, \text{"13"})$$
+
+  That single summed number takes the place of the one number you read from the table.
+
+Everything else stays exactly the same. You still sample a group of answers per prompt, score each one with the verifier, normalize rewards within the group to get advantages, compute loss $= -\text{advantage} \times \log\pi$, and take an optimizer step. The algorithm never cares how the log-prob was produced. It only needs one log-prob per answer, and the table and the GPT can both supply one. The table is a stand-in that keeps the GRPO mechanics easy to see, and moving to a real model only changes how an answer is produced and how its log-prob is computed.
 
 ### 3.2 The four steps, each mapped to 16.1
 
