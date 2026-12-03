@@ -55,7 +55,7 @@ print(exact_match("8", "9"))     # 0.0
 
 ### 2.2 `arithmetic_verifier` — a self-contained verifiable reward
 
-For the toy loop we need a verifier that recomputes the ground truth *from the problem itself*, so there are no labels at all. `arithmetic_verifier(problem, answer)` parses a two-operand integer expression, computes the true result, and defers to `exact_match`:
+For the toy loop we need a verifier that recomputes the ground truth *from the problem itself*, so there are no labels at all (real model: math RLVR datasets usually store a gold answer next to each problem and compare with `exact_match`; recomputing the truth from the problem works only for toy tasks like this). `arithmetic_verifier(problem, answer)` parses a two-operand integer expression, computes the true result, and defers to `exact_match`:
 
 ```python
 _ARITH_RE = re.compile(r"^\s*(-?\d+)\s*([+\-*x])\s*(-?\d+)\s*=?\s*$")
@@ -97,7 +97,7 @@ opt = torch.optim.Adam([logits], lr=lr)
 ```
 
 - **Shape / dtype / device:** `logits` is `(num_prompts, num_answers)` float32 on CPU; `logits[p]` is the distribution over the answer space for problem $p$. Everything stays on CPU.
-- Initialized to all zeros, so `softmax` is uniform — the policy starts at *chance*, $\approx 1/\text{num\_answers}$. With the default 10-answer space, chance is $\approx 0.1$.
+- Initialized to all zeros, so `softmax` is uniform — the policy starts at *chance*, $\approx 1/\text{num\_answers}$. With the default 10-answer space, chance is $\approx 0.1$. (Real model: RLVR never starts from chance. It starts from a pretrained or SFT model that already solves some of the problems, and RL raises that rate.)
 
 A real LLM doesn't give the answer in one draw. It writes it one token at a time, for example `1`, `3`, `2` for 132. So the two steps that touch the policy change:
 
@@ -143,7 +143,7 @@ Read the shapes as data flowing:
 1. **Sample.** `_sample_group` softmaxes one prompt's logits and draws $G$ answers with `torch.multinomial(..., replacement=True)` (real model: generate $G$ answers token by token). These $G$ draws *are* the $G$ generated answers; nothing is generated first and then filtered. Result `(num_prompts, group_size)` of `long` indices into the answer list.
 2. **Verify.** Loop the group, call the verifier on each sampled answer's *value* (`answers[idx]`) (real model: parse the final answer out of each generated text), fill a `(num_prompts, group_size)` reward tensor of 0.0/1.0. Its mean over everything is the step's correct-rate, logged to `history`.
 3. **Advantage.** Straight into `grpo_advantages` from 16.1 — standardize each prompt's group. Same shape (real model: identical).
-4. **Update.** `log_softmax` gives log-probs over all *possible* answers, the whole 10-answer space (real model: impossible, since there are endlessly many possible texts). `gather` picks the log-prob of each of the $G$ *generated* answers (real model: run the $G$ generated texts through the model and sum their token log-probs), shape `(num_prompts, group_size)` — aligned with the advantages. `grpo_objective` with `old_logprobs = logp.detach()` makes the ratio exactly 1 (on-policy), so this is the group-baselined policy gradient. `loss = -obj`, then Adam step.
+4. **Update.** `log_softmax` gives log-probs over all *possible* answers, the whole 10-answer space (real model: impossible, since there are endlessly many possible texts). `gather` picks the log-prob of each of the $G$ *generated* answers (real model: run the $G$ generated texts through the model and sum their token log-probs), shape `(num_prompts, group_size)` — aligned with the advantages. `grpo_objective` with `old_logprobs = logp.detach()` makes the ratio exactly 1 (on-policy), so this is the group-baselined policy gradient (real model: the old log-probs are saved when the answers are generated, and the same group is reused for several optimizer steps, so after the first step the ratio is no longer 1 and the clipping matters). `loss = -obj`, then Adam step (real model: the loss usually also has a KL penalty that keeps the policy close to a frozen reference model; the toy has none).
 
 <div class="callout pt"><p><code>torch.gather(logp_all, 1, sampled)</code> is the key line: it selects, for each prompt, the log-probabilities of the $G$ answers that were generated, out of the 10 possible answers in the answer space. Possible answers that were never generated get no reward and no advantage, so they stay out of the loss. (Real model: there is no list of all possible answers, so you only ever compute log-probs for the $G$ generated texts, by summing the log-prob of each token they contain. Inside each step that is the same gather, over the vocabulary instead of the answer list.)</p></div>
 
@@ -159,7 +159,7 @@ h = res.history
 print(h[0], h[10], h[30], h[149])   # 0.156  0.750  1.000  1.000
 ```
 
-It starts at `0.156` — a hair above the $1/10$ chance you'd expect from a uniform policy over ten answers — and by around step 30 it is sampling the verifier-accepted answer essentially every time. The reward taught the policy *which answer is right* purely by rewarding correct samples more; no answer key was ever handed to the optimizer, only a checker that says yes/no.
+It starts at `0.156` — a hair above the $1/10$ chance you'd expect from a uniform policy over ten answers — and by around step 30 it is sampling the verifier-accepted answer essentially every time. The reward taught the policy *which answer is right* purely by rewarding correct samples more; no answer key was ever handed to the optimizer, only a checker that says yes/no. (Real model: the toy only memorizes one answer per prompt, since each table row is independent and learning `3 + 4` teaches nothing about `5 + 2`. A real model shares its weights across all prompts, so RL on some problems improves how it reasons on problems it never trained on. That generalization is the point of RLVR, and the toy cannot show it.)
 
 This is exactly what the unit test in `code/tests/test_reasoning_rl.py` asserts: `initial_correct_rate < 0.4`, `final_correct_rate > 0.9`, and the improvement `> 0.5` — a clear margin, reproducible from a fixed seed, and holding across seeds too.
 
@@ -205,7 +205,7 @@ res = run_rlvr(problems=("12 + 7", "34 + 5"), seed=0)
 print(res.initial_correct_rate, res.final_correct_rate)   # 0.0 0.0
 ```
 
-The correct-rate stays at 0.0: the right answers (19, 39) are outside the answer space, so no sampled answer is ever accepted, every group is unanimously wrong, `grpo_advantages` returns all zeros, and the policy never moves. The lesson: **RLVR can only teach answers the policy is capable of producing.** If the reward is never 1 for any reachable output, there is nothing to learn from — you must widen the answer space (e.g. `answer_space=range(100)`) so a correct answer is sampleable. This is the toy version of a very real failure: if a task is so hard the policy *never* stumbles onto a correct chain, verifiable RL has no signal to bootstrap from.
+The correct-rate stays at 0.0: the right answers (19, 39) are outside the answer space, so no sampled answer is ever accepted, every group is unanimously wrong, `grpo_advantages` returns all zeros, and the policy never moves. The lesson: **RLVR can only teach answers the policy is capable of producing.** If the reward is never 1 for any reachable output, there is nothing to learn from — you must widen the answer space (e.g. `answer_space=range(100)`) so a correct answer is sampleable (real model: there is no answer space to widen; you start from a stronger model, do SFT first, or train on easier problems first so some of the $G$ answers come out right). This is the toy version of a very real failure: if a task is so hard the policy *never* stumbles onto a correct chain, verifiable RL has no signal to bootstrap from.
 
 </details>
 
@@ -226,19 +226,19 @@ A learned reward model is a *proxy* for correctness; the policy can find inputs 
 
 <details><summary>In the RLVR loop, what does <code>torch.gather(logp_all, 1, sampled)</code> produce, and why that op?</summary>
 
-For each prompt it selects the log-probabilities of the *sampled* answers, giving a `(num_prompts, group_size)` tensor aligned with the advantages. We need the log-prob of each action actually taken (to form $\hat A \cdot \log\pi$), not the log-probs of all answers — `gather` picks exactly those entries by index.
+For each prompt it selects the log-probabilities of the $G$ generated answers, giving a `(num_prompts, group_size)` tensor aligned with the advantages. We need the log-prob of each of the $G$ generated answers (to form $\hat A \cdot \log\pi$), not the log-probs of all 10 *possible* answers in the answer space — `gather` picks exactly those entries by index. (Real model: there is no list of possible answers, so you compute log-probs only for the $G$ generated texts, summing their token log-probs.)
 
 </details>
 
 <details><summary>The default run starts near 0.156. Where does that number come from?</summary>
 
-The policy starts uniform over 10 answers, so a sampled answer is correct with probability $\approx 1/10 = 0.1$. `0.156` is the measured fraction correct in the first step's groups — chance, plus sampling noise from the finite group.
+The policy starts uniform over 10 answers, so a sampled answer is correct with probability $\approx 1/10 = 0.1$. `0.156` is the measured fraction correct in the first step's groups — chance, plus sampling noise from the finite group. (Real model: the starting rate is whatever the pretrained or SFT model already gets right, not chance.)
 
 </details>
 
 <details><summary>You set the answer space to <code>range(5)</code> but ask it to solve <code>"6 + 3"</code>. What happens?</summary>
 
-`6 + 3 = 9` is not in `range(5)`, so no reachable answer is ever verified correct. Every reward is 0, every group is unanimous (advantage 0), and the correct-rate stays flat. RLVR can only reinforce answers the policy can actually produce.
+`6 + 3 = 9` is not in `range(5)`, so no reachable answer is ever verified correct. Every reward is 0, every group is unanimous (advantage 0), and the correct-rate stays flat. RLVR can only reinforce answers the policy can actually produce. (Real model: the same stall happens when a problem is so hard that none of the $G$ generated answers is ever correct.)
 
 </details>
 
