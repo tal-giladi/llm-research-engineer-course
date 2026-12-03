@@ -140,12 +140,12 @@ for _ in range(steps):
 
 Read the shapes as data flowing:
 
-1. **Sample.** `_sample_group` softmaxes one prompt's logits and draws $G$ answers with `torch.multinomial(..., replacement=True)`. Result `(num_prompts, group_size)` of `long` indices into the answer list.
-2. **Verify.** Loop the group, call the verifier on each sampled answer's *value* (`answers[idx]`), fill a `(num_prompts, group_size)` reward tensor of 0.0/1.0. Its mean over everything is the step's correct-rate, logged to `history`.
-3. **Advantage.** Straight into `grpo_advantages` from 16.1 — standardize each prompt's group. Same shape.
-4. **Update.** `log_softmax` gives log-probs over all answers; `gather` picks the log-prob of each *sampled* answer, shape `(num_prompts, group_size)` — aligned with the advantages. `grpo_objective` with `old_logprobs = logp.detach()` makes the ratio exactly 1 (on-policy), so this is the group-baselined policy gradient. `loss = -obj`, then Adam step.
+1. **Sample.** `_sample_group` softmaxes one prompt's logits and draws $G$ answers with `torch.multinomial(..., replacement=True)` (real model: generate $G$ answers token by token). These $G$ draws *are* the $G$ generated answers; nothing is generated first and then filtered. Result `(num_prompts, group_size)` of `long` indices into the answer list.
+2. **Verify.** Loop the group, call the verifier on each sampled answer's *value* (`answers[idx]`) (real model: parse the final answer out of each generated text), fill a `(num_prompts, group_size)` reward tensor of 0.0/1.0. Its mean over everything is the step's correct-rate, logged to `history`.
+3. **Advantage.** Straight into `grpo_advantages` from 16.1 — standardize each prompt's group. Same shape (real model: identical).
+4. **Update.** `log_softmax` gives log-probs over all *possible* answers, the whole 10-answer space (real model: impossible, since there are endlessly many possible texts). `gather` picks the log-prob of each of the $G$ *generated* answers (real model: run the $G$ generated texts through the model and sum their token log-probs), shape `(num_prompts, group_size)` — aligned with the advantages. `grpo_objective` with `old_logprobs = logp.detach()` makes the ratio exactly 1 (on-policy), so this is the group-baselined policy gradient. `loss = -obj`, then Adam step.
 
-<div class="callout pt"><p><code>torch.gather(logp_all, 1, sampled)</code> is the key line: it selects, for each prompt, the log-probabilities of the answers that were actually sampled (not all answers). Same idea as reading off the log-prob of the generated token in a real LLM policy-gradient step — there the "answers" are vocabulary tokens.</p></div>
+<div class="callout pt"><p><code>torch.gather(logp_all, 1, sampled)</code> is the key line: it selects, for each prompt, the log-probabilities of the $G$ answers that were generated, out of the 10 possible answers in the answer space. Possible answers that were never generated get no reward and no advantage, so they stay out of the loss. (Real model: there is no list of all possible answers, so you only ever compute log-probs for the $G$ generated texts, by summing the log-prob of each token they contain. Inside each step that is the same gather, over the vocabulary instead of the answer list.)</p></div>
 
 ### 3.3 Watch the correct-rate climb
 
