@@ -162,17 +162,14 @@ Imagine the model has just one weight, so each GPU reports a single number, its 
 
 In the first row, averaging preserves the update. In the second, the local updates cancel. The GPU count tells you how many gradients get averaged. The gap between the last two columns tells you how much they disagree.
 
-**Measure both columns on the same step.** For a model with many weights, let $g_i$ be GPU $i$'s mean gradient over its 4 examples. Its squared length $\lVert g_i\rVert^2$ is the sum of its squared components. Record the local squared lengths before averaging gradients across GPUs. The two readings are
+**Where do the two readings come from?** Keep the same 64 examples and 16 GPUs. This time imagine the model has two weights. Each GPU now reports a pair of numbers, one mean gradient per weight over its 4 examples. For this worked step, suppose 10 GPUs report $(1,+1)$ and the other 6 report $(1,-1)$. In a real step, the backward pass supplies these pairs. Let's calculate the same two columns as in the table.
 
-$$
-q_4=\frac{1}{16}\sum_{i=1}^{16}\lVert g_i\rVert^2,
-\qquad
-q_{64}=\left\lVert\frac{1}{16}\sum_{i=1}^{16}g_i\right\rVert^2.
-$$
+1. **Average of the squared lengths.** Every GPU's pair has squared length $1^2+1^2=2$ or $1^2+(-1)^2=2$. The average of those 16 readings is therefore $2$. Call this reading $q_4$. The **4** tells you how many examples went into each gradient **before you squared it**.
+2. **Squared length of the average.** Average the same 16 pairs, one weight at a time. For the first weight, every GPU reports $1$, so the mean is $1$. For the second, the mean is $(10-6)/16=1/4$. The optimizer uses the resulting gradient $(1,1/4)$ for its update. Its squared length is $1^2+(1/4)^2=1+1/16=1.0625$. Call this reading $q_{64}$ because all **64** examples went into the gradient **before you squared it**.
 
-The optimizer uses the mean gradient over all 64 examples for one update. For the arithmetic below, suppose the readings are $q_4=2.0$ and $q_{64}=1.0625$. These are illustrative measurements.
+So $q$ is just a label for a reading. The batch split gives us the subscripts $4$ and $64$. The gradients give us the values $2$ and $1.0625$. Here the gap comes entirely from the second weight, where the positive and negative gradients partly cancel.
 
-**Recover the noise and signal.** Let $V=\operatorname{tr}(\Sigma)$ be the total per-example gradient variance and $S=\lVert G\rVert^2$ the squared length of the true mean gradient. At the same model weights, §2 gives $\mathbb{E}[\lVert G_B\rVert^2]=S+V/B$ for independently sampled examples. Each local group estimates the batch-4 expectation, so averaging their squared lengths does too. The full gradient gives the batch-64 reading (McCandlish et al., Appendix A.1).
+**What do the readings tell us about noise?** Section 2 gives the expected squared length of a batch gradient as $S+V/B$. Here $B$ counts examples, $S=\lVert G\rVert^2$ is the signal (the squared length of the true mean gradient), and $V=\operatorname{tr}(\Sigma)$ is the total per-example variance (the noise summed over the weights). Averaging $B$ independently sampled examples leaves a noise contribution of $V/B$. Both readings come from the same model weights, so they share the same $S$ and $V$. Plug each reading into the formula with its own batch size (McCandlish et al., Appendix A.1). We use $\approx$ because a single step gives measured values for a formula that holds on average.
 
 $$
 2.0 \approx S+V/4, \qquad 1.0625 \approx S+V/64.
