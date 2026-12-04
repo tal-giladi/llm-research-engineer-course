@@ -64,6 +64,19 @@ $$
 
 the softmax probability of token $j$. Equivalently $p_{ij} = e^{z_{ij} - \operatorname{lse}_i}$, which is how the code computes it once $\operatorname{lse}_i$ is known.
 
+Why are these the same? Two facts: $e^{a - b} = e^a / e^b$, and $e^{\log S} = S$ (exp undoes log). Since $\operatorname{lse}_i = \log S_i$:
+
+$$
+e^{z_{ij} - \operatorname{lse}_i} = \frac{e^{z_{ij}}}{e^{\operatorname{lse}_i}} = \frac{e^{z_{ij}}}{e^{\log S_i}} = \frac{e^{z_{ij}}}{S_i} = p_{ij}.
+$$
+
+So subtracting $\operatorname{lse}_i$ inside the exponent *is* dividing by the softmax denominator, just done in log space. Example with the tiny case below: $z = [0,\ \log 3]$ gives $S = 1 + 3 = 4$ and $\operatorname{lse} = \log 4$, so $p_0 = e^{0 - \log 4} = 1/4$ and $p_1 = e^{\log 3 - \log 4} = 3/4$.
+
+Why the code prefers this form:
+
+- **It needs one stored number per row.** The online pass (2.3) ends with $\operatorname{lse}_i$, a single scalar. With it, any tile of logits can be turned into probabilities later, without ever re-summing the whole row.
+- **It cannot overflow.** $\operatorname{lse}_i \ge \max_j z_{ij}$, so $z_{ij} - \operatorname{lse}_i \le 0$ and $e^{z_{ij} - \operatorname{lse}_i} \le 1$. Computing $e^{z_{ij}}$ and $S_i$ directly would overflow fp32 once a logit passes about 88 ($e^{89} > 3.4 \times 10^{38}$).
+
 **Step 3: the derivative of $-z_{iy_i}$ is $-1$ or $0$.** $z_{iy_i}$ is one specific logit, the one for the correct token. Moving $z_{ij}$ changes it only if $j$ *is* the correct token. So its derivative is $-1$ when $j = y_i$ and $0$ for every other $j$. The indicator $\mathbb{1}[j = y_i]$ writes exactly that (1 if true, 0 if false).
 
 **Step 4: add the pieces, then scale.** One row gives $\partial \ell_i / \partial z_{ij} = p_{ij} - \mathbb{1}[j = y_i]$. The full loss divides by $|\mathcal{V}|$, so multiply by $1/|\mathcal{V}|$. Ignored positions are not in the sum at all, so their gradient is 0; the factor $\mathbb{1}[i \in \mathcal{V}]$ says that:
