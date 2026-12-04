@@ -48,21 +48,54 @@ The division is by the **global** valid count. A chunked implementation must use
 
 ### 2.2 The gradient with respect to the logits
 
-Differentiate one row's loss $\ell_i = \operatorname{lse}_i - z_{i y_i}$ with respect to $z_{ij}$. The derivative of $\operatorname{lse}_i$ is the softmax probability $p_{ij} = e^{z_{ij} - \operatorname{lse}_i}$, and $z_{iy_i}$ contributes $-1$ only at $j = y_i$:
+We want $\partial \mathcal{L} / \partial z_{ij}$: how the loss moves when one logit (token $j$ at position $i$) moves a little. Take it in four small steps.
+
+**Step 1: only row $i$ matters.** Logit $z_{ij}$ appears in exactly one term of the sum in $\mathcal{L}$, the term for position $i$. So we only need to differentiate that row's loss
+
+$$\ell_i = \operatorname{lse}_i - z_{iy_i}.$$
+
+It has two pieces. Differentiate each one separately.
+
+**Step 2: the derivative of $\operatorname{lse}_i$ is the softmax.** Write $S_i = \sum_{k} e^{z_{ik}}$ (the softmax denominator), so $\operatorname{lse}_i = \log S_i$. Chain rule: the derivative of $\log S$ is $1/S$, and the derivative of $S_i$ with respect to $z_{ij}$ is just $e^{z_{ij}}$ (only one term of the sum contains $z_{ij}$). So
+
+$$
+\frac{\partial \operatorname{lse}_i}{\partial z_{ij}} = \frac{1}{S_i}\cdot e^{z_{ij}} = \frac{e^{z_{ij}}}{\sum_k e^{z_{ik}}} = p_{ij},
+$$
+
+the softmax probability of token $j$. Equivalently $p_{ij} = e^{z_{ij} - \operatorname{lse}_i}$, which is how the code computes it once $\operatorname{lse}_i$ is known.
+
+**Step 3: the derivative of $-z_{iy_i}$ is $-1$ or $0$.** $z_{iy_i}$ is one specific logit, the one for the correct token. Moving $z_{ij}$ changes it only if $j$ *is* the correct token. So its derivative is $-1$ when $j = y_i$ and $0$ for every other $j$. The indicator $\mathbb{1}[j = y_i]$ writes exactly that (1 if true, 0 if false).
+
+**Step 4: add the pieces, then scale.** One row gives $\partial \ell_i / \partial z_{ij} = p_{ij} - \mathbb{1}[j = y_i]$. The full loss divides by $|\mathcal{V}|$, so multiply by $1/|\mathcal{V}|$. Ignored positions are not in the sum at all, so their gradient is 0; the factor $\mathbb{1}[i \in \mathcal{V}]$ says that:
 
 $$
 g_{ij} \;=\; \frac{\partial \mathcal{L}}{\partial z_{ij}} \;=\; \frac{\mathbb{1}[i \in \mathcal{V}]}{|\mathcal{V}|}\,\big(p_{ij} - \mathbb{1}[j = y_i]\big).
 $$
 
-Since $z = H W^\top$ (with $H \in \mathbb{R}^{N\times C}$ stacking the $h_i$), the chain rule through the matmul gives
+In vector form for one valid row: $g_i = (p_i - \text{onehot}(y_i)) / |\mathcal{V}|$, "predicted distribution minus true distribution".
+
+**Tiny example.** Two tokens, logits $z = [0,\ \log 3]$, target $y = 0$, one valid position. Then $e^{z} = [1, 3]$, $p = [0.25,\ 0.75]$, and
+
+$$g = p - \text{onehot}(0) = [0.25 - 1,\ 0.75 - 0] = [-0.75,\ +0.75].$$
+
+Read it as gradient descent will ($z \leftarrow z - \eta\, g$): the correct token's logit goes **up** by $0.75\eta$, the wrong token's goes **down** by $0.75\eta$. The push on each wrong token is its own probability: the more confidently wrong, the harder it is pushed down. The row sums to $0$ (the $p$'s sum to 1, the one-hot sums to 1), and if the model were already certain ($p = [1, 0]$) the gradient would be all zeros.
+
+**From logits back to $H$ and $W$.** The logits come from a matmul, $z = H W^\top$, with $H \in \mathbb{R}^{N\times C}$ stacking the $h_i$. Written per element, $z_{ij} = \sum_{c} h_{ic} W_{jc}$. So:
+
+- $h_{ic}$ appears in every logit of row $i$ (all $j$), each time multiplied by $W_{jc}$. Chain rule: $\partial\mathcal{L}/\partial h_{ic} = \sum_j g_{ij} W_{jc}$. Each hidden state gets a $g$-weighted mix of the LM-head rows.
+- $W_{jc}$ appears in every logit of column $j$ (all $i$), each time multiplied by $h_{ic}$. Chain rule: $\partial\mathcal{L}/\partial W_{jc} = \sum_i g_{ij} h_{ic}$. Each LM-head row gets a $g$-weighted sum of the hidden states.
+
+Collect the $g_{ij}$ into $G \in \mathbb{R}^{N\times V}$ and those two sums are two matmuls:
 
 $$
 \frac{\partial \mathcal{L}}{\partial H} = G\,W \in \mathbb{R}^{N \times C},
 \qquad
-\frac{\partial \mathcal{L}}{\partial W} = G^\top H \in \mathbb{R}^{V \times C},
+\frac{\partial \mathcal{L}}{\partial W} = G^\top H \in \mathbb{R}^{V \times C}.
 $$
 
-where $G \in \mathbb{R}^{N\times V}$ collects the $g_{ij}$. Two consequences drive everything below:
+Check the shapes: $(N, V)(V, C) = (N, C)$ like $H$, and $(V, N)(N, C) = (V, C)$ like $W$. Tiny check: $h = [1, 2]$, $W = I_2$ (so $z = [1, 2]$), $y = 0$. Then $p = [0.268941,\ 0.731059]$ and $g = [-0.731059,\ 0.731059]$. $\partial\ell/\partial h = gW = [-0.731059,\ 0.731059]$, and $\partial\ell/\partial W = g^\top h$ has row 0 $= -0.731059\cdot[1, 2] = [-0.731059,\ -1.462117]$ and row 1 $= [0.731059,\ 1.462117]$. Section 3 does the same with $V = 4$.
+
+Two consequences drive everything below:
 
 1. **Row chunks are self-contained.** Row $i$ of $G$ needs only row $i$'s logits and $\operatorname{lse}_i$. Once a chunk's logits exist, its rows of $G$, its rows of $\partial\mathcal{L}/\partial H$, and its *additive contribution* $G_{\text{chunk}}^\top H_{\text{chunk}}$ to $\partial \mathcal{L}/\partial W$ can all be computed immediately.
 2. **Column tiles need only $\operatorname{lse}_i$.** For a vocabulary tile $J$, $g_{ij} = (e^{z_{ij} - \operatorname{lse}_i} - \mathbb{1}[j=y_i])/|\mathcal V|$ needs that tile's logits plus the already-known scalar $\operatorname{lse}_i$. So backward can recompute the tile from $h_i$ and $w_j$ and never store it.
