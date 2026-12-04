@@ -17,11 +17,19 @@ last_verified: "2026-12-04"
 
 # 03.5 · Muon: orthogonalized momentum for weight matrices
 
+<div class="prereq">
+<p><strong>Prerequisites:</strong> matrix multiplication, dot products and the gradient of a linear layer from <a href="#/lessons/module-02/lesson-03">02.3</a>; momentum from <a href="#/lessons/module-03/lesson-01">03.1</a>; AdamW from <a href="#/lessons/module-03/lesson-02">03.2</a>. The SVD and spectral norm are built from scratch in section 2.1. The attention-specific MuonClip example can wait until <a href="#/lessons/module-05/lesson-02">05.2</a>.</p>
+<p><strong>You will learn:</strong> what one weight step does to a layer's output, and why Muon limits that change for every input direction; the SVD and spectral norm, just enough to state Muon; why the steepest step under that limit is the orthogonal factor $UV^\top$ of the momentum; how Newton-Schulz iterations compute it without an SVD, worked by hand; a from-scratch <code>llmre.optim.muon</code>; its compute and memory cost; and how to compare Muon with AdamW at equal token and time budgets.</p>
+<p><strong>Why this matters for ML:</strong> Muon started in the open NanoGPT speedrun, was scaled by Moonshot AI to Moonlight and Kimi K2, and now ships in Megatron Core and as <code>torch.optim.Muon</code>. A research engineer will meet it in training configs and papers and must know the mechanism and the evidence well enough to decide whether to switch.</p>
+</div>
+
+<div class="hw">
+<p><strong>Hardware track:</strong> CPU-only is enough. The hand calculations need only paper. <code>tests/test_muon.py</code> runs in a few seconds. The optional experiment <code>experiments/muon_vs_adamw.py</code> trains small GPTs and takes about 1.5 minutes on a 4-thread laptop CPU, under 1 GB RAM, 0 GPU-hours.</p>
+</div>
+
 An optimizer changes a layer one weight at a time in memory. The next input feels all those changes together. Muon uses that observation to choose an update for each hidden weight matrix. We’ll follow one two-input layer from a proposed weight change to a predicted loss reduction, then see what that prediction is worth in an actual training run.
 
-You’ll need matrix multiplication, dot products, and the idea of a gradient. [Momentum](lesson-01.md) and [AdamW](lesson-02.md) explain the optimizer state used later. Sections 1–2 build the geometry from scratch. Section 3 explains how to compute the update cheaply enough to try it. Sections 6–7 compare measured gains. The attention-specific MuonClip example can wait until [lesson 05.2](../module-05/lesson-02.md).
-
-**Hardware.** The hand calculations need only paper. The optional experiment trains small GPTs on CPU, uses under 1 GB of RAM in the reported setup, and takes about 1.5 minutes on a four-thread laptop CPU.
+Sections 1–2 build the geometry from scratch. Section 3 explains how to compute the update cheaply enough to try it. Sections 6–7 compare measured gains.
 
 ## 1. What changes when a layer takes one step?
 
