@@ -22,6 +22,31 @@ Batching fills that room with more sequences. Speculative decoding fills it with
 
 The surprising part is that this can be made **lossless**: with the right acceptance rule, the text has exactly the distribution the target alone would produce. A bad draft makes it slower, never different.
 
+### 1.1 What "the target checks the drafts" actually means
+
+Five points that are easy to get wrong:
+
+1. **The target does not re-generate the drafts.** It does not run its own decode loop over them. It takes the confirmed text plus all $\gamma$ draft tokens as one input and runs **one parallel forward pass**, exactly like processing a prompt. Out come next-token distributions at every one of those positions, all at once.
+2. **Causal masking keeps each check honest.** The distribution at each position sees only the tokens before it. The check of draft 1 uses only the confirmed text. The check of draft 2 uses the confirmed text plus draft 1, and so on. No prediction can peek at a later draft.
+3. **The forward pass does not stop at a wrong draft.** It computes every position regardless. Only **afterwards** does the decoding loop (the controller, plain code outside the model) walk the drafts left to right. At the first rejection it keeps the accepted prefix, adds one replacement token, and throws away every later draft together with its KV-cache entries, **even drafts that would have passed on their own**.
+4. **One pass is not free.** Checking $\gamma+1$ positions does $\gamma+1$ times the arithmetic of a 1-token step, and the work on rejected positions is wasted. It still wins because the weights are read from memory **once** for all positions instead of once per sequential step, and the arithmetic units were idle anyway (section 2). The KV cache of the confirmed text is reused, not recomputed.
+5. **"Close enough" is never the rule.** With greedy decoding, a draft is accepted only if it **is** the target's top choice, so the output is token-for-token the target's greedy output. With sampling, the acceptance rule plus the corrected replacement sampling (section 3) make the output **distribution** exactly the target's. That does not mean two sampled runs give identical text; it means the text is statistically indistinguishable from sampling the target alone.
+
+**Example: the first draft is rejected.** Confirmed text: "The cat sat on the". The draft proposes $\gamma = 3$ tokens: "mat", "and", "slept".
+
+| Position in the one target pass | Input it sees | What the target's distribution there is used for |
+|---|---|---|
+| 1 | "The cat sat on the" | check "mat" |
+| 2 | "... on the **mat**" | check "and" |
+| 3 | "... on the mat **and**" | check "slept" |
+| 4 | "... the mat and **slept**" | bonus token if all 3 pass |
+
+At position 1 the target strongly prefers "sofa", and "mat" is rejected. The controller emits a replacement from the target (with greedy, the target's top token "sofa"; with sampling, a token drawn from the corrected distribution). Now positions 2, 3 and 4 are useless: each was computed on text that contains "mat", and "mat" is not in the text any more. Even if the target liked "and" at position 2, that judgment was about "the mat and", not "the sofa and". So "and" and "slept" are discarded, and the cache entries for "mat", "and", "slept" are truncated away.
+
+This round produced 1 token ("sofa") for one target pass, the same as plain decoding plus the wasted draft work. The next round starts from "The cat sat on the sofa": the draft proposes fresh tokens from there.
+
+The point of standard speculative decoding is to run the **target model's** behavior faster. It does not trade output quality for speed: a poor draft only costs time.
+
 ## 2. How speculative decoding is built on the KV cache
 
 Speculative decoding is not a separate system next to the cache. It is a different way of calling the same cached forward of 08.6, and it only pays because of what the cache does to the cost of a step. Four connections:
