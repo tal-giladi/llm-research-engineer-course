@@ -379,16 +379,29 @@ Example: $\;2.77 / 1.4 \approx 1.98\times$. This is the analysis in Leviathan et
 
 ## 5. Tensor shapes, dtype, device
 
-| Tensor | Shape | dtype | Device |
-|---|---|---|---|
-| verify input (missing committed tokens + drafts) | $(1, \gamma+1)$ in the usual case | int64 | model's |
-| verify logits | $(1, \gamma+1, V)$ | activation dtype | model's |
-| target probs `p` | $(\gamma+1, V)$ | float | model's |
-| draft probs `q` | $(\gamma, V)$ | float | model's |
-| drafts | $(\gamma,)$ | int64 | model's |
-| target and draft caches, per layer | $(1, n_h, T, d_h)$ each, with each model's own $n_h$, $d_h$ and $n_{\text{layer}}$ | activation dtype | GPU in production |
+These are the tensors one round of `speculative_generate` (section 6) creates. To keep it concrete, use the round from section 1.1: the confirmed text is "The cat sat on the", the draft proposes $\gamma = 3$ tokens ("mat", "and", "slept"), and $V$ is the vocabulary size.
 
-Our code runs batch 1 to keep the bookkeeping readable. In a batched engine each sequence accepts a different number of drafts per round, so caches end up at different lengths; paging (08.6) handles that naturally.
+**Column meanings.** *Shape* lists the size of each dimension. *dtype* is the number type: `int64` for token ids, and the **activation dtype** for model outputs, meaning whatever precision the model computes in (bf16 or fp16 on a production GPU, float32 in our CPU code). *Device* is where the tensor lives; "model's" means the same device as the model's weights (CPU in our code, GPU in production).
+
+| Name in this lesson | Variable in the code | What it holds | Shape | dtype | Device |
+|---|---|---|---|---|---|
+| draft tokens | `drafts` | the $\gamma$ token ids the draft proposed | $(\gamma,)$ | int64 | model's |
+| draft probabilities | `q_rows`, stacked | one row per draft token: the draft's probability for every vocabulary token at that position. Row $i$ is $q_i$ | $(\gamma,\ V)$ | float | model's |
+| verify input | `new` | the token ids fed to the target in its one verify pass: the committed tokens not yet in its cache, then the drafts | $(1,\ \gamma+1)$ usually | int64 | model's |
+| verify logits | `t_logits` | the target's raw scores (before softmax) for every vocabulary token, at every input position | $(1,\ \gamma+1,\ V)$ | activation dtype | model's |
+| target probabilities | `p` | softmax of the verify logits. Row $i$ is $p_i$; the last row is $p_{\gamma+1}$, used for the bonus token | $(\gamma+1,\ V)$ | float | model's |
+| KV caches | `t_cache`, `d_cache` | the stored keys and values of every committed position, one key tensor and one value tensor per layer. The target and the draft each have their own | $(1,\ n_h,\ T,\ d_h)$ per tensor | activation dtype | GPU in production |
+
+**Reading each shape with the example ($\gamma = 3$):**
+
+- **`drafts`** $(3,)$: three ids, for "mat", "and", "slept".
+- **`q_rows`** $(3,\ V)$: 3 rows, each a length-$V$ probability vector that sums to 1. Row 1 is what the draft believed after "the", the distribution it sampled "mat" from.
+- **verify input** $(1,\ 4)$: the leading $1$ is the batch (one sequence). The $4$ is $\gamma + 1$: the last confirmed token "the" (sampled last round, so not in the cache yet) plus the 3 drafts. "Usually" because in the very first round nothing is cached, so the whole prompt is fed here and the length is the prompt length plus $\gamma$.
+- **`t_logits`** $(1,\ 4,\ V)$: for each of the 4 input positions, one score per vocabulary token. Position 1 (at "the") scores what comes after "the", which checks "mat"; position 4 (at "slept") scores the bonus token.
+- **`p`** $(4,\ V)$: the same 4 rows after softmax, with the batch dimension dropped. It has one row more than `q_rows` because only the target produces the bonus distribution $p_{\gamma+1}$.
+- **KV caches** $(1,\ n_h,\ T,\ d_h)$: batch $1$, $n_h$ attention heads, $T$ cached positions, $d_h$ numbers per head. $T$ is the dimension that grows during the verify pass and is **truncated** back after a rejection (section 2). The two caches have different $n_h$, $d_h$ and number of layers, because the draft is a smaller model.
+
+Our code runs batch 1 to keep the bookkeeping readable. In a batched engine each sequence accepts a different number of drafts per round, so the caches end up at different lengths; paging (08.6) handles that naturally.
 
 ## 6. From scratch: speculative decoding in `llmre.model.serving`
 
