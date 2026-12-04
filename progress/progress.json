@@ -1417,6 +1417,21 @@
         }
       ],
       "exercises": "2026-12-02"
+    },
+    "08.7": {
+      "status": "read",
+      "passes": [
+        {
+          "date": "2026-12-04"
+        }
+      ],
+      "history": [
+        {
+          "date": "2026-12-04",
+          "status": "read"
+        }
+      ],
+      "read": "2026-12-04"
     }
   },
   "struggles": [
@@ -1995,6 +2010,10 @@
     {
       "date": "2026-12-04",
       "event": "struggle 03.4: Understood the concept; need to repeat the exact calculations"
+    },
+    {
+      "date": "2026-12-04",
+      "event": "pass 1 08.7"
     }
   ]
 }

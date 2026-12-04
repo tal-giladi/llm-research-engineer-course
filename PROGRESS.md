@@ -143,7 +143,7 @@ python course.py struggle 05.2 "note"
 - [x] ✅ ②💻 [08.4 FlashAttention & a Triton kernel; benchmark](lessons/module-08/lesson-04.md)
 - [x] ✅ ①💻 [08.5 Fused linear cross-entropy: the loss without the logits](lessons/module-08/lesson-05.md)
 - [ ] ⬜  [08.6 Inference serving: KV cache, prefill vs decode, batching and paging](lessons/module-08/lesson-06.md)
-- [ ] ⬜  [08.7 Speculative decoding: draft, verify, and why it is lossless](lessons/module-08/lesson-07.md)
+- [ ] 📖 ① [08.7 Speculative decoding: draft, verify, and why it is lossless](lessons/module-08/lesson-07.md)
 - [ ] ⬜  [08.8 Post-training quantization: int8/int4, GPTQ, AWQ](lessons/module-08/lesson-08.md)
 
 </details>
@@ -277,6 +277,7 @@ python course.py struggle 05.2 "note"
 - [05.2 Q/K/V & scaled dot-product attention](lessons/module-05/lesson-02.md) — 1 open struggle
 - [07.4 Throughput, FLOPs, MFU, memory accounting](lessons/module-07/lesson-04.md) — 1 open struggle, read but exercises not done
 - [08.3 Profiling & mixed precision](lessons/module-08/lesson-03.md) — 1 open struggle
+- [08.7 Speculative decoding: draft, verify, and why it is lossless](lessons/module-08/lesson-07.md) — read but exercises not done
 - [11.2 Deduplication & MinHash](lessons/module-11/lesson-02.md) — read but exercises not done
 - [12.1 RoPE](lessons/module-12/lesson-01.md) — 1 open struggle
 - [12.2 RMSNorm & SwiGLU](lessons/module-12/lesson-02.md) — 1 open struggle
@@ -299,6 +300,7 @@ python course.py struggle 05.2 "note"
 
 ## Recent activity
 
+- 2026-12-04 — pass 1 08.7
 - 2026-12-04 — struggle 03.4: Understood the concept; need to repeat the exact calculations
 - 2026-12-04 — reset 08.8
 - 2026-12-04 — reset 08.7
@@ -313,4 +315,3 @@ python course.py struggle 05.2 "note"
 - 2026-11-30 — completed 16.1
 - 2026-11-29 — completed 08.5
 - 2026-11-25 — reset 01.5
-- 2026-11-24 — in-progress 16.1
