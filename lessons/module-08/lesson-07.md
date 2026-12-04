@@ -51,29 +51,184 @@ Each round emits between 1 and $\gamma+1$ tokens for one target forward. In word
 
 ### 3.2 Why the output distribution is exactly $p$
 
-Take one position and write $p = p_i$, $q = q_i$. The emitted token is $x$ if either the draft proposed $x$ and it was accepted, or something was rejected and the residual produced $x$:
+**The claim.** Look at one position. Whatever token finally comes out of it, its probability of being token $x$ is exactly $p(x)$, the number the target alone would give. The draft changes how fast we get there, never what comes out.
+
+**Symbols in this section.** We look at one position $i$ only, so the index is dropped: $p$ means $p_i$ and $q$ means $q_i$.
+
+| Symbol | Read it as | Example (section 4 numbers) |
+|---|---|---|
+| $x$ | one particular token we ask about | token 1 |
+| $y$ | a placeholder that runs over **every** token when we add things up | $y = 0, 1, 2$ |
+| $\sum_y (\dots)$ | "compute $(\dots)$ for every token $y$ and add the results" | 3 terms when $V = 3$ |
+| $p(x)$ | target's probability for token $x$ | $p = [0.5,\ 0.3,\ 0.2]$ |
+| $q(x)$ | draft's probability for token $x$ | $q = [0.2,\ 0.6,\ 0.2]$ |
+| $\min(a, b)$ | the smaller of $a$ and $b$ | $\min(0.3,\ 0.6) = 0.3$ |
+| $\max(0,\ a - b)$ | $a - b$ if it is positive, else $0$ | $\max(0,\ 0.3 - 0.6) = 0$ |
+| $\operatorname{res}(x)$ | residual distribution from 3.1: where the replacement token is drawn from after a rejection | $[1,\ 0,\ 0]$ |
+| $\Pr[\text{emit } x]$ | probability that the token this position outputs is $x$ | what we want to show equals $p(x)$ |
+
+**Step 1: there are two ways to output $x$.**
+
+- **Path A:** the draft proposes $x$ (probability $q(x)$) and the target accepts it (probability $\min(1,\ p(x)/q(x))$).
+- **Path B:** the draft proposes some token, the target rejects it, and the residual then draws $x$.
+
+Adding the two paths:
 
 $$
-\Pr[\text{emit } x] = q(x)\,\min\!\Big(1, \frac{p(x)}{q(x)}\Big) + \Big(1 - \sum_y \min\big(p(y), q(y)\big)\Big)\operatorname{res}(x).
+\Pr[\text{emit } x]
+\;\;=\;\;
+\underbrace{\;q(x) \;\cdot\; \min\!\Big(1,\ \frac{p(x)}{q(x)}\Big)\;}_{\text{path A: proposed and accepted}}
+\;\;+\;\;
+\underbrace{\;\Pr[\text{reject}]\;}_{\text{path B: a rejection happened}}
+\;\cdot\;
+\underbrace{\;\operatorname{res}(x)\;}_{\text{residual draws } x}
 $$
 
-The first term is $\min(p(x), q(x))$. For the second, note $1 - \sum_y \min(p,q) = \sum_y \big(p(y) - \min(p(y),q(y))\big) = \sum_y \max(0, p(y) - q(y))$, which is exactly the residual's normalizer. So the second term is $\max(0, p(x) - q(x))$, and
+**Step 2: path A is just $\min(p(x),\ q(x))$.** Check both cases:
+
+- If $p(x) \ge q(x)$, the ratio is at least 1, so the min is 1, and path A $= q(x) \cdot 1 = q(x)$, which is the smaller one.
+- If $p(x) < q(x)$, the min is $p(x)/q(x)$, and path A $= q(x) \cdot \dfrac{p(x)}{q(x)} = p(x)$, which is again the smaller one.
 
 $$
-\Pr[\text{emit } x] = \min(p(x), q(x)) + \max(0, p(x) - q(x)) = p(x).
+q(x) \;\cdot\; \min\!\Big(1,\ \frac{p(x)}{q(x)}\Big) \;\;=\;\; \min\big(p(x),\ q(x)\big)
 $$
+
+Example, token 1: $\;0.6 \cdot \min(1,\ 0.5) = 0.3 = \min(0.3,\ 0.6)$.
+
+**Step 3: the probability of a rejection.** The total probability of an acceptance is path A added over every token, so a rejection has probability one minus that:
+
+$$
+\Pr[\text{reject}] \;\;=\;\; 1 \;-\; \sum_y \min\big(p(y),\ q(y)\big)
+$$
+
+Example: $\;1 - (0.2 + 0.3 + 0.2) = 0.3$.
+
+**Step 4: that is exactly the residual's denominator.** Replace the $1$ with $\sum_y p(y)$ (the target's probabilities add up to 1), then combine the two sums into one:
+
+$$
+\begin{aligned}
+\Pr[\text{reject}]
+\;&=\; \sum_y p(y) \;-\; \sum_y \min\big(p(y),\ q(y)\big) \\[8pt]
+\;&=\; \sum_y \Big(\, p(y) \;-\; \min\big(p(y),\ q(y)\big) \Big) \\[8pt]
+\;&=\; \sum_y \max\big(0,\ p(y) - q(y)\big)
+\end{aligned}
+$$
+
+The last line holds token by token: when $p(y) \le q(y)$ the bracket is $p - p = 0$, and when $p(y) > q(y)$ it is $p - q$. That is the definition of $\max(0,\ p - q)$. Example: $\max(0,\ p - q) = [0.3,\ 0,\ 0]$, which sums to $0.3$, the same rejection probability as in step 3.
+
+The residual from 3.1 divides by this same sum, so in path B the two cancel:
+
+$$
+\Pr[\text{reject}] \;\cdot\; \operatorname{res}(x)
+\;\;=\;\;
+\cancel{\sum_y \max\big(0,\ p(y) - q(y)\big)}
+\;\cdot\;
+\frac{\max\big(0,\ p(x) - q(x)\big)}{\cancel{\sum_y \max\big(0,\ p(y) - q(y)\big)}}
+\;\;=\;\;
+\max\big(0,\ p(x) - q(x)\big)
+$$
+
+**Step 5: add the two paths.**
+
+$$
+\Pr[\text{emit } x]
+\;\;=\;\;
+\underbrace{\min\big(p(x),\ q(x)\big)}_{\text{path A}}
+\;\;+\;\;
+\underbrace{\max\big(0,\ p(x) - q(x)\big)}_{\text{path B}}
+\;\;=\;\;
+p(x)
+$$
+
+The last equality again by cases: if $p(x) \ge q(x)$ the sum is $q(x) + (p(x) - q(x)) = p(x)$; if $p(x) < q(x)$ it is $p(x) + 0 = p(x)$.
+
+With the section 4 numbers:
+
+| Token $x$ | $p(x)$ | $q(x)$ | Path A $= \min(p, q)$ | Path B $= \max(0,\ p - q)$ | Total |
+|---|---|---|---|---|---|
+| 0 | 0.5 | 0.2 | 0.2 | 0.3 | **0.5** |
+| 1 | 0.3 | 0.6 | 0.3 | 0 | **0.3** |
+| 2 | 0.2 | 0.2 | 0.2 | 0 | **0.2** |
+
+The totals column is $p$. The draft over-proposed token 1 (0.6 instead of 0.3), the acceptance rule threw away the extra half, and the residual handed that 0.3 to token 0, the token the draft under-proposed.
 
 The procedure is **lossless**: whatever the draft, the tokens come from the target's distribution. The same argument applies position by position, because after an acceptance the next position is conditioned on a token that was itself distributed as $p$.
 
 ### 3.3 Speed
 
-The **acceptance rate** at a position is $\alpha = \sum_x \min(p(x), q(x)) = 1 - \operatorname{TV}(p, q)$, where $\operatorname{TV}(p, q) = \tfrac12 \sum_x |p(x) - q(x)|$ is the total-variation distance. If each draft is accepted independently with probability $\alpha$, the expected number of tokens per round is
+**Symbols in this section.**
+
+| Symbol | Read it as | Example |
+|---|---|---|
+| $\alpha$ | acceptance rate: probability that one draft token is accepted | $0.7$ |
+| $\operatorname{TV}(p, q)$ | total-variation distance: how far apart two distributions are, from 0 (identical) to 1 (no overlap) | $0.3$ |
+| $\lvert a \rvert$ | absolute value: $a$ without its sign | $\lvert -0.3 \rvert = 0.3$ |
+| $\gamma$ | number of draft tokens per round | $4$ |
+| $\alpha^i$ | $\alpha$ multiplied by itself $i$ times ($\alpha^0 = 1$) | $0.7^2 = 0.49$ |
+| $\sum_{i=0}^{\gamma}$ | add the terms for $i = 0, 1, \dots, \gamma$ | 5 terms when $\gamma = 4$ |
+| $\mathbb{E}[\dots]$ | expected value: the average over many rounds | |
+| $c$ | cost of one draft forward, as a fraction of one target forward | $0.1$ |
+
+**Step 1: the acceptance rate.** It is the acceptance probability from 3.2 step 3:
 
 $$
-\mathbb{E}[\text{tokens per round}] = \sum_{i=0}^{\gamma} \alpha^i = \frac{1 - \alpha^{\gamma+1}}{1 - \alpha}.
+\alpha \;\;=\;\; \sum_x \min\big(p(x),\ q(x)\big) \;\;=\;\; 1 \;-\; \operatorname{TV}(p, q),
+\qquad\quad
+\operatorname{TV}(p, q) \;\;=\;\; \frac{1}{2} \sum_x \big\lvert\, p(x) - q(x) \,\big\rvert
 $$
 
-If one draft forward costs a fraction $c$ of a target forward, a round costs $\gamma c + 1$ target-forward units, and the expected speedup over plain decoding is $\dfrac{1 - \alpha^{\gamma+1}}{(1-\alpha)(\gamma c + 1)}$ (the analysis in Leviathan et al., section 3). That assumes the $(\gamma+1)$-token verify costs the same as a 1-token decode step, which holds only while decode is memory-bound (sections 2 and 6).
+Why the two forms agree: for any two numbers, $\min(a, b) = \tfrac12\big(a + b - \lvert a - b \rvert\big)$. Add that over all tokens, and use $\sum p = \sum q = 1$:
+
+$$
+\sum_x \min\big(p(x),\ q(x)\big)
+\;\;=\;\;
+\frac{1}{2}\Big(\, 1 \;+\; 1 \;-\; \sum_x \big\lvert\, p(x) - q(x) \,\big\rvert \Big)
+\;\;=\;\;
+1 \;-\; \operatorname{TV}(p, q)
+$$
+
+Example: $\lvert p - q \rvert = [0.3,\ 0.3,\ 0]$, so $\operatorname{TV} = \tfrac12 \cdot 0.6 = 0.3$ and $\alpha = 0.7$. In words: the closer the draft is to the target, the more of its guesses survive.
+
+**Step 2: expected tokens per round.** Assume each draft is accepted independently with probability $\alpha$ (a simplification; real acceptance varies by position). Count the tokens one round emits:
+
+- The 1st token always comes out (a correction, or the bonus if everything was accepted). Probability $1 = \alpha^0$.
+- A 2nd token comes out only if draft 1 was accepted. Probability $\alpha$.
+- A 3rd only if drafts 1 **and** 2 were accepted. Probability $\alpha \cdot \alpha = \alpha^2$.
+- ... and the $(\gamma+1)$-th only if all $\gamma$ drafts were accepted. Probability $\alpha^\gamma$.
+
+The expected count is the sum of these probabilities. The closed form on the right is the standard geometric-series formula:
+
+$$
+\mathbb{E}[\text{tokens per round}]
+\;\;=\;\;
+1 \;+\; \alpha \;+\; \alpha^2 \;+\; \cdots \;+\; \alpha^\gamma
+\;\;=\;\;
+\sum_{i=0}^{\gamma} \alpha^i
+\;\;=\;\;
+\frac{1 - \alpha^{\gamma+1}}{1 - \alpha}
+$$
+
+Example, $\alpha = 0.7$, $\gamma = 4$: $\;1 + 0.7 + 0.49 + 0.343 + 0.2401 = 2.77$, and $\;(1 - 0.7^5)/(1 - 0.7) = 0.83193 / 0.3 = 2.77$.
+
+**Step 3: cost per round**, measured in target forwards. The draft runs $\gamma$ forwards of cost $c$ each, and the target runs one verify forward:
+
+$$
+\text{cost per round} \;\;=\;\; \underbrace{\gamma \cdot c}_{\text{draft}} \;\;+\;\; \underbrace{1}_{\text{target verify}}
+$$
+
+Example: $\;4 \cdot 0.1 + 1 = 1.4$.
+
+**Step 4: speedup.** Plain decoding gets 1 token per target forward. Speculative decoding gets step 2's tokens for step 3's cost:
+
+$$
+\text{speedup}
+\;\;=\;\;
+\frac{\text{tokens per round}}{\text{cost per round}}
+\;\;=\;\;
+\frac{1 - \alpha^{\gamma+1}}{(1 - \alpha)\,(\gamma c + 1)}
+$$
+
+Example: $\;2.77 / 1.4 \approx 1.98\times$. This is the analysis in Leviathan et al., section 3. It assumes the $(\gamma+1)$-token verify costs the same as a 1-token decode step, which holds only while decode is memory-bound (sections 2 and 6).
 
 **Greedy decoding** is the special case where $p$ and $q$ are one-hot at their argmax. Accept $x_i$ if it equals the target's argmax. Otherwise emit the target's argmax. The output is token-for-token the target's greedy output, and `test_speculative_greedy_is_lossless_vs_target_greedy` checks it.
 
