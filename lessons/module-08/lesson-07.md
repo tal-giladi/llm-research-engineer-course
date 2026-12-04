@@ -62,17 +62,72 @@ There is also a tension between the two uses of idle compute. Batching and specu
 
 ### 3.1 Draft, verify, accept
 
+**Symbols in this section.**
+
+| Symbol | Read it as | Example |
+|---|---|---|
+| $\gamma$ | how many tokens the draft proposes per round | $3$ |
+| $x_i$ | the $i$-th draft token, for $i = 1, \dots, \gamma$ | $x_1 =$ "mat" |
+| $q_i(\cdot)$ | the draft model's probability for every vocabulary token at the position of $x_i$ (a vector of length $V$); $q_i(x)$ is one entry of it | $q_1 = [0.2,\ 0.6,\ 0.2]$ |
+| $p_i(\cdot)$ | the target model's probabilities at that same position, from the verify pass | $p_1 = [0.5,\ 0.3,\ 0.2]$ |
+| $p_{\gamma+1}(\cdot)$ | the target's probabilities at the position after the last draft (used for the bonus token) | |
+| $x_i \sim q_i(\cdot)$ | "$x_i$ is sampled from the distribution $q_i$" | |
+| $r \sim \mathcal{U}(0, 1)$ | $r$ is a random number drawn uniformly between 0 and 1 (a fair "dice roll") | $r = 0.42$ |
+| $\min(a, b)$, $\max(0,\ a - b)$ | the smaller of two numbers; the positive part of a difference | |
+| $\operatorname{res}_i(\cdot)$ | the **residual** distribution: where the replacement token is drawn from after a rejection | |
+
 One round, at a point where the committed text has some length and the target's cache holds all of it except the last token:
 
-1. The draft model $q$ proposes $\gamma$ tokens $x_1, \dots, x_\gamma$ autoregressively, sampling $x_i \sim q_i(\cdot)$, where $q_i$ is the draft's distribution at the position of $x_i$.
-2. The target model $p$ scores all of them in **one** chunked forward over $\gamma+1$ positions. That gives $p_1(\cdot), \dots, p_{\gamma+1}(\cdot)$, where $p_i$ is the target's distribution for the position of $x_i$, and $p_{\gamma+1}$ is the position after all drafts.
-3. For $i = 1..\gamma$: draw $r \sim \mathcal{U}(0,1)$ and **accept** $x_i$ if $r < \min\!\big(1, p_i(x_i)/q_i(x_i)\big)$. At the first rejection, sample a replacement from the **residual distribution**
-$$
-\operatorname{res}_i(x) = \frac{\max\big(0,\ p_i(x) - q_i(x)\big)}{\sum_y \max\big(0,\ p_i(y) - q_i(y)\big)}
-$$
-and stop. If all $\gamma$ are accepted, sample a **bonus** token from $p_{\gamma+1}$.
+**Step 1: draft.** The draft model proposes $\gamma$ tokens one at a time (cheap, because the draft is small), sampling each from its own distribution:
 
-Each round emits between 1 and $\gamma+1$ tokens for one target forward. In words: a draft token the target likes at least as much as the draft did ($p_i(x) \ge q_i(x)$) is always kept. A token the draft over-proposed is kept only with probability $p_i(x)/q_i(x)$. The residual puts the missing probability back on the tokens the draft under-proposed.
+$$
+x_1 \sim q_1(\cdot), \qquad x_2 \sim q_2(\cdot), \qquad \dots, \qquad x_\gamma \sim q_\gamma(\cdot)
+$$
+
+It also keeps the numbers $q_i(x_i)$: how likely the draft thought each of its own tokens was.
+
+**Step 2: verify.** The target scores all drafts in **one** chunked forward over $\gamma + 1$ positions (section 1.1). That gives
+
+$$
+p_1(\cdot), \qquad p_2(\cdot), \qquad \dots, \qquad p_\gamma(\cdot), \qquad p_{\gamma+1}(\cdot)
+$$
+
+where $p_i$ is the target's distribution at the position of $x_i$, and $p_{\gamma+1}$ is the position after all drafts.
+
+**Step 3: accept or reject, left to right.** For each draft $i = 1, \dots, \gamma$, draw a fresh $r \sim \mathcal{U}(0, 1)$ and
+
+$$
+\text{accept } x_i \quad \text{if} \quad r \;<\; \min\!\Big(1,\ \frac{p_i(x_i)}{q_i(x_i)}\Big)
+$$
+
+The fraction compares the two models on the token the draft actually picked:
+
+- **Target likes it at least as much** ($p_i(x_i) \ge q_i(x_i)$): the fraction is $\ge 1$, the min is $1$, and since $r < 1$ always, the token is **always accepted**.
+- **Draft over-proposed it** ($p_i(x_i) < q_i(x_i)$): the token is accepted only with probability $p_i(x_i)/q_i(x_i)$.
+
+Example with $p_1 = [0.5,\ 0.3,\ 0.2]$ and $q_1 = [0.2,\ 0.6,\ 0.2]$:
+
+- Draft picked token 0: $\;\min(1,\ 0.5/0.2) = \min(1,\ 2.5) = 1$. Always accepted.
+- Draft picked token 1: $\;\min(1,\ 0.3/0.6) = 0.5$. Accepted if $r < 0.5$, so half the time. With $r = 0.42$ it is accepted; with $r = 0.81$ it is rejected.
+
+**Step 4: on the first rejection, replace and stop.** Sample one replacement token from the residual distribution, then discard all later drafts (section 1.1):
+
+$$
+\operatorname{res}_i(x)
+\;\;=\;\;
+\frac{\max\big(0,\ p_i(x) - q_i(x)\big)}{\displaystyle\sum_y \max\big(0,\ p_i(y) - q_i(y)\big)}
+$$
+
+Read it in two parts:
+
+- **Numerator:** for each token $x$, how much **more** probability the target gives it than the draft did. Tokens the draft over-proposed get $0$.
+- **Denominator:** the numerator added over every token $y$ in the vocabulary, so the result sums to 1 and is a proper distribution.
+
+Example: $\;p_1 - q_1 = [0.3,\ -0.3,\ 0]$, so the numerator is $[0.3,\ 0,\ 0]$, the denominator is $0.3$, and $\operatorname{res}_1 = [1,\ 0,\ 0]$. The replacement is always token 0, the one the draft under-proposed. It can never be token 1, the one just rejected for being over-proposed.
+
+**Step 5: if nothing was rejected, take a bonus.** If all $\gamma$ drafts are accepted, sample one extra token from $p_{\gamma+1}$. It comes from the same verify pass, so it costs nothing extra.
+
+Each round therefore emits between $1$ and $\gamma + 1$ tokens for one target forward: the accepted prefix plus either one replacement or one bonus. In words: a draft token the target likes at least as much as the draft did is always kept, a token the draft over-proposed is kept only with probability $p_i(x)/q_i(x)$, and the residual puts the missing probability back on the tokens the draft under-proposed. Section 3.2 shows this makes the output exactly $p$.
 
 ### 3.2 Why the output distribution is exactly $p$
 
