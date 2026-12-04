@@ -1432,6 +1432,15 @@
         }
       ],
       "read": "2026-12-04"
+    },
+    "03.5": {
+      "status": "not-started",
+      "notes": [
+        {
+          "date": "2026-12-04",
+          "note": "IMPORTANT: repeat this lesson"
+        }
+      ]
     }
   },
   "struggles": [
@@ -1486,6 +1495,12 @@
     {
       "id": "03.4",
       "note": "Understood the concept; need to repeat the exact calculations",
+      "date": "2026-12-04",
+      "resolved": null
+    },
+    {
+      "id": "03.5",
+      "note": "IMPORTANT: difficulties with the math and general understanding - needs to be repeated",
       "date": "2026-12-04",
       "resolved": null
     }
@@ -2014,6 +2029,14 @@
     {
       "date": "2026-12-04",
       "event": "pass 1 08.7"
+    },
+    {
+      "date": "2026-12-04",
+      "event": "struggle 03.5: IMPORTANT: difficulties with the math and general understanding - needs to be repeated"
+    },
+    {
+      "date": "2026-12-04",
+      "event": "note 03.5"
     }
   ]
 }

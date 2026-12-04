@@ -7,7 +7,7 @@ _Last updated 2026-12-04. Started 2026-09-26._
 ## Where I am
 
 - **Lessons done:** 57/85 (67%)
-- **Open struggles:** 8
+- **Open struggles:** 9
 - **In progress:** [12.1 RoPE](lessons/module-12/lesson-01.md)
 - **Next:** [01.5 Practice set (01.3–01.4)](lessons/module-01/lesson-05.md)
 
@@ -91,7 +91,7 @@ python course.py struggle 05.2 "note"
 - [x] ✅ ③💻 [03.2 RMSProp, Adam, AdamW, weight decay](lessons/module-03/lesson-02.md)
 - [x] ✅ ③💻 [03.3 Warmup, cosine decay, gradient clipping](lessons/module-03/lesson-03.md)
 - [ ] ⬜  [03.4 Batch-size warmup (batch ramp)](lessons/module-03/lesson-04.md) · ⚠
-- [ ] ⬜  [03.5 Muon: orthogonalized momentum for weight matrices](lessons/module-03/lesson-05.md)
+- [ ] ⬜  [03.5 Muon: orthogonalized momentum for weight matrices](lessons/module-03/lesson-05.md) · ⚠
 
 </details>
 
@@ -274,6 +274,7 @@ python course.py struggle 05.2 "note"
 
 - [01.4 The language-modeling objective & perplexity](lessons/module-01/lesson-04.md) — 1 open struggle
 - [03.4 Batch-size warmup (batch ramp)](lessons/module-03/lesson-04.md) — 1 open struggle
+- [03.5 Muon: orthogonalized momentum for weight matrices](lessons/module-03/lesson-05.md) — 1 open struggle
 - [05.2 Q/K/V & scaled dot-product attention](lessons/module-05/lesson-02.md) — 1 open struggle
 - [07.4 Throughput, FLOPs, MFU, memory accounting](lessons/module-07/lesson-04.md) — 1 open struggle, read but exercises not done
 - [08.3 Profiling & mixed precision](lessons/module-08/lesson-03.md) — 1 open struggle
@@ -297,9 +298,12 @@ python course.py struggle 05.2 "note"
 | 12.2 RMSNorm & SwiGLU | math | 2026-10-19 | — |
 | 15.2 Using the reward model: policy gradient & PPO | needs a second pass | 2026-11-16 | — |
 | 03.4 Batch-size warmup (batch ramp) | Understood the concept; need to repeat the exact calculations | 2026-12-04 | — |
+| 03.5 Muon: orthogonalized momentum for weight matrices | IMPORTANT: difficulties with the math and general understanding - needs to be repeated | 2026-12-04 | — |
 
 ## Recent activity
 
+- 2026-12-04 — note 03.5
+- 2026-12-04 — struggle 03.5: IMPORTANT: difficulties with the math and general understanding - needs to be repeated
 - 2026-12-04 — pass 1 08.7
 - 2026-12-04 — struggle 03.4: Understood the concept; need to repeat the exact calculations
 - 2026-12-04 — reset 08.8
@@ -313,5 +317,3 @@ python course.py struggle 05.2 "note"
 - 2026-12-02 — put 59 old lessons on the 4-pass schedule (pass 1 = today)
 - 2026-12-02 — in-progress 16.2
 - 2026-11-30 — completed 16.1
-- 2026-11-29 — completed 08.5
-- 2026-11-25 — reset 01.5
