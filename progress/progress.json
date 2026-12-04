@@ -1467,6 +1467,12 @@
       "note": "needs a second pass",
       "date": "2026-11-16",
       "resolved": null
+    },
+    {
+      "id": "03.4",
+      "note": "Understood the concept; need to repeat the exact calculations",
+      "date": "2026-12-04",
+      "resolved": null
     }
   ],
   "log": [
@@ -1985,6 +1991,10 @@
     {
       "date": "2026-12-04",
       "event": "reset 08.8"
+    },
+    {
+      "date": "2026-12-04",
+      "event": "struggle 03.4: Understood the concept; need to repeat the exact calculations"
     }
   ]
 }
