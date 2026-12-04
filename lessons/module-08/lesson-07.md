@@ -606,7 +606,15 @@ Entries for the committed tokens and the accepted drafts are kept; entries for t
 
 <details><summary>A draft model has acceptance rate 0.5 and costs 5% of the target. Is $\gamma = 8$ a good choice?</summary>
 
-Tokens per round: $(1 - 0.5^9)/0.5 \approx 2.0$. Cost: $8 \cdot 0.05 + 1 = 1.4$. Speedup $\approx 1.43$. With $\gamma = 3$: $(1 - 0.5^4)/0.5 = 1.875$ tokens for $1.15$, speedup $\approx 1.63$. With a low acceptance rate, long drafts are mostly rejected and their cost is wasted, so $\gamma = 8$ is worse than a short draft.
+No. Compare it with a short draft, $\gamma = 3$, using the three formulas of section 3.3 with $\alpha = 0.5$ and $c = 0.05$:
+
+| | $\gamma = 8$ | $\gamma = 3$ |
+|---|---|---|
+| Tokens per round $\;\dfrac{1 - \alpha^{\gamma+1}}{1 - \alpha}$ | $\dfrac{1 - 0.5^9}{0.5} \approx 2.0$ | $\dfrac{1 - 0.5^4}{0.5} = 1.875$ |
+| Cost per round $\;\gamma c + 1$ | $8 \times 0.05 + 1 = 1.4$ | $3 \times 0.05 + 1 = 1.15$ |
+| Speedup $\;=\;$ tokens $/$ cost | $2.0 / 1.4 \approx \mathbf{1.43\times}$ | $1.875 / 1.15 \approx \mathbf{1.63\times}$ |
+
+The 5 extra drafts add almost no tokens (2.0 instead of 1.875) but add 25% to the cost. With a low acceptance rate, long drafts are mostly rejected and their cost is wasted, so $\gamma = 8$ is worse than a short draft.
 
 </details>
 
