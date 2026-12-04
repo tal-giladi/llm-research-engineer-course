@@ -129,6 +129,54 @@ Example: $\;p_1 - q_1 = [0.3,\ -0.3,\ 0]$, so the numerator is $[0.3,\ 0,\ 0]$, 
 
 Each round therefore emits between $1$ and $\gamma + 1$ tokens for one target forward: the accepted prefix plus either one replacement or one bonus. In words: a draft token the target likes at least as much as the draft did is always kept, a token the draft over-proposed is kept only with probability $p_i(x)/q_i(x)$, and the residual puts the missing probability back on the tokens the draft under-proposed. Section 3.2 shows this makes the output exactly $p$.
 
+### 3.1.1 Why not just "choose as always"?
+
+**With greedy decoding, you do.** The target's top token is the answer. Keep the draft if it equals the target's argmax, otherwise emit the target's argmax. No random number, no residual. All the machinery above exists only for **sampling**, where the target itself chooses randomly and the goal is text that comes out **as if the target alone had sampled it**.
+
+Use the example numbers, with names for the three tokens:
+
+| Token | Target $p$ | Draft $q$ |
+|---|---|---|
+| 0 "sofa" | 0.5 | 0.2 |
+| 1 "mat" | 0.3 | 0.6 |
+| 2 "bed" | 0.2 | 0.2 |
+
+**Why a random $r$?** The draft proposes "mat" 60% of the time, but the target would say "mat" only 30% of the time. If every proposed "mat" were kept, the text would contain "mat" twice as often as the target wants. So "mat" is kept only **half** the time:
+
+$$
+\underbrace{0.6}_{\text{draft proposes "mat"}} \;\times\; \underbrace{0.5}_{\text{kept}} \;\;=\;\; 0.3 \;\;=\;\; p(\text{"mat"})
+$$
+
+A fixed yes/no rule cannot keep "half of" a token, so the decision needs a random number. "Sofa" and "bed" are never over-proposed ($p \ge q$), so they are always kept.
+
+**Why the residual, and not "the big model's token"?** Count what the accepted drafts already deliver:
+
+| Token | Target wants | Delivered by accepted drafts | Still missing |
+|---|---|---|---|
+| "sofa" | 0.5 | $0.2 \times 1 = 0.2$ | **0.3** |
+| "mat" | 0.3 | $0.6 \times 0.5 = 0.3$ | 0 |
+| "bed" | 0.2 | $0.2 \times 1 = 0.2$ | 0 |
+
+Rejections happen with probability $0.3$, exactly the missing amount, and all of it belongs to "sofa". So every rejection must become "sofa". That is all the residual is: the probability each token is **still missing**, rescaled to sum to 1 ($[0.3, 0, 0] \to [1, 0, 0]$).
+
+If a rejection were replaced by a fresh sample from the target $p$ instead, "mat" could win again:
+
+$$
+\Pr[\text{"mat"}] \;=\; 0.3 \;+\; \underbrace{0.3}_{\text{reject}} \times \underbrace{0.3}_{p(\text{"mat"})} \;=\; 0.39 \;\ne\; 0.3,
+\qquad
+\Pr[\text{"sofa"}] \;=\; 0.2 \;+\; 0.3 \times 0.5 \;=\; 0.35 \;\ne\; 0.5
+$$
+
+The text would no longer match the target.
+
+**Why not sample from the target and keep the draft only if they match?** That rule is also lossless, but it wastes most drafts. Draft and target land on the same token with probability
+
+$$
+\sum_x p(x)\, q(x) \;=\; 0.5 \cdot 0.2 \;+\; 0.3 \cdot 0.6 \;+\; 0.2 \cdot 0.2 \;=\; 0.32,
+$$
+
+while the $\min(1, p/q)$ rule accepts with probability $\sum_x \min(p(x), q(x)) = 0.7$. The math is there to keep **as many draft tokens as possible** while still matching the target exactly.
+
 ### 3.2 Why the output distribution is exactly $p$
 
 **The claim.** Look at one position. Whatever token finally comes out of it, its probability of being token $x$ is exactly $p(x)$, the number the target alone would give. The draft changes how fast we get there, never what comes out.
