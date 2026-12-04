@@ -1,0 +1,35 @@
+- id: q1
+  question: >-
+    A hidden layer has gradient stretches 4 and 1. You scale the negative gradient to a maximum stretch of one. How does exact Muon improve the predicted decrease under the same budget?
+  options:
+    - It doubles the step along each input direction.
+    - It raises the weaker step from one quarter to one.
+    - It shrinks the dominant step to one quarter.
+    - It rotates both inputs toward the dominant direction.
+  correct: 1
+  explanation: >-
+    The scaled gradient already uses the full allowance along the first direction. Raising the second stretch adds three quarters to the predicted decrease while the maximum stretch stays one.
+
+- id: q2
+  question: >-
+    One singular value is exactly zero. What happens to it during five quintic Newton-Schulz rounds in exact arithmetic?
+  options:
+    - It takes the value of the smallest positive stretch.
+    - It becomes one after the normalization step.
+    - It alternates between two values near one.
+    - It remains zero through all five rounds.
+  correct: 3
+  explanation: >-
+    Every term in the polynomial contains a positive power of the stretch, so each round maps zero to zero.
+
+- id: q3
+  question: >-
+    A hybrid optimizer takes 25 ms per step and AdamW takes 20 ms. AdamW reaches your target in 1,000 steps. Which hybrid run reaches it sooner?
+  options:
+    - A run reaching the target in 750 steps.
+    - A run reaching the target in 800 steps.
+    - A run reaching the target in 850 steps.
+    - A run reaching the target in 900 steps.
+  correct: 0
+  explanation: >-
+    AdamW takes 20 seconds. At 25 ms per step the hybrid ties at 800 steps and wins at 750.

@@ -1,33 +1,52 @@
+---
+id: "03.5"
+module: 3
+minutes: 25
+practice_minutes: 15
+prerequisites: ["02.3", "03.1", "03.2"]
+objectives:
+  - Derive a matrix update from a bound on output change.
+  - Trace momentum through a Newton-Schulz update.
+  - Compare optimizers at equal token and time budgets.
+volatility: implementation
+sources:
+  - title: Muon design and derivation
+    url: https://kellerjordan.github.io/posts/muon/
+last_verified: "2026-12-04"
+---
+
 # 03.5 · Muon: orthogonalized momentum for weight matrices
 
-<div class="callout key"><p><strong>Added 2026-10-18 by the weekly curriculum review</strong> (<a href="#/research/CHANGELOG">changelog</a>). This extends Module 3; nothing earlier is replaced. AdamW from <a href="#/lessons/module-03/lesson-02">03.2</a> is still the default optimizer of this course, still trains your GPT in Module 7, and still trains part of every model that uses Muon. This lesson adds a second optimizer that a growing number of large open-weight models use for their weight <em>matrices</em>, and it shows where its advantage is real and where it is not.</p></div>
+An optimizer changes a layer one weight at a time in memory. The next input feels all those changes together. Muon uses that observation to choose an update for each hidden weight matrix. We’ll follow one two-input layer from a proposed weight change to a predicted loss reduction, then see what that prediction is worth in an actual training run.
 
-<div class="prereq">
-<p><strong>Prerequisites:</strong> momentum as an EMA of gradients and the <code>SGD</code> class from <a href="#/lessons/module-03/lesson-01">03.1</a>; AdamW, decoupled weight decay and the "first Adam step is $\eta\,\operatorname{sign}(g)$" fact from <a href="#/lessons/module-03/lesson-02">03.2</a>; warmup and clipping from <a href="#/lessons/module-03/lesson-03">03.3</a> (the batch ramp of <a href="#/lessons/module-03/lesson-04">03.4</a> is not needed); matrix multiplication and gradients of a linear layer from <a href="#/lessons/module-02/lesson-03">02.3</a>. The singular value decomposition is <em>taught here</em> (section 2.1); you do not need it beforehand. Section 7 (MuonClip) uses attention logits $q\cdot k/\sqrt{d}$; read it after <a href="#/lessons/module-05/lesson-02">05.2</a> if you have not met attention yet.</p>
-<p><strong>You will learn:</strong> the SVD and the spectral norm, just enough to state Muon; why the update of a weight <em>matrix</em> should be measured by how much it can change the layer's output (the spectral norm), and that the steepest step under that norm is the orthogonal factor $UV^\top$ of the gradient; how <strong>Newton-Schulz</strong> iterations compute that factor with five matrix-multiply rounds and no SVD, worked by hand; Muon's full update rule and its learning-rate scaling; why embeddings, the LM head and 1-D parameters still go to AdamW; a from-scratch implementation in <code>llmre.optim.muon</code> that matches <code>torch.optim.Muon</code> exactly; the compute and memory cost; and what an independent, budget-matched benchmark says about when Muon actually wins.</p>
-<p><strong>Why this matters for ML:</strong> Muon started in the open NanoGPT speedrun (2024). Moonshot AI scaled it to a 16B MoE (Moonlight) and then to the 1-trillion-parameter Kimi K2. NVIDIA added it to Megatron Core, and PyTorch now ships <code>torch.optim.Muon</code>. A research engineer will meet it in training configs and papers, will be asked whether to switch, and needs to know both the mechanism and the evidence well enough to answer "it depends, and here is on what".</p>
-</div>
+You’ll need matrix multiplication, dot products, and the idea of a gradient. [Momentum](lesson-01.md) and [AdamW](lesson-02.md) explain the optimizer state used later. Sections 1–2 build the geometry from scratch. Section 3 explains how to compute the update cheaply enough to try it. Sections 6–7 compare measured gains. The attention-specific MuonClip example can wait until [lesson 05.2](../module-05/lesson-02.md).
 
-<div class="hw">
-<p><strong>Hardware track:</strong> CPU-only is enough. Tests (<code>tests/test_muon.py</code>) run in a few seconds. The experiment <code>experiments/muon_vs_adamw.py</code> trains 14 tiny GPTs (128-wide, 2 layers, 300 steps) and takes about 1.5 minutes on a 4-thread laptop CPU, under 1 GB RAM, 0 GPU-hours. Recommended: the same; a GPU changes the timing ratios (section 6) but not the method.</p>
-</div>
+**Hardware.** The hand calculations need only paper. The optional experiment trains small GPTs on CPU, uses under 1 GB of RAM in the reported setup, and takes about 1.5 minutes on a four-thread laptop CPU.
 
-## 1. Intuition: a weight matrix is not a bag of numbers
+## 1. What changes when a layer takes one step?
 
-Every optimizer so far treats a parameter tensor as a list of independent numbers. SGD (03.1) moves each number along its own gradient component. AdamW (03.2) also scales each number by its own running RMS. On the first step it moves every entry by exactly $\pm\eta$.
+Suppose two input features enter a linear layer $y=Wx$. Hold the input fixed and change the weights by $D$. The new output is $(W+D)x=Wx+Dx$. Subtract the old output and you get **$Dx$**. We can reason about the effect of the step without even knowing the old weights.
 
-A weight matrix $W$ of a linear layer $y = Wx$ is not a list of numbers. It is a **map**. What matters for the network is how much the map's *output* changes when you change $W$. Two updates with the same entry sizes can change outputs very differently:
+Imagine the gradient is $G=\begin{pmatrix}2&1\\1&2\end{pmatrix}$. For the moment take a step proportional to the negative gradient, $D=-G/3$. Try two inputs of the same length. One has features that move together, the other has features that oppose each other.
 
-- An update whose entries are all $\pm 1$ in the same sign pattern, like $\begin{pmatrix}1&1\\1&1\end{pmatrix}$, pushes every input in one shared direction. It has one large "stretch" and one of zero.
-- An update like $\begin{pmatrix}1&0\\0&1\end{pmatrix}$ changes every direction by the same amount.
+| Input | Multiply by $D$ | What the input experiences |
+|---|---|---|
+| $(1,1)^\top$ | $-(2+1,1+2)^\top/3=(-1,-1)^\top$ | Output change as long as the input |
+| $(1,-1)^\top$ | $-(2-1,1-2)^\top/3=(-1,1)^\top/3$ | Output change one third as long as the input |
 
-A commonly cited motivation for Muon is that gradients and momentum of transformer weight matrices look like the first kind: close to low-rank, with a few directions dominating and the rest tiny. Do not take this on trust: the implementation exercise has you measure the singular values of a real gradient of the course GPT. Muon's idea: **keep the directions of the momentum, but make every direction equally large.** Mathematically, replace the momentum matrix $M = U S V^\top$ by $U V^\top$. Directions the gradient barely uses get a full-size step, so they learn as fast as the dominant ones.
+Why divide by three? Imagine we allow an output change of at most one unit for **any unit-length input**. The first direction already uses that entire allowance. Tripling the learning rate to give the second direction a full step would make the first direction move three units. A single learning rate scales both directions together.
 
-<div class="callout key"><p>Muon = momentum-SGD whose update matrix is replaced by its nearest orthogonal matrix. Same singular directions, all singular values set to (about) 1. It needs one buffer per matrix (like SGD momentum, half of AdamW), and a few extra matrix multiplications per step.</p></div>
+Muon asks a different question. Could we keep the first direction’s step and use more of the allowance in the second direction? Try $D=-I$. Both inputs now get a full-length change. Even a mixture of the two stays within budget, because multiplying any vector by $-I$ preserves its length. This gives us a candidate. To decide whether it is a *better* step we still have to ask what the loss prefers.
+
+**What is being orthogonalized?** In training, Muon smooths the gradient over batches using momentum and reshapes that proposed update. The learned weight matrix $W$ remains free to stretch or shrink features. A gradient with a few dominant directions motivates this approach. Whether the weaker directions carry a useful signal is an empirical question. [Original Muon writeup](https://kellerjordan.github.io/posts/muon/)
 
 ## 2. Mathematics
 
 ### 2.1 The SVD and the spectral norm (the prerequisite)
+
+In the example, the straightforward coordinates for understanding the layer were “together” and “opposite.” Divide each of those vectors by $\sqrt{2}$ and they form an orthonormal basis. A general rectangular matrix can take an input direction to a *different* output direction, possibly in a space of a different dimension. The singular value decomposition (SVD) gives a pair of bases for describing that journey.
+
+Read $USV^\top x$ from right to left. $V^\top x$ finds the input’s component along each paired input direction by taking dot products. $S$ scales those components individually. $U$ assembles the output from the scaled components. For example, a unit of the “opposite” direction enters our $G$ with coordinates $(0,1)$ in that basis, keeps coordinates $(0,1)$ after scaling by $(3,1)$, and emerges along the “opposite” output direction. A unit of the “together” direction emerges three times as long.
 
 Any real $m \times n$ matrix $G$ can be written as
 
@@ -44,7 +63,7 @@ Read it as: $G$ takes the input direction $v_i$, stretches it by $\sigma_i$ and 
 - **Frobenius norm** $\lVert G\rVert_F = \sqrt{\sum_{jk} G_{jk}^2} = \sqrt{\sum_i \sigma_i^2}$. Always $\ge \sigma_1$.
 - **Nuclear norm** $\lVert G\rVert_* = \sum_i \sigma_i$.
 
-The **orthogonal (polar) factor** of $G$ is $\operatorname{orth}(G) = U V^\top$: same $u_i, v_i$, every $\sigma_i$ replaced by $1$.
+For a full-rank matrix, the **orthogonal (polar) factor** of $G$ is $\operatorname{orth}(G) = U V^\top$: same $u_i, v_i$, every $\sigma_i$ replaced by $1$.
 
 Tiny example. $G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$ has $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$ with $\sigma_1 = 3$ (since $G(1,1)^\top = 3(1,1)^\top$) and $v_2 = u_2 = \tfrac{1}{\sqrt2}(1,-1)$ with $\sigma_2 = 1$. So $\lVert G\rVert_{\mathrm{op}} = 3$, $\lVert G\rVert_F = \sqrt{4+1+1+4} = \sqrt{10} \approx 3.162 = \sqrt{3^2 + 1^2}$, $\lVert G\rVert_* = 4$, and $\operatorname{orth}(G) = u_1u_1^\top + u_2u_2^\top = I$.
 
@@ -60,7 +79,11 @@ For a small change $\Delta W$, the loss changes by about $\langle G, \Delta W\ra
 
 The third row is the one that fits a linear layer. For any input $x$, the output change is $\lVert \Delta W\, x\rVert \le \lVert\Delta W\rVert_{\mathrm{op}}\lVert x\rVert$, so the spectral norm is exactly "the most this step can change any output, per unit of input". Bernstein and Newhouse ([Old Optimizer, New Norm, arXiv 2409.20325](https://arxiv.org/abs/2409.20325)) work out this view: Adam without its EMAs is sign descent, and different layer types call for different norms.
 
-**Why $UV^\top$ is the answer (three lines).** Write $\langle G, \Delta W\rangle = \sum_i \sigma_i\, u_i^\top \Delta W\, v_i$. Each $\lvert u_i^\top \Delta W v_i\rvert \le \lVert\Delta W\rVert_{\mathrm{op}} \le \eta$, so $\langle G, \Delta W\rangle \ge -\eta \sum_i \sigma_i = -\eta \lVert G\rVert_*$. The choice $\Delta W = -\eta UV^\top$ gives $u_i^\top \Delta W v_i = -\eta$ for every $i$, so it reaches the bound.
+**Where the gain comes from.** Stay in the “together” and “opposite” bases. Suppose a candidate step moves distances $a$ and $b$ downhill along the two respective pairs of directions. The gradient values 3 and 1 tell us the predicted decrease is $3a+b$. The output-change budget of one allows $a$ and $b$ each to reach one. Indeed, an input with coordinates $(c,d)$ and $c^2+d^2=1$ gets a change of length $\sqrt{a^2c^2+b^2d^2}\le 1$ whenever $0\le a,b\le1$. There is no need to give up any of the first move to take the second one.
+
+The step $-G/3$ chooses $(a,b)=(1,1/3)$ and earns $3+1/3$. Exact orthogonalization chooses $(1,1)$ and earns $3+1$. **The extra $2/3$ comes entirely from the second direction.** These are predictions from the local slope. With a budget of $0.01$, the predicted decreases become $0.0333$ and $0.0400$. Curvature determines how closely the actual losses follow them.
+
+**Why the reasoning works in any dimension.** The scalar $u_i^\top\Delta W v_i$ measures one part of the output change: feed the layer the unit input $v_i$, then take the dot product of its change with the output direction $u_i$. Its magnitude can never exceed the length of the whole change.  Write $\langle G, \Delta W\rangle = \sum_i \sigma_i\, u_i^\top \Delta W\, v_i$. Each $\lvert u_i^\top \Delta W v_i\rvert \le \lVert\Delta W\rVert_{\mathrm{op}} \le \eta$, so $\langle G, \Delta W\rangle \ge -\eta \sum_i \sigma_i = -\eta \lVert G\rVert_*$. The choice $\Delta W = -\eta UV^\top$ gives $u_i^\top \Delta W v_i = -\eta$ for every $i$, so it reaches the bound.
 
 **Numbers.** Take $G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$ and allow spectral size $1$:
 
@@ -86,11 +109,13 @@ $$
 - $\mu$ — momentum, $0.95$ by default; $\eta$ — learning rate; $\lambda$ — weight decay (the same decoupled decay as AdamW).
 - $s(A, B)$ — a shape-dependent scale. Keller Jordan's original choice is $\sqrt{\max(1, A/B)}$. Moonlight's choice ([arXiv 2502.16982](https://arxiv.org/abs/2502.16982)) is $0.2\sqrt{\max(A, B)}$, explained next.
 
+**Follow one update into the weights.** Start with $W_0=I$, an empty momentum buffer, and the same $G$ as above. Choose $\mu=0.9$, $\eta=0.01$, no decay and the original square-matrix scale $s=1$. The buffer stores $0.1G$. The Nesterov blend gives $0.1G+0.9(0.1G)=0.19G$. Its stretches are $0.57$ and $0.19$, still in the ratio $3:1$. Exact orthogonalization changes both to one, giving $O=I$. Subtract $0.01I$ and the new weight is $0.99I$. The buffer still holds $0.1G$ for the next batch. Section 3 replaces only the calculation of $O$ with an approximation.
+
 The EMA form $(1-\mu)$ differs from 03.1's $v \leftarrow \mu v + g$ only by the constant factor $1-\mu$. Orthogonalization ignores constant factors ($\operatorname{orth}(cM) = \operatorname{orth}(M)$ for $c > 0$), so the two give the same Muon step.
 
 **Why $0.2\sqrt{\max(A,B)}$.** An orthogonal $A \times B$ matrix has $\min(A,B)$ singular values equal to 1, so $\lVert O\rVert_F^2 = \min(A,B)$ and its RMS entry is $\sqrt{\min(A,B)/(AB)} = 1/\sqrt{\max(A,B)}$. Example: $A = 64$, $B = 256$: RMS $= 1/16 = 0.0625$. Multiplying by $0.2\sqrt{256} = 3.2$ gives RMS $0.2$, about the RMS of a typical AdamW update. With this scale Moonshot reused AdamW's learning rate and weight decay and needed no new tuning **(company claim; Moonlight report)**.
 
-<div class="callout warn"><p><strong>Muon is only for hidden weight matrices.</strong> Biases and norm gains are 1-D, so there is nothing to orthogonalize. The token embedding is a lookup table whose input is a one-hot vector, so the natural size of its update is per row (per token), not the spectral norm of the whole table; orthogonalizing would push a rare token's row, whose momentum has decayed to almost nothing, as hard as a frequent token's. The LM head is an output classifier. In both cases the Muon README and every published Muon run keep AdamW, and the reason given is mainly empirical: it works better. All of these stay on AdamW. Every published Muon run is therefore a <em>hybrid</em>: Muon for the transformer's 2-D hidden weights, AdamW for the rest. <code>split_params_for_muon</code> and <code>MuonWithAuxAdamW</code> in the code below do this split.</p></div>
+**Which parameters get this update?** For a hidden linear layer, many input features can combine in one output. An embedding lookup instead selects a single row. The course recipe uses Muon for hidden weight matrices and AdamW for embeddings, the output classifier, biases and normalization gains. The embedding and LM head share one parameter in this GPT, so the hybrid assigns it to AdamW once.
 
 ## 3. Newton-Schulz: orthogonalize without an SVD
 
@@ -102,7 +127,7 @@ Let $X = U S V^\top$. Then $X X^\top X = U S V^\top V S U^\top U S V^\top = U S^
 
 $$a X + b\,(XX^\top) X + c\,(XX^\top)^2 X = U\, p(S)\, V^\top.$$
 
-The singular vectors stay the same; **each singular value goes through $p$ separately**. If we repeat a $p$ that pushes every value in $(0, 1]$ towards 1, we converge to $U V^\top$. First divide by $\lVert X\rVert_F$, which is $\ge \sigma_1$, so all singular values start in $(0, 1]$.
+The singular vectors stay the same; **each singular value goes through $p$ separately**. If we repeat a $p$ that pushes every value in $(0, 1]$ towards 1, we converge to $U V^\top$. First divide by $\lVert X\rVert_F$, which is $\ge \sigma_1$, so all singular values start in $[0, 1]$. An exactly zero value stays zero because $p(0)=0$. For rank-deficient momentum the loss model is indifferent to motion in a zero direction. The polynomial leaves it alone, while a full thin-SVD product can choose an arbitrary completion there.
 
 The classical choice is the cubic $p(x) = 1.5x - 0.5x^3$. It has $p(1) = 1$ and $p'(1) = 0$, so it converges fast near 1. Near 0, though, it only multiplies by 1.5 per step.
 
@@ -125,7 +150,9 @@ Muon uses $p(x) = 3.4445x - 4.7750x^3 + 2.0315x^5$. Its slope at zero is $3.4445
 | $\sigma_1$ | 0.949 | 0.752 | 1.048 | 0.682 | 1.134 | 0.753 |
 | $\sigma_2$ | 0.316 | 0.945 | 0.757 | 1.041 | 0.682 | 1.134 |
 
-After 5 steps every singular value of a random matrix lies roughly in $[0.68, 1.13]$ (the test checks a band around 1). The PyTorch source comments that this does not hurt model quality compared with exact $UV^\top$. What matters is that *no* direction stays tiny. Exactly equal values are not needed.
+Follow the two rows before reading the final column. One stretch starts three times the other. After one round the smaller stretch has overtaken the larger one. After five rounds both have comparable size. Their directions are still the original two directions, even when their ordering by size swaps. This is the computational payoff: a matrix multiply updates every stretch in its own direction without explicitly finding either basis.
+
+The final range in this table is specific to this example. A normalized stretch of $10^{-6}$ grows to only about $3.4445^5\times10^{-6}\approx0.000485$ in five rounds. A finite number of rounds can amplify a weak direction while still leaving it small.
 
 Each step costs three matmuls, written as $A = XX^\top$, $B = bA + cA^2$, $X \leftarrow aX + BX$. The iteration works on the wide orientation (rows $\le$ columns, transposing if needed) so that $A$ is the small $r\times r$ Gram matrix.
 
@@ -181,7 +208,7 @@ class Muon:
 
 Tests in `code/tests/test_muon.py`: cubic convergence to the SVD answer; the quintic band and unchanged singular vectors; the hand example of section 3.2; step-for-step equality with `torch.optim.Muon` (Nesterov on/off, two lr scalings); the **reduction test**: for a $1 \times n$ matrix the only singular direction is $m/\lVert m\rVert$, so exact Muon is momentum-SGD with a normalized step; the parameter split on the course GPT (tied `wte`/`lm_head` to AdamW, once); and a hybrid training smoke test.
 
-<div class="callout pt"><p><strong>What <code>torch.optim.Muon</code> does.</strong> The same algorithm: an EMA momentum buffer via <code>lerp_</code>, the Nesterov blend, five quintic Newton-Schulz steps in bfloat16 with Keller Jordan's coefficients, decoupled weight decay with the unscaled lr, and an <code>adjust_lr_fn</code> of <code>"original"</code>, <code>"match_rms_adamw"</code> or <code>"spectral_unclamped"</code>. It refuses non-2-D parameters, so you build a second AdamW for the rest. It has no fused or multi-tensor path yet. At scale the extra work is distributing Newton-Schulz across GPUs, which is a framework feature (section 6), not part of the optimizer math.</p></div>
+**What `torch.optim.Muon` does.** The same algorithm: an EMA momentum buffer via `lerp_`, the Nesterov blend, five quintic Newton-Schulz steps in bfloat16 with Keller Jordan's coefficients, decoupled weight decay with the unscaled lr, and an `adjust_lr_fn` of `"original"`, `"match_rms_adamw"` or `"spectral_unclamped"`. It refuses non-2-D parameters, so you build a second AdamW for the rest. It has no fused or multi-tensor path yet. At scale the extra work is distributing Newton-Schulz across GPUs, which is a framework feature (section 6), not part of the optimizer math.
 
 ## 6. Cost: compute, memory, and where the time goes
 
@@ -212,7 +239,11 @@ It trains the course GPT ($C = 128$, 2 layers, byte vocabulary, $16 \times 64$ t
 | Muon + AdamW | 0.02 | **1.90** | 23.5 | 33% |
 | AdamW, **same wall-clock** (407 steps) | $10^{-3}$ | 2.21 | — | — |
 
-Expected observations: at equal steps Muon is clearly ahead; the optimizer takes about a third of each step (section 6 predicts Newton-Schulz FLOPs around half of the layer FLOPs on this toy); and giving AdamW the extra time closes only part of the gap *here*. Exact numbers depend on your CPU. With the auxiliary AdamW lr set to $10^{-3}$, the same as AdamW-only, Muon still reaches about 1.92, so the gap is not caused by the embedding learning rate.
+**Read the table as two experiments.** Each step processes $16\times64=1{,}024$ tokens. After 300 steps, both runs have seen 307,200 tokens. On that budget the hybrid has a validation loss lower by $2.41-1.90=0.51$. That answers “what did we get from the same data?”
+
+Now price the extra matrix multiplies. The hybrid used about $300\times23.5$ ms, or 7.05 seconds. At 17.3 ms per step AdamW fits about 407 steps into that time. Read the third row: the gap shrinks to $2.21-1.90=0.31$. This run favored the hybrid on both budgets. Another workload can reverse the time result.
+
+For a decision on your hardware, choose a target validation loss both runs reach. If the hybrid costs $23.5/17.3\approx1.36$ times as much per step, it needs fewer than $1/1.36\approx74\%$ as many steps to reach that target sooner. Record when each run crosses the target. An endpoint loss alone cannot tell you the crossing time.
 
 ## 7. At scale: what the evidence says
 
@@ -232,9 +263,9 @@ Expected observations: at equal steps Muon is clearly ahead; the optimizer takes
 - With a restricted tuning budget, Muon showed higher expected regret, i.e. it was less forgiving of a poor configuration.
 - The authors state that small models with reference kernels do not settle the ranking for large models or optimized implementations.
 
-Read the two halves together: **Muon reliably gets more out of each token; whether it gets more out of each second depends on how well its overhead is amortized.** At frontier scale with a distributed implementation the overhead is a few percent (NVIDIA's numbers). On a small model with a single-GPU reference implementation it can cancel the gain. Our CPU toy happened to stay ahead at equal time; the paper's language runs did not. Both are honest results for their own setup. That is why you measure on your own workload.
+Read the two halves together: **Muon achieved lower loss at equal data in these comparisons. Its extra cost per step changed the equal-time ranking on the language benchmark.** At frontier scale with a distributed implementation the overhead is a few percent (NVIDIA's numbers). On a small model with a single-GPU reference implementation it can cancel the gain. Our CPU toy happened to stay ahead at equal time; the paper's language runs did not. Both are honest results for their own setup. That is why you measure on your own workload.
 
-<div class="callout key"><p><strong>When to still use plain AdamW.</strong> Small models with small batches, where Newton-Schulz is a large share of the step; fine-tuning a model that was pretrained with AdamW, where its existing recipe is known to work; a tight tuning budget, where AdamW's known defaults are safer; and everything that is not a hidden matrix, in every setup.</p></div>
+**When to still use plain AdamW.** Small models with small batches, where Newton-Schulz is a large share of the step; fine-tuning a model that was pretrained with AdamW, where its existing recipe is known to work; a tight tuning budget, where AdamW's known defaults are safer; and everything that is not a hidden matrix, in every setup.
 
 **Documented vs inferred.** *Publicly documented:* the Muon algorithm and coefficients (the Muon repository, `torch.optim.Muon`); Moonlight's scaling changes and reported efficiency; Kimi K2's MuonClip and QK-Clip formula; NVIDIA's throughput table; the benchmark paper's numbers and caveats. *Reasonable industry practice:* the Muon/AdamW parameter split; bf16 Newton-Schulz; distributing Newton-Schulz across data-parallel ranks at scale. *Inference:* that Muon's data-efficiency advantage persists at every frontier scale for every architecture. Each lab reports its own runs, and no independent large-scale replication exists yet.
 
@@ -272,7 +303,7 @@ Add the **cubic** variant as an option to the experiment script: train with `ns_
 
 <details><summary>Expected observation</summary>
 
-The singular values fall off steeply: the first few hold most of the squared Frobenius norm. After 5 quintic steps they all sit near 1. The cubic at 5 steps leaves the small ones well below 1 (section 3.2), so it behaves more like an under-orthogonalized step. The cubic at 10 steps is close to exact but costs twice as many matmuls. Typically the loss is about the same as with the quintic, which is the reason the inexact quintic is used.
+The singular values fall off steeply: the first few hold most of the squared Frobenius norm. Measure how much the spread narrows after five quintic steps. Very small values can remain small. The cubic at 5 steps leaves the small ones well below 1 (section 3.2), so it behaves more like an under-orthogonalized step. The cubic at 10 steps is close to exact but costs twice as many matmuls. Typically the loss is about the same as with the quintic, which is the reason the inexact quintic is used.
 
 </details>
 
@@ -282,7 +313,7 @@ A colleague switches a GPT training run from AdamW to `torch.optim.Muon(model.pa
 
 <details><summary>Solution</summary>
 
-(1) A `(1, n)` matrix has one singular direction, so its "orthogonalized" update is $m/\lVert m\rVert$: every bias and gain now moves by a fixed total length of $\eta\, s(A,B)$ per step, however small its gradient. That is normalized SGD, not anything Muon is designed for. Those parameters belong to AdamW. (2) The `(V, C)` embedding gets a sparse gradient: only rows of tokens in the batch are non-zero, and rare tokens' rows only carry slowly decaying momentum. Orthogonalization sets every singular value to about 1, so those weak directions, including stale rare-token rows, are pushed as hard as the strong ones. It is also the LM head, where per-entry (AdamW) scaling is the documented practice. Fix: `muon, rest = split_params_for_muon(model)`, Muon on `muon`, AdamW on `rest` (or `MuonWithAuxAdamW`).
+Reshaping a vector creates a matrix with one singular value. Exact orthogonalization turns a nonzero vector into a unit vector, changing how the bias or gain is trained. The tied matrix serves both token lookup and output classification. Its classifier gradient can reach every vocabulary row, even when the corresponding token never appears as an input. Singular directions can mix many rows, so a drifting row alone cannot diagnose a cause. Restore the recipe with `split_params_for_muon(model)` or `MuonWithAuxAdamW`.
 
 </details>
 
@@ -293,7 +324,7 @@ A colleague switches a GPT training run from AdamW to `torch.optim.Muon(model.pa
 - **Orthogonalizing the gradient instead of the momentum.** Momentum comes first. Orthogonalize-then-average gives a different and worse optimizer.
 - **Fused QKV matrices.** Our GPT's `c_attn` is one `(3C, C)` matrix, so Muon orthogonalizes Q, K and V *together*. Many implementations split it and orthogonalize Q, K and V separately. Neither is wrong, but they are different optimizers. Say which one you used.
 - **Judging by steps alone.** Report loss against tokens *and* against wall-clock time, as the benchmark paper does. Muon can win the first and lose the second.
-- **Expecting exact orthogonality.** The quintic's singular values sit in roughly $[0.7, 1.1]$. Testing `O @ O.T == I` against the default iteration will fail. Use `orthogonalize_svd` or the cubic for exact checks.
+- **Expecting exact orthogonality.** Five quintic rounds produce an approximation whose accuracy depends on the starting spectrum. Testing `O @ O.T == I` against the default iteration will fail. Use `orthogonalize_svd` or the cubic for exact checks.
 
 ## What to read / what to skip
 
@@ -310,54 +341,10 @@ Implement **QK-Clip** for the course's `CausalSelfAttention`: during the forward
 
 ## Research connection
 
-<div class="callout paper"><p><strong>Muon: An optimizer for hidden layers in neural networks</strong> — Jordan, Jin, Boza, You, Cesista, Newhouse, Bernstein, 2024 (<a href="https://github.com/KellerJordan/Muon">repository and writeup</a>). <strong>Old Optimizer, New Norm</strong> — Bernstein &amp; Newhouse, 2024, <a href="https://arxiv.org/abs/2409.20325">arXiv 2409.20325</a>. <strong>Muon is Scalable for LLM Training</strong> — Liu, Su et al. (Moonshot AI), 2025, <a href="https://arxiv.org/abs/2502.16982">arXiv 2502.16982</a>. <strong>Kimi K2: Open Agentic Intelligence</strong> — Kimi Team, 2025, <a href="https://arxiv.org/abs/2507.20534">arXiv 2507.20534</a> (MuonClip). <strong>When Does Muon Actually Win? A Paired Data-, Time-, and Tuning-Budget Benchmark</strong> — Akhtar, Nounou, Mansouri, Nounou, 2026, <a href="https://arxiv.org/abs/2610.21555">arXiv 2610.21555</a>. Open directions: the optimizer still changes quickly (newer Muon variants appear in the speedrun records, and a 2026 preprint, <a href="https://arxiv.org/abs/2610.20256">Long-Horizon RL Needs Muon</a>, uses it for agentic RL), so treat specific variants as research, not standard practice.</p></div>
-
-## Check yourself
-
-<details><summary>What does Muon do to the singular values and singular vectors of the momentum matrix?</summary>
-
-It keeps the singular vectors ($U$, $V$) and sets every non-zero singular value to about 1 (exactly 1 for $UV^\top$; roughly $0.7$–$1.1$ with the five-step quintic). Directions the gradient barely used get the same step size as the dominant ones.
-
-</details>
-
-<details><summary>Why does $aX + b(XX^\top)X + c(XX^\top)^2X$ leave the singular vectors unchanged?</summary>
-
-With $X = USV^\top$, $(XX^\top)X = US^3V^\top$ and $(XX^\top)^2X = US^5V^\top$ because $U^\top U = V^\top V = I$. The sum is $U(aS + bS^3 + cS^5)V^\top$: same $U$ and $V$, with the polynomial applied to each singular value.
-
-</details>
-
-<details><summary>Why divide by the Frobenius norm before iterating, and not by the spectral norm?</summary>
-
-The polynomial is designed for singular values in $(0, 1]$, so the largest must be at most 1. The spectral norm would be exact, but it needs an SVD or a power iteration. The Frobenius norm is one cheap reduction and is always $\ge \sigma_1$, so dividing by it is safe. The cost is that small singular values start even smaller, which the large slope at 0 handles.
-
-</details>
-
-<details><summary>Under which norm is $\operatorname{sign}(G)$ the steepest step, and under which is $UV^\top$? Why is the second one natural for a linear layer?</summary>
-
-$\operatorname{sign}(G)$ is steepest under the max-entry norm, $UV^\top$ under the spectral norm. The spectral norm bounds how much the layer's output can change for any input, $\lVert\Delta W x\rVert \le \lVert\Delta W\rVert_{\mathrm{op}}\lVert x\rVert$, which is what we want to control when we take a step.
-
-</details>
-
-<details><summary>A $4096 \times 4096$ matrix, 5 Newton-Schulz steps, per-GPU batch of 8192 tokens under plain data parallel. Roughly what fraction of that layer's training FLOPs does Newton-Schulz add? What does a layer-wise distributed optimizer on 64 ranks change?</summary>
-
-$5d/N = 5 \cdot 4096/8192 = 2.5$, i.e. Newton-Schulz costs 2.5 times the layer's forward+backward. That is far too much. With a layer-wise distributed optimizer each matrix is orthogonalized by one rank instead of all 64, so the per-GPU cost drops by 64× to about $2.5/64 \approx 4\%$. Larger per-step batches reduce it further.
-
-</details>
-
-<details><summary>What does QK-Clip do when a head's maximum logit is 250 and $\tau = 100$?</summary>
-
-$\gamma = 100/250 = 0.4$. That head's $W_q$ and $W_k$ are each multiplied by $\sqrt{0.4} \approx 0.632$, so its logits scale by $0.4$ and the maximum drops to about 100. Other heads are untouched. It happens after the optimizer step and does not change the gradient.
-
-</details>
-
-<details><summary>The benchmark paper finds Muon better at equal data but AdamW better at equal time on small language models. Which result would you expect to change at frontier scale, and why?</summary>
-
-The equal-time result. Muon's data efficiency is a property of the update direction. Its time overhead is $\propto 5d/N$ per replica and depends on the implementation. Frontier runs have large batches and distribute Newton-Schulz across ranks, which brings it down to a few percent (NVIDIA's measurement). Then the data-efficiency advantage, if it holds at that scale, also shows up in time. Whether it holds is what each lab reports for its own runs; independent large-scale replications are still missing.
-
-</details>
+**Muon: An optimizer for hidden layers in neural networks** — Jordan, Jin, Boza, You, Cesista, Newhouse, Bernstein, 2024 ([repository and writeup](https://github.com/KellerJordan/Muon)). **Old Optimizer, New Norm** — Bernstein & Newhouse, 2024, [arXiv 2409.20325](https://arxiv.org/abs/2409.20325). **Muon is Scalable for LLM Training** — Liu, Su et al. (Moonshot AI), 2025, [arXiv 2502.16982](https://arxiv.org/abs/2502.16982). **Kimi K2: Open Agentic Intelligence** — Kimi Team, 2025, [arXiv 2507.20534](https://arxiv.org/abs/2507.20534) (MuonClip). **When Does Muon Actually Win? A Paired Data-, Time-, and Tuning-Budget Benchmark** — Akhtar, Nounou, Mansouri, Nounou, 2026, [arXiv 2610.21555](https://arxiv.org/abs/2610.21555). Open directions: the optimizer still changes quickly (newer Muon variants appear in the speedrun records, and a 2026 preprint, [Long-Horizon RL Needs Muon](https://arxiv.org/abs/2610.20256), uses it for agentic RL), so treat specific variants as research, not standard practice.
 
 ## Next
 
 You now have three optimizers for one job: SGD with momentum (03.1), AdamW with its per-entry scaling (03.2), and Muon, which scales the whole matrix through its singular values (this lesson), together with the schedules and clipping that wrap all of them (03.3). The rest of the course trains with AdamW. Muon is an option you can now evaluate on your own runs, with both token-matched and time-matched comparisons. The next module turns to how text becomes the numbers the model consumes: **tokenization**.
 
-Continue to [04.1 · Characters, bytes, Unicode, the vocab problem](lessons/module-04/lesson-01.md).
+Continue to [04.1 · Characters, bytes, Unicode, the vocab problem](../module-04/lesson-01.md).
