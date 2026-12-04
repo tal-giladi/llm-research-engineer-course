@@ -430,6 +430,45 @@ def speculative_accept(p, q, draft, generator=None, greedy=False):
 
 It returns how many drafts were accepted and the one extra token (correction or bonus).
 
+**The inputs** (section 5 explains each one):
+
+- `p`: the target's probabilities, shape $(k+1,\ V)$. Row `p[i]` is $p_{i+1}$ from section 3.1 (Python counts from 0, the math from 1). The last row `p[k]` is the bonus position.
+- `q`: the draft's probabilities, shape $(k,\ V)$. Row `q[i]` is the distribution draft `i` was sampled from.
+- `draft`: the proposed token ids, shape $(k,)$.
+- `generator`: an optional `torch.Generator`, a seeded random-number source. Passing the same seeded generator makes every random draw repeat exactly, which is what lets the tests check the results.
+- `greedy`: `True` for greedy decoding, `False` for sampling.
+
+**Line by line:**
+
+- **`k = draft.numel()`**. `numel()` means "number of elements": it multiplies all the dimensions of a tensor together. `draft` has shape $(k,)$, a single dimension, so `numel()` is just its length: how many tokens the draft proposed, $\gamma$ in the math. For example, a `draft` of `tensor([0, 1, 2])` gives `k = 3`. Here it is the same as `len(draft)` or `draft.shape[0]`. The function reads `k` from the input rather than taking it as a parameter, so it cannot disagree with the number of drafts actually passed in.
+- **`for i in range(k):`** walks the drafts left to right, $i = 0, 1, \dots, k-1$.
+- **`x = int(draft[i])`** takes draft `i` as a plain Python integer, the token id, so it can index a row: `p[i, x]` is $p_{i+1}(x_{i+1})$, the target's probability for exactly the token the draft picked.
+- **Greedy branch.** `p[i].argmax()` is the target's top token at this position. If the draft matches it, `continue` (accept, move to the next draft). Otherwise `return i, <target's top token>`: keep the first `i` drafts and emit the target's choice as the correction. `return` ends the loop, which is how all later drafts are discarded.
+- **`r = torch.rand((), generator=generator)`** draws one random number between 0 and 1. The `()` is the shape: an empty shape means a single number (a 0-dimensional tensor), not a vector. This is $r \sim \mathcal{U}(0,1)$.
+- **`if float(r) < min(1.0, float(p[i, x]) / max(float(q[i, x]), 1e-30)):`** is the acceptance test $r < \min\big(1,\ p(x)/q(x)\big)$ from section 3.1. The `max(..., 1e-30)` only prevents a division by zero; a sampled token always has $q(x) > 0$, so it never changes the result. `continue` means "accepted, check the next draft".
+- **`resid = residual_distribution(p[i], q[i])`**: the draft was rejected, so build the residual $\max(0,\ p - q)$ normalized to sum to 1 (section 3.1, step 4). Its code is two lines: `torch.clamp(p - q, min=0.0)` sets negative entries to 0, then it divides by the sum.
+- **`return i, int(torch.multinomial(resid, 1, generator=generator))`**. `torch.multinomial(probs, 1)` samples **one** index, picking index $x$ with probability `probs[x]`. So this keeps the first `i` drafts and returns one replacement drawn from the residual.
+- **After the loop**, every draft was accepted. `return k, ...` keeps all `k` drafts and samples the bonus token from the last row `p[k]` (or takes its argmax when greedy).
+
+**Traced by hand.** Use the section 3.1 numbers for both positions, $V = 3$ (tokens 0, 1, 2), and two drafts:
+
+```python
+p = torch.tensor([[0.5, 0.3, 0.2],   # target at draft 0's position
+                  [0.5, 0.3, 0.2],   # target at draft 1's position
+                  [0.1, 0.1, 0.8]])  # bonus position
+q = torch.tensor([[0.2, 0.6, 0.2],
+                  [0.2, 0.6, 0.2]])
+draft = torch.tensor([0, 1])
+```
+
+1. `k = draft.numel()` is `2`.
+2. `i = 0`, `x = 0`. Threshold $\min(1,\ 0.5/0.2) = 1$. Every `r` is below 1, so draft 0 is accepted.
+3. `i = 1`, `x = 1`. Threshold $\min(1,\ 0.3/0.6) = 0.5$. Say `r = 0.81`: not below 0.5, so draft 1 is rejected.
+4. `resid` $= \max(0,\ [0.5, 0.3, 0.2] - [0.2, 0.6, 0.2]) = [0.3, 0, 0]$, normalized to $[1, 0, 0]$. `multinomial` can only return `0`.
+5. The function returns `(1, 0)`: keep 1 draft (token 0), then append token 0. The bonus row `p[2]` is never used.
+
+If `r` had been `0.42` in step 3, draft 1 would also be accepted, the loop would finish, and the function would return `(2, b)`, with the bonus token `b` sampled from `[0.1, 0.1, 0.8]` (token 2 most of the time).
+
 ### 6.2 The generation loop, and where the cache comes in
 
 `speculative_generate(target, draft_model, idx, max_new_tokens, k)` runs rounds:
