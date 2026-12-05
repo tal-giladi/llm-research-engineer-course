@@ -97,7 +97,7 @@ python course.py struggle 05.2 "note"
 <details>
 <summary><b>4 · Tokenization & data representation</b> — 3/3</summary>
 
-- [x] ✅ ②💻 [04.1 Characters, bytes, Unicode, the vocab problem](lessons/module-04/lesson-01.md)
+- [x] ✅ ③💻 [04.1 Characters, bytes, Unicode, the vocab problem](lessons/module-04/lesson-01.md)
 - [x] ✅ ②💻 [04.2 Byte-Pair Encoding from scratch](lessons/module-04/lesson-02.md)
 - [x] ✅ ②💻 [04.3 Special tokens, packing, data loading](lessons/module-04/lesson-03.md)
 
@@ -301,6 +301,7 @@ python course.py struggle 05.2 "note"
 
 ## Recent activity
 
+- 2026-12-05 — pass 3 04.1
 - 2026-12-05 — pass 2 09.1
 - 2026-12-05 — pass 2 08.5
 - 2026-12-04 — note 03.5
@@ -315,4 +316,3 @@ python course.py struggle 05.2 "note"
 - 2026-12-02 — completed 16.2
 - 2026-12-02 — pass 3 for 15 completed lessons before 03.4
 - 2026-12-02 — pass 2 for 32 completed lessons before 08.5
-- 2026-12-02 — put 59 old lessons on the 4-pass schedule (pass 1 = today)
