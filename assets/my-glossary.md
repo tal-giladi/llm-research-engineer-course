@@ -19,3 +19,5 @@ Basic definitions in my own words.
 **Gradient clipping** — if the whole gradient's norm is above a limit, scale it down to that limit, so one bad batch can't make a giant update.
 
 **Gradient accumulation** — run several micro-batches, adding up their gradients, before one optimizer step, to get a big effective batch on limited memory. Accumulation combines work done over time on each worker. Data parallelism combines work done across workers. In both cases, `optimizer.step()` runs only after the intended combined gradient is ready.
+
+**ZeRO-1** — in data parallelism, split the optimizer state (like Adam's moments) across the W GPUs instead of copying it to each one, so each GPU stores and updates only its own 1/W slice and then shares the updated weights with the others.
