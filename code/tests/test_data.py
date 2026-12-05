@@ -9,7 +9,15 @@ from __future__ import annotations
 
 import torch
 
-from llmre.data.loader import get_batch, pack_documents
+import numpy as np
+import pytest
+
+from llmre.data.loader import (
+    get_batch,
+    get_batch_memmap,
+    pack_documents,
+    write_token_file,
+)
 
 
 def test_pack_documents_inserts_eot():
@@ -51,3 +59,32 @@ def test_get_batch_rejects_too_short_data():
         pass
     else:
         raise AssertionError("expected ValueError when block_size >= len(data)")
+
+
+def _toy_encode(text: str) -> list[int]:
+    return [ord(c) for c in text]
+
+
+def test_write_token_file_matches_pack_documents(tmp_path):
+    docs = ["abc", "de", "fghij"]
+    path = tmp_path / "train.bin"
+    n = write_token_file(iter(docs), _toy_encode, eot_id=0, path=str(path), flush_every=4)
+    on_disk = np.memmap(path, dtype=np.uint16, mode="r")
+    expected = pack_documents([_toy_encode(d) for d in docs], eot_id=0)
+    assert n == len(expected)
+    assert on_disk.tolist() == expected.tolist()
+
+
+def test_write_token_file_rejects_ids_too_large_for_dtype(tmp_path):
+    with pytest.raises(ValueError):
+        write_token_file(["x"], lambda s: [70_000], eot_id=0, path=str(tmp_path / "a.bin"))
+
+
+def test_get_batch_memmap_shift(tmp_path):
+    path = tmp_path / "train.bin"
+    np.arange(200, dtype=np.uint16).tofile(path)
+    x, y = get_batch_memmap(str(path), block_size=8, batch_size=4)
+    assert x.shape == (4, 8) and y.shape == (4, 8)
+    assert x.dtype == torch.long
+    assert torch.equal(x[:, 1:], y[:, :-1])
+    assert torch.equal(y, x + 1)

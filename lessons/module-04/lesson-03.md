@@ -83,7 +83,85 @@ integer index type.
 you stream documents through the tokenizer and write the ids straight to a memory-mapped
 <code>uint16</code> file on disk (a vocab under 65536 fits in 16 bits), then <code>np.memmap</code>
 it at training time so the OS pages in only the windows you touch. The logic is identical to the
-toy above; only the storage changes.</p></div>
+toy above; only the storage changes. The real code is next.</p></div>
+
+### At real scale: stream to disk, then memmap
+
+Two functions from `code/src/llmre/data/loader.py`. The first is `pack_documents` with a file
+instead of a list. It holds at most `flush_every` ids in RAM, so a 100 GB corpus needs no more
+memory than a 1 MB one:
+
+```python
+import numpy as np
+
+def write_token_file(docs, encode, eot_id, path, dtype=np.uint16, flush_every=1_000_000):
+    max_id = int(np.iinfo(dtype).max)          # 65535 for uint16
+    buf, total = [], 0
+
+    def flush(f):
+        arr = np.asarray(buf, dtype=np.int64)
+        if arr.size and (arr.min() < 0 or arr.max() > max_id):
+            raise ValueError("token id out of range for dtype")
+        arr.astype(dtype).tofile(f)             # append raw bytes, no header
+        n = len(buf); buf.clear(); return n
+
+    with open(path, "wb") as f:
+        for doc in docs:                        # docs is any iterator: one document at a time
+            buf.extend(encode(doc))
+            buf.append(eot_id)
+            if len(buf) >= flush_every:
+                total += flush(f)
+        total += flush(f)
+    return total
+```
+
+`docs` is a generator, never a list, for example lines read from files one by one, or
+`datasets.load_dataset(..., streaming=True)`. The file is just the packed stream as 2-byte
+integers: 1 billion tokens is 2 GB on disk. The range check matters: GPT-2's 50,257 ids fit in
+`uint16`, but Llama 3's 128,256 do not, and `astype(np.uint16)` would silently wrap 70,000 to
+4,464. For a vocabulary above 65,535 pass `dtype=np.uint32`.
+
+The second is `get_batch` reading from that file:
+
+```python
+def get_batch_memmap(path, block_size, batch_size, device="cpu", dtype=np.uint16):
+    data = np.memmap(path, dtype=dtype, mode="r")   # maps the file, reads nothing yet
+    ix = torch.randint(0, len(data) - block_size, (batch_size,)).tolist()
+    x = torch.stack([torch.from_numpy(data[i : i + block_size].astype(np.int64)) for i in ix])
+    y = torch.stack([torch.from_numpy(data[i + 1 : i + 1 + block_size].astype(np.int64)) for i in ix])
+    if device.startswith("cuda"):
+        return (x.pin_memory().to(device, non_blocking=True),
+                y.pin_memory().to(device, non_blocking=True))
+    return x.to(device), y.to(device)
+```
+
+Same `ix` and same one-step shift as before. What changes:
+
+- `np.memmap` maps the file into the process's address space. Slicing `data[i : i+T]` makes the
+  OS read only the 4 KB disk pages that hold those `T` tokens. A batch of `B=32, T=1024` touches
+  about 64 KB of a file that may be hundreds of GB.
+- `.astype(np.int64)` turns the 2-byte ids into `long`, because the embedding lookup needs
+  `torch.long` indices. Shapes are unchanged: `x`, `y` are `(B, T)`, `long`.
+- The memmap is reopened on every call. This is the pattern nanoGPT uses: a long-lived memmap
+  object keeps references to every page it has read, and its memory use grows over training.
+- `pin_memory()` copies the batch into page-locked RAM, which the GPU can read directly, so
+  `non_blocking=True` lets the copy overlap with GPU work instead of stalling the step.
+
+Usage, with the BPE tokenizer from [04.2](lesson-02.md):
+
+```python
+from pathlib import Path
+
+def read_docs(folder):
+    for p in sorted(Path(folder).glob("*.txt")):
+        yield p.read_text(encoding="utf-8")
+
+write_token_file(read_docs("corpus/"), tok.encode, eot_id=tok.vocab_size, path="train.bin")
+x, y = get_batch_memmap("train.bin", block_size=256, batch_size=32, device="cuda")
+```
+
+The tests in `code/tests/test_data.py` check that the file has the same ids as
+`pack_documents`, that an id too large for `uint16` raises, and that `y` is `x` shifted by one.
 
 <div class="callout key"><p><strong>Pretraining packing vs SFT packing: two differences, and one of them is changing.</strong></p>
 <p><strong>1. Splitting.</strong> Pretraining cuts a long document across two windows; SFT never splits an example, because half an example has no question or no answer. This difference stays.</p>

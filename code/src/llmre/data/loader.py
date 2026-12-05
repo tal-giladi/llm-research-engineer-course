@@ -13,6 +13,9 @@ supervision signal for pretraining.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+
+import numpy as np
 import torch
 
 
@@ -79,4 +82,88 @@ def get_batch(
 
     x = torch.stack([data[i : i + block_size] for i in ix])
     y = torch.stack([data[i + 1 : i + 1 + block_size] for i in ix])
+    return x.to(device), y.to(device)
+
+
+def write_token_file(
+    docs: Iterable[str],
+    encode: Callable[[str], list[int]],
+    eot_id: int,
+    path: str,
+    dtype: type = np.uint16,
+    flush_every: int = 1_000_000,
+) -> int:
+    """Stream documents through the tokenizer and append their ids to a binary file.
+
+    The disk version of ``pack_documents``: same layout (each document's ids
+    followed by ``eot_id``), but only ``flush_every`` ids are held in RAM at a
+    time, so the corpus can be far larger than memory. ``docs`` can be any
+    iterator (a generator reading files line by line, a streaming dataset, ...).
+
+    Args:
+        docs: iterable of document strings.
+        encode: function mapping a string to a list of token ids
+            (e.g. ``BPETokenizer.encode``).
+        eot_id: id of the ``<|endoftext|>`` separator.
+        path: output file; overwritten if it exists.
+        dtype: on-disk integer type. ``np.uint16`` holds ids up to 65535
+            (enough for GPT-2's 50257); use ``np.uint32`` for larger vocabularies.
+        flush_every: buffer size in ids before writing to disk.
+
+    Returns:
+        Total number of ids written.
+    """
+    max_id = int(np.iinfo(dtype).max)
+    buf: list[int] = []
+    total = 0
+
+    def flush(f) -> int:
+        arr = np.asarray(buf, dtype=np.int64)
+        if arr.size and (arr.min() < 0 or arr.max() > max_id):
+            raise ValueError(f"token id out of range for {np.dtype(dtype).name}")
+        arr.astype(dtype).tofile(f)
+        n = len(buf)
+        buf.clear()
+        return n
+
+    with open(path, "wb") as f:
+        for doc in docs:
+            buf.extend(encode(doc))
+            buf.append(eot_id)
+            if len(buf) >= flush_every:
+                total += flush(f)
+        total += flush(f)
+    return total
+
+
+def get_batch_memmap(
+    path: str,
+    block_size: int,
+    batch_size: int,
+    device: str = "cpu",
+    dtype: type = np.uint16,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """``get_batch`` reading from a token file written by ``write_token_file``.
+
+    ``np.memmap`` maps the file into virtual memory without reading it; slicing
+    a window makes the OS load only the disk pages that window touches. The map
+    is reopened on every call so pages read by earlier batches are not kept
+    referenced by a long-lived object.
+
+    Returns:
+        ``(x, y)``, each ``torch.long`` of shape ``(batch_size, block_size)`` on ``device``.
+    """
+    data = np.memmap(path, dtype=dtype, mode="r")
+    if len(data) <= block_size:
+        raise ValueError(f"data length {len(data)} must exceed block_size {block_size}")
+
+    ix = torch.randint(low=0, high=len(data) - block_size, size=(batch_size,)).tolist()
+    # uint16 -> int64: torch embedding lookups need long indices.
+    x = torch.stack([torch.from_numpy(data[i : i + block_size].astype(np.int64)) for i in ix])
+    y = torch.stack([torch.from_numpy(data[i + 1 : i + 1 + block_size].astype(np.int64)) for i in ix])
+
+    if device.startswith("cuda"):
+        # Page-locked host memory lets the copy to the GPU run asynchronously.
+        return (x.pin_memory().to(device, non_blocking=True),
+                y.pin_memory().to(device, non_blocking=True))
     return x.to(device), y.to(device)
