@@ -531,7 +531,48 @@ for epoch in range(3):
         loss_sum += loss.detach()
 ```
 
-`contextlib.nullcontext()` is a `with` block that does nothing, so the same two lines run in both cases. All ranks reach the synchronizing micro-batch at the same `i`, because the `DistributedSampler` gives every rank the same number of batches. If `len(loader)` is not a multiple of `A`, the leftover micro-batches at the end of the epoch accumulate into `.grad` without a step; drop them, or make the last batch of the epoch also count as the end of a window.
+`contextlib.nullcontext()` is a `with` block that does nothing, so the same two lines run in both cases. All ranks reach the synchronizing micro-batch at the same `i`, because the `DistributedSampler` gives every rank the same number of batches.
+
+#### Leftover micro-batches when `len(loader)` is not a multiple of `A`
+
+The step only fires when a window of `A` micro-batches fills up. If the epoch ends in the middle of a window, the last few micro-batches add their gradients into `.grad` and then nothing steps on them.
+
+**Worked example.** Each rank gets `len(loader) = 10` batches per epoch, and `A = 4`.
+
+| Batch | 1–3 | 4 | 5–7 | 8 | 9–10 |
+| --- | --- | --- | --- | --- | --- |
+| What happens | accumulate, no sync | sync + **step** | accumulate, no sync | sync + **step** | accumulate, no sync, **no step** |
+
+Batches 9 and 10 run forward and backward, but the window needs 4 batches and the epoch ends after 2. What happens to their gradients depends on the rest of the loop:
+
+- **With `zero_grad` at the start of each epoch** (as in the code above), the next epoch wipes them. Training stays correct, but you paid the compute for 2 batches and learned nothing from them.
+- **Without that `zero_grad`**, they leak into the first window of the next epoch. That step then sums 6 micro-batches, each divided by 4, so its gradient is 1.5× too large and mixes data from two epochs.
+
+In this lesson's script the problem does not arise: 256 examples ÷ 4 ranks ÷ 8 per batch = 8 batches per rank, and 8 is a multiple of 4.
+
+**Fix 1: drop the leftovers.** Stop the loop at the last full window, so batches 9–10 are never computed:
+
+```python
+full_windows = len(loader) // A                  # 10 // 4 = 2
+num_batches = full_windows * A                   # 8
+for i, (local_x, local_y) in enumerate(loader):
+    if i >= num_batches:
+        break
+    ...
+```
+
+**Fix 2: end the window at the end of the epoch.** Let the last batch also trigger the sync and the step, and divide by the real size of that window, not by `A`:
+
+```python
+last_i = len(loader) - 1
+window_start = (i // A) * A                      # first batch index of this window
+window_size = min(A, len(loader) - window_start) # 4, 4, then 2 in the example
+is_last_in_window = (i + 1) % A == 0 or i == last_i
+...
+(loss / window_size).backward()
+```
+
+In the example, batches 9 and 10 now form a window of size 2. Each loss is divided by 2, and the step uses their average. If you kept dividing by `A = 4`, that last step would get a gradient half the correct size.
 
 To see the saving yourself, register a counting communication hook (`model.register_comm_hook`) that increments a counter and then performs the all-reduce: with the loop above, a small model like this `Linear(16, 1)` (one gradient bucket) shows one call per `A` micro-batches; without `no_sync()` it shows one per micro-batch, and the final gradients are the same.
 
