@@ -201,10 +201,16 @@ The tokenizer you just built *is* byte-level BPE, the GPT-2 family. Real GPT-2 a
 
 Before counting pairs, GPT-2 first splits the text with a regular expression into chunks — roughly, runs of letters, runs of numbers, and runs of punctuation, with leading spaces attached to the following word. BPE merges are then only allowed *within* a chunk, never across chunk boundaries. The reason is to stop the greedy merger from learning silly units that straddle a word and its neighbour's punctuation (like `dog.` or `the "`), and to keep numbers and words from fusing. This is why GPT-2 tends to tokenize a leading-space-plus-word as one clean token (` the`, ` dog`) and why long numbers break into digit-chunks.
 
-Two honest caveats to keep straight (per the course's frontier-lab honesty rule):
+What today's models publicly use:
 
-- The GPT-2 regex, the byte-level BPE design, and the vocabulary size 50,257 are **publicly documented** (the GPT-2 paper and OpenAI's released code).
-- The precise merge list of any *proprietary* newer model is generally **not** documented; do not assume a specific vocabulary for GPT-4-class models. What is safe to say is that they use the same byte-level-BPE-with-regex-presplit *family*.
+- **GPT-4:** `cl100k_base`, byte-level BPE, ~100k tokens (released in OpenAI's `tiktoken`).
+- **GPT-4o:** `o200k_base`, byte-level BPE, ~200k tokens (released in `tiktoken`).
+- **Llama 3:** byte-level BPE built on `tiktoken`, 128,256 tokens.
+- **Qwen 2 / 2.5 / 3:** byte-level BPE, ~151k tokens.
+- **DeepSeek-V3:** byte-level BPE, 128k tokens.
+- **Mistral (Tekken):** byte-level BPE built on `tiktoken`, ~131k tokens.
+- **Gemma / Gemini:** SentencePiece, 256k tokens (shared vocabulary).
+- **Claude:** not published.
 
 <div class="callout paper"><p><strong>Research connection.</strong> Byte-level BPE with a regex pre-tokenization split is introduced in the GPT-2 paper, "Language Models are Unsupervised Multitask Learners" (Radford et al., 2019). Section 2.2 explains why they went byte-level: it guarantees no out-of-vocabulary inputs while keeping the vocabulary modest. See the reading guide in <a href="#/papers/index">the paper curriculum</a> (paper #1), which points at the exact figure and the LM objective this tokenizer feeds. The tokenizer is the front door to everything that paper does.</p></div>
 
