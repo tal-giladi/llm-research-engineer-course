@@ -416,7 +416,7 @@ def train(device):
             local_y = local_y.to(device)
             optimizer.zero_grad(set_to_none=True)
             loss = loss_fn(model(local_x), local_y)
-            loss.backward()                     # DDP averages gradients here
+            loss.backward()                     # DDP averages gradients here (the gradient all-reduce runs inside backward)
             optimizer.step()                    # every rank takes the same step
             loss_sum += loss.detach()
 
