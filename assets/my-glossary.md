@@ -17,3 +17,5 @@ Basic definitions in my own words.
 **Weight decay** — shrink every weight a little toward zero at each step, so weights don't grow huge and the model generalizes better.
 
 **Gradient clipping** — if the whole gradient's norm is above a limit, scale it down to that limit, so one bad batch can't make a giant update.
+
+**Gradient accumulation** — run several micro-batches, adding up their gradients, before one optimizer step, to get a big effective batch on limited memory. Accumulation combines work done over time on each worker. Data parallelism combines work done across workers. In both cases, `optimizer.step()` runs only after the intended combined gradient is ready.
