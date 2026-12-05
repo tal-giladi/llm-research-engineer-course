@@ -4,6 +4,10 @@ How the course evolves. Changes happen at most once a week, only when a developm
 bar in [the weekly review protocol](research/PROTOCOL-weekly.md). New material extends the
 existing lessons; it never replaces them. "No curriculum changes this week" is a normal entry.
 
+## 2026-12-05 (Tal's request, outside the weekly cycle)
+
+- **Moved** the 09.2 extension "optimizer-aware sharding for Muon" (added 2026-11-29) to the follow-up course, where it is now a full lesson: [Frontier LLM Research Engineering 07.6 · Sharding Muon](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-07/lesson-06.md). 09.2 keeps a short "Going further" pointer. Removed here: `code/src/llmre/distributed/owned_sharding.py`, `code/tests/test_owned_sharding.py`, `code/experiments/owned_sharding_costs.py` and quiz questions 09.2-060 to 09.2-067 (ported to the frontier course).
+
 ## 2026-W49 (2026-12-02, requested by Tal outside the weekly cycle)
 
 - **Split [03.3](lessons/module-03/lesson-03.md) in two.** Batch-size warmup (former §5 of 03.3) is now its own lesson, **[03.4 · Batch-size warmup (batch ramp)](lessons/module-03/lesson-04.md)**, with its exercise, debugging exercise and Check-yourself questions. Content unchanged; sections renumbered (5.x → x) and 03.3's "Where these sit" and "Tensor shapes" sections became §5 and §6.
