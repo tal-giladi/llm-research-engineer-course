@@ -14,7 +14,6 @@ _Last updated 2026-12-05. Started 2026-09-26._
 ## Today (2026-12-05)
 
 - Repeat (2nd pass): [07.4 Throughput, FLOPs, MFU, memory accounting](lessons/module-07/lesson-04.md)
-- Repeat (2nd pass): [09.1 Data parallelism, all-reduce, DDP](lessons/module-09/lesson-01.md)
 - Repeat (2nd pass): [09.2 ZeRO & FSDP](lessons/module-09/lesson-02.md)
 - Repeat (2nd pass): [09.3 Tensor / pipeline / expert parallelism](lessons/module-09/lesson-03.md)
 - Repeat (2nd pass): [10.1 FLOPs & parameter counting](lessons/module-10/lesson-01.md)
@@ -151,7 +150,7 @@ python course.py struggle 05.2 "note"
 <details open>
 <summary><b>9 · Distributed training</b> — 3/4</summary>
 
-- [x] ✅ ①💻 [09.1 Data parallelism, all-reduce, DDP](lessons/module-09/lesson-01.md)
+- [x] ✅ ②💻 [09.1 Data parallelism, all-reduce, DDP](lessons/module-09/lesson-01.md)
 - [x] ✅ ①💻 [09.2 ZeRO & FSDP](lessons/module-09/lesson-02.md)
 - [x] ✅ ①💻 [09.3 Tensor / pipeline / expert parallelism](lessons/module-09/lesson-03.md)
 - [ ] ⬜  [09.4 Summary: batches, accumulation, and DDP](lessons/module-09/lesson-04.md)
@@ -302,6 +301,7 @@ python course.py struggle 05.2 "note"
 
 ## Recent activity
 
+- 2026-12-05 — pass 2 09.1
 - 2026-12-05 — pass 2 08.5
 - 2026-12-04 — note 03.5
 - 2026-12-04 — struggle 03.5: IMPORTANT: difficulties with the math and general understanding - needs to be repeated
@@ -316,4 +316,3 @@ python course.py struggle 05.2 "note"
 - 2026-12-02 — pass 3 for 15 completed lessons before 03.4
 - 2026-12-02 — pass 2 for 32 completed lessons before 08.5
 - 2026-12-02 — put 59 old lessons on the 4-pass schedule (pass 1 = today)
-- 2026-12-02 — in-progress 16.2
