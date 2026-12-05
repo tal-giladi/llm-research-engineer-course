@@ -14,7 +14,7 @@ Recall from [07.4](lessons/module-07/lesson-04.md) what one training step must h
 
 - the **parameter** itself — 4 bytes,
 - its **gradient** — 4 bytes,
-- Adam's **optimizer state**, the two moment buffers $m$ and $v$ — 8 bytes,
+- Adam's **optimizer state**, the two moment buffers $m$ and $v$ — 8 bytes (in plain DDP the step runs after the all-reduce, but every worker runs it on its own full copy of the weights, so every worker keeps its own full, identical $m$ and $v$),
 
 for a fixed $16$ bytes per parameter, or $16P$ bytes for a $P$-parameter model, before any activations. For $P = 124.4$M (GPT-2 small) that is $\approx 1.99$ GB; for $P = 7.5$B it is $120$ GB — already past any single GPU.
 
