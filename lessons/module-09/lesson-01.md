@@ -339,7 +339,7 @@ loss.backward()                 # local backward + DDP's gradient synchronizatio
 optimizer.step()                # consumes averaged gradients
 ```
 
-**Do not add the manual all-reduce loop from section 5 here.** Default DDP already averages the gradients. It does not shard your input batch or call the optimizer for you. See the [DDP API reference](https://docs.pytorch.org/docs/stable/generated/torch.nn.parallel.DistributedDataParallel.html) for the wrapper's contract.
+**Do not add the manual all-reduce loop from section 5 here.** Default DDP already averages the gradients. It does not shard your input batch or call the optimizer for you (full code further down the lesson). See the [DDP API reference](https://docs.pytorch.org/docs/stable/generated/torch.nn.parallel.DistributedDataParallel.html) for the wrapper's contract.
 
 ### Why communication can begin before backward finishes
 
