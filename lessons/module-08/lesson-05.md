@@ -106,7 +106,55 @@ $$
 \frac{\partial \mathcal{L}}{\partial W} = G^\top H \in \mathbb{R}^{V \times C}.
 $$
 
-Check the shapes: $(N, V)(V, C) = (N, C)$ like $H$, and $(V, N)(N, C) = (V, C)$ like $W$. Tiny check: $h = [1, 2]$, $W = I_2$ (so $z = [1, 2]$), $y = 0$. Then $p = [0.268941,\ 0.731059]$ and $g = [-0.731059,\ 0.731059]$. $\partial\ell/\partial h = gW = [-0.731059,\ 0.731059]$, and $\partial\ell/\partial W = g^\top h$ has row 0 $= -0.731059\cdot[1, 2] = [-0.731059,\ -1.462117]$ and row 1 $= [0.731059,\ 1.462117]$. Section 3 does the same with $V = 4$.
+**Check the shapes.**
+
+- $G\,W$: $(N, V)\cdot(V, C) = (N, C)$, the same shape as $H$.
+- $G^\top H$: $(V, N)\cdot(N, C) = (V, C)$, the same shape as $W$.
+
+**Tiny check.** One position, two tokens, $C = 2$:
+
+$$
+h = [1,\ 2], \qquad W = I_2 = \begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix}, \qquad y = 0.
+$$
+
+Logits:
+
+$$
+z = h\,W^\top = [1,\ 2].
+$$
+
+Softmax, then subtract the one-hot:
+
+$$
+p = [0.268941,\ \ 0.731059]
+$$
+
+$$
+g = p - \text{onehot}(0) = [-0.731059,\ \ 0.731059].
+$$
+
+Gradient for the hidden state:
+
+$$
+\frac{\partial \ell}{\partial h} = g\,W = [-0.731059,\ \ 0.731059].
+$$
+
+Gradient for the LM head, one row per token, row $j = g_j \cdot h$:
+
+$$
+\frac{\partial \ell}{\partial W} = g^\top h =
+\begin{bmatrix}
+-0.731059 \cdot [1,\ 2] \\
+\ \ \,0.731059 \cdot [1,\ 2]
+\end{bmatrix}
+=
+\begin{bmatrix}
+-0.731059 & -1.462117 \\
+\ \ \,0.731059 & \ \ \,1.462117
+\end{bmatrix}.
+$$
+
+Section 3 does the same with $V = 4$.
 
 Two consequences drive everything below:
 
