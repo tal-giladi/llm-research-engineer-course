@@ -174,14 +174,62 @@ with $m^{(0)} = -\infty$, $\ell^{(0)} = 0$, and at the end $\operatorname{lse} =
 
 ### 2.4 Entropy and log-probs, online
 
-RL and distillation trainers score tokens rather than train on a loss: they need $\log p_{iy_i}$ (for importance ratios, KL penalties, distillation divergences) and often the entropy $H_i = -\sum_j p_{ij} \log p_{ij}$ (a monitoring signal and an optional bonus in GRPO-style trainers). The log-prob is $z_{iy_i} - \operatorname{lse}_i$. For the entropy, substitute $\log p_{ij} = z_{ij} - \operatorname{lse}_i$:
+So far we used the logits to **train** (loss and gradient). RL and distillation trainers also use them to **score** text that already exists: they run the model over a sampled answer and ask, for every position, two questions. Neither needs a gradient, and neither should need the $(N, V)$ logits either.
+
+**The two numbers.**
+
+- **Log-prob of the token that is actually there**, $\log p_{iy_i}$. "How likely did the model think this token was?" RL needs it for the importance ratio $p_{\text{new}}/p_{\text{old}} = e^{\log p_{\text{new}} - \log p_{\text{old}}}$ (PPO, GRPO) and for the KL penalty against a reference model; distillation needs it to compare teacher and student.
+- **Entropy of the whole distribution**, $H_i = -\sum_j p_{ij} \log p_{ij}$. "How unsure was the model at this position?" $H = 0$ means all probability is on one token; $H = \log V$ means probability is spread evenly over all $V$ tokens. Trainers log it to spot collapse (entropy falling to 0 means the policy has stopped exploring) and some add it as a bonus to the reward.
+
+**Step 1: the log-prob is free.** From 2.2, $p_{ij} = e^{z_{ij} - \operatorname{lse}_i}$. Take the log of both sides:
 
 $$
-H_i = -\sum_j p_{ij}(z_{ij} - \operatorname{lse}_i) = \operatorname{lse}_i - \sum_j p_{ij} z_{ij} = \operatorname{lse}_i - \frac{s_i}{\ell_i},
-\qquad s_i = \sum_j e^{z_{ij} - m_i}\, z_{ij}.
+\log p_{iy_i} = z_{iy_i} - \operatorname{lse}_i.
 $$
 
-$s$ is one more running sum, rescaled by the same $\alpha$ as $\ell$. Three numbers per row ($m, \ell, s$) give both the log-prob and the entropy, without the $(N, V)$ tensor.
+Both pieces are things we already compute for the loss: the target logit (one dot product $h_i \cdot w_{y_i}$) and $\operatorname{lse}_i$ (the online pass of 2.3). In fact it is just the row's loss with the sign flipped: $\log p_{iy_i} = -\ell_i$.
+
+**Step 2: rewrite the entropy so it needs only one new sum.** The entropy has a $\log p_{ij}$ for **every** token $j$, not only the target, so it looks like it needs the whole row. Replace each $\log p_{ij}$ by $z_{ij} - \operatorname{lse}_i$ (same identity as step 1) and split the sum:
+
+$$
+H_i = -\sum_j p_{ij}\,(z_{ij} - \operatorname{lse}_i)
+= \operatorname{lse}_i \underbrace{\sum_j p_{ij}}_{=\,1} - \sum_j p_{ij}\, z_{ij}
+= \operatorname{lse}_i - \sum_j p_{ij}\, z_{ij}.
+$$
+
+The last sum is the **average logit**, weighted by the model's own probabilities. So entropy = log-normalizer minus average logit. We already have $\operatorname{lse}_i$; the only new thing to accumulate is $\sum_j p_{ij} z_{ij}$.
+
+**Step 3: accumulate the average logit tile by tile.** We cannot compute $p_{ij}$ inside the online loop, because $p$ needs the final $\operatorname{lse}$ and the loop has not finished yet. So split $p$ into the part we have during the loop and the part we only have at the end. During the loop we keep the running max $m$ and running sum $\ell = \sum_j e^{z_j - m}$. At the end, $p_j = e^{z_j - m} / \ell$ (same identity as 2.2, with $\operatorname{lse} = m + \log \ell$). Therefore
+
+$$
+\sum_j p_j\, z_j = \frac{1}{\ell}\sum_j e^{z_j - m}\, z_j = \frac{s}{\ell},
+\qquad s = \sum_j e^{z_j - m}\, z_j .
+$$
+
+$s$ is just $\ell$ with each term multiplied by its own logit. It updates exactly like $\ell$: when a new tile raises the max from $m^{(k-1)}$ to $m^{(k)}$, every old term $e^{z - m^{(k-1)}}$ must become $e^{z - m^{(k)}}$, which is multiplying it by $\alpha = e^{m^{(k-1)} - m^{(k)}}$. The extra factor $z$ in each term of $s$ does not change, so the whole old $s$ is multiplied by the same $\alpha$:
+
+$$
+s^{(k)} = s^{(k-1)}\,\alpha + \sum_{j \in J_k} e^{\,z_j - m^{(k)}}\, z_j,
+\qquad s^{(0)} = 0.
+$$
+
+At the end:
+
+$$
+\log p_{iy_i} = z_{iy_i} - \operatorname{lse}_i,
+\qquad
+H_i = \operatorname{lse}_i - \frac{s_i}{\ell_i}.
+$$
+
+**Tiny example** (the same numbers as section 3): $z = [1,\ 2,\ 3,\ -1]$, target $y = 1$, two tiles of width 2.
+
+- Tile 1, $z = [1, 2]$: $m = 2$. $\ell = e^{-1} + e^{0} = 1.367879$. $s = e^{-1}\cdot 1 + e^{0}\cdot 2 = 0.367879 + 2 = 2.367879$.
+- Tile 2, $z = [3, -1]$: the max rises to $m = 3$, so $\alpha = e^{2-3} = 0.367879$. $\ell = 1.367879 \cdot 0.367879 + e^{0} + e^{-4} = 1.521530$. $s = 2.367879 \cdot 0.367879 + e^{0}\cdot 3 + e^{-4}\cdot(-1) = 0.871093 + 3 - 0.018316 = 3.852777$.
+- End: $\operatorname{lse} = 3 + \log 1.521530 = 3.419717$. Average logit $s/\ell = 3.852777 / 1.521530 = 2.532174$.
+- Log-prob: $z_y - \operatorname{lse} = 2 - 3.419717 = -1.419717$, so $p_y = e^{-1.419717} = 0.2418$.
+- Entropy: $H = 3.419717 - 2.532174 = 0.887543$ nats. For comparison, a uniform distribution over 4 tokens has $\log 4 = 1.386$ nats, so this model is fairly sure but not certain (most mass on token 2).
+
+**Result.** Per row we keep three running numbers ($m$, $\ell$, $s$) plus one dot product for the target logit. That is all it takes to get both the log-prob and the entropy, and the $(N, V)$ logits never exist. RL trainers usually divide the logits by the sampling temperature first (the same temperature the answer was sampled with); the code does that before the loop, and nothing else changes.
 
 ## 3. Numerical example by hand
 
