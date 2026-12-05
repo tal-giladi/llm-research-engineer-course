@@ -222,7 +222,7 @@ python course.py struggle 05.2 "note"
 
 - [x] ✅ ①💻 [16.1 From PPO to GRPO](lessons/module-16/lesson-01.md)
 - [x] ✅ ②💻 [16.2 RLVR & verifiable rewards](lessons/module-16/lesson-02.md)
-- [ ] ⬜  [16.3 Rejection sampling & verifiers](lessons/module-16/lesson-03.md)
+- [ ] 📖 ① [16.3 Rejection sampling & verifiers](lessons/module-16/lesson-03.md)
 - [ ] ⬜  [16.4 Training–inference mismatch](lessons/module-16/lesson-04.md)
 - [ ] ⬜  [16.5 Where RL prompts come from, and how to build a verifiable set](lessons/module-16/lesson-05.md)
 
@@ -283,6 +283,7 @@ python course.py struggle 05.2 "note"
 - [12.2 RMSNorm & SwiGLU](lessons/module-12/lesson-02.md) — 1 open struggle
 - [12.5 Linear attention, Gated DeltaNet & hybrid stacks](lessons/module-12/lesson-05.md) — read but exercises not done
 - [15.2 Using the reward model: policy gradient & PPO](lessons/module-15/lesson-02.md) — 1 open struggle
+- [16.3 Rejection sampling & verifiers](lessons/module-16/lesson-03.md) — read but exercises not done
 
 ## Struggles
 
@@ -301,6 +302,7 @@ python course.py struggle 05.2 "note"
 
 ## Recent activity
 
+- 2026-12-05 — pass 1 16.3
 - 2026-12-05 — pass 3 04.1
 - 2026-12-05 — pass 2 09.1
 - 2026-12-05 — pass 2 08.5
@@ -315,4 +317,3 @@ python course.py struggle 05.2 "note"
 - 2026-12-02 — pass 2 16.2
 - 2026-12-02 — completed 16.2
 - 2026-12-02 — pass 3 for 15 completed lessons before 03.4
-- 2026-12-02 — pass 2 for 32 completed lessons before 08.5

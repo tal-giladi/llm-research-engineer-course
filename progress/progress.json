@@ -1450,6 +1450,21 @@
           "note": "IMPORTANT: repeat this lesson"
         }
       ]
+    },
+    "16.3": {
+      "status": "read",
+      "passes": [
+        {
+          "date": "2026-12-05"
+        }
+      ],
+      "history": [
+        {
+          "date": "2026-12-05",
+          "status": "read"
+        }
+      ],
+      "read": "2026-12-05"
     }
   },
   "struggles": [
@@ -2058,6 +2073,10 @@
     {
       "date": "2026-12-05",
       "event": "pass 3 04.1"
+    },
+    {
+      "date": "2026-12-05",
+      "event": "pass 1 16.3"
     }
   ]
 }
