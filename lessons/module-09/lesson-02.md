@@ -77,6 +77,51 @@ $$
 
 Once worker `w` only *updates* its slice of parameters, it only *needs* the gradients for that slice. Every other gradient can be discarded after it has been reduced. So instead of an all-reduce (which leaves the full averaged gradient on everyone), ZeRO-2 uses a **reduce-scatter** ([09.1](lessons/module-09/lesson-01.md)): it averages the gradients and leaves each worker with only *its* $1/W$ slice. The other $(W-1)/W$ of the gradient never has to be stored.
 
+**Worked example: 3 workers, 6 weights.** To keep the numbers simple, the update here is `θ -= 0.1 · g` on the summed gradient. Real Adam would also use the worker's $m$ and $v$ for its slice.
+
+```text
+Start: every worker holds all 6 weights
+
+    θ = [1, 1, 1, 1, 1, 1]
+
+Ownership:
+
+    worker 0 owns θ0, θ1
+    worker 1 owns θ2, θ3
+    worker 2 owns θ4, θ5
+
+
+Backward, each worker on its own data:
+
+    worker 0:  g = [1, 2, 3, 4, 5, 6]
+    worker 1:  g = [2, 2, 2, 2, 2, 2]
+    worker 2:  g = [0, 1, 0, 1, 0, 1]
+
+
+Reduce-scatter: each worker receives the sum only for its own 2 weights,
+then frees the other 4 gradients
+
+    worker 0:  [1+2+0, 2+2+1] = [3, 5]
+    worker 1:  [3+2+0, 4+2+1] = [5, 7]
+    worker 2:  [5+2+0, 6+2+1] = [7, 9]
+
+
+Step, each worker on its own slice only:
+
+    worker 0:  θ0, θ1 = 1 - 0.3, 1 - 0.5 = [0.7, 0.5]
+    worker 1:  θ2, θ3 = 1 - 0.5, 1 - 0.7 = [0.5, 0.3]
+    worker 2:  θ4, θ5 = 1 - 0.7, 1 - 0.9 = [0.3, 0.1]
+
+
+All-gather the weights: every worker now holds
+
+    θ = [0.7, 0.5, 0.5, 0.3, 0.3, 0.1]
+```
+
+The result is the same as ZeRO-1. ZeRO-1's all-reduce would have left every worker holding all 6 summed gradients, `[3, 5, 5, 7, 7, 9]`, and each would have used only 2 of them. In ZeRO-2 each worker keeps only 2 gradients instead of 6.
+
+In practice the reduce-scatter runs during backward, one bucket of layers at a time, so a worker never holds the full gradient at once.
+
 Per worker: full params + sharded grads + sharded optimizer state.
 
 $$
