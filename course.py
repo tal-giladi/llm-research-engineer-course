@@ -279,9 +279,7 @@ def cmd_status(p, modules, lessons, args) -> None:
 def cmd_next(p, modules, lessons, args) -> None:
     due, halves, new = today_plan(p, lessons)
     if due:
-        names = [f"{l} {lessons[l]['title']}" for l in due]
-        joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-        print(f"You need to repeat {joined}.")
+        print(f"You have {len(due)} lesson{'s' if len(due) != 1 else ''} to complete today:")
         for l in due:
             print(f"  {pass_badge(p, l)} -> {ORDINAL[n_passes(p, l) + 1]} pass  {fmt(lessons, l)}  ->  {lessons[l]['path']}")
     for l in halves:
