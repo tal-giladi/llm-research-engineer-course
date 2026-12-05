@@ -54,6 +54,19 @@ The optimizer state ($m$ and $v$, $8P$ bytes) is only touched *inside* `optimize
 
 <div class="callout"><p><strong>"But every worker works on all the parameters — how can it own only a slice?"</strong> Split one training step into two phases. <em>Forward + backward</em>: unchanged from plain DP — every worker holds the full weights, runs the whole model on its own micro-batch, and the all-reduce leaves every worker with the same full averaged gradient. <em>Optimizer step</em>: in plain DP all $W$ workers now run the identical Adam update on identical inputs and get identical new weights — the same work done $W$ times, with $W$ identical copies of $m,v$. ZeRO-1 removes only that duplication: worker <code>w</code> runs Adam on its $1/W$ slice (so it needs $m,v$ only for that slice), and the all-gather rebuilds the full updated weights on everyone. Tiny example, $P=4$, $W=2$: both workers compute all 4 gradients; worker 0 updates $\theta_0,\theta_1$, worker 1 updates $\theta_2,\theta_3$; after the all-gather both hold all 4 new values — exactly what plain DP would give. "Owns a slice" refers only to who does the update and stores $m,v$, not to forward/backward.</p></div>
 
+**One ZeRO-1 training step, in order:**
+
+1. Every worker holds the full weights, but $m$ and $v$ only for its own $1/W$ slice.
+2. Every worker runs the full model forward on its own $1/W$ of the batch.
+3. Backward gives every worker full gradients, computed from its own data only.
+4. All-reduce the gradients, so every worker has the same summed gradients.
+5. Every worker runs the step on its own slice only: it uses its slice's gradients and its $m,v$ to update its slice's weights, and ignores the other gradients (another worker owns those slices).
+6. All-gather the updated weights (not reduce): every worker sends its updated slice to everyone, so all workers again hold the full, identical updated weights.
+
+$m$ and $v$ never move between workers. Each worker needs only its own, at the next step, for the same slice.
+
+**Reduce vs gather.** *Reduce* combines the pieces into one result, usually by summing them. *Gather* puts the pieces side by side without changing any of them. With 2 workers holding $[1,2]$ and $[3,4]$: all-reduce gives both $[4,6]$, and all-gather gives both $[1,2,3,4]$. Gradients are all-reduced because every worker has its own version of the same gradient and you want the total. Updated weights are all-gathered because each worker has the only correct copy of a different slice.
+
 Per worker: full params + full grads + sharded optimizer state.
 
 $$
