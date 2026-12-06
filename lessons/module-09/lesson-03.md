@@ -258,7 +258,7 @@ You have 32 GPUs and a model that needs tensor parallelism degree 4 (a layer onl
 - **Running tensor parallelism across slow links.** Its per-layer all-reduce is heavy; put it on the fastest interconnect (within a node) or throughput collapses.
 - **Too few pipeline micro-batches.** With $m$ near $S$, the bubble wastes a large fraction of the hardware; use $m \gg S$.
 - **Splitting a causal sequence into plain contiguous chunks.** The device holding the last chunk does most of the attention work; use zigzag chunks.
-- **Forgetting these compose with data parallelism/ZeRO.** Frontier runs are tensor × pipeline × data (× context, × expert) simultaneously; each axis is chosen for what it splits and mapped to the hardware topology by its communication cost.
+- **Treating these as alternatives to data parallelism/ZeRO instead of layers on top of it.** Real frontier runs use all of them at once. Example: 8 GPUs in one node split each layer with tensor parallelism; 4 such nodes form a pipeline that together hold one full copy of the model (32 GPUs); that 32-GPU copy is then replicated 64 times with data parallelism (2,048 GPUs total), with ZeRO sharding optimizer state across the copies. Context and expert parallelism can be added as further axes. Each axis is picked for what it splits, and placed on the hardware by how much it communicates: the chattiest (tensor) on the fastest links inside a node, the quietest (data) across nodes.
 
 ## Check yourself
 
