@@ -27,3 +27,5 @@ Basic definitions in my own words.
 **ZeRO-3** — ZeRO-2 plus splitting the weights themselves: each GPU stores only 1/W of the model and gathers each layer's full weights just in time for its forward and backward pass, then frees them, so every kind of model memory drops by W at the cost of more communication.
 
 **Tensor parallelism (the column-then-row split)** — split each big layer's weight matrices across GPUs: the first matrix of an MLP or attention block is split by columns, so each GPU computes its own slice of the hidden activations with no communication, and the second matrix is split by rows, so each GPU produces a partial output and one all-reduce sums them, giving one all-reduce per block in the forward pass instead of one per matrix.
+
+**Context parallelism** — split the whole layer by token. Everything but attention is local; attention passes K/V chunks around a ring and merges partial results with online softmax, overlapping the transfer with compute.
