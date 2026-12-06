@@ -1,22 +1,27 @@
 # 09.3 · Tensor / pipeline / expert parallelism
 
 <div class="prereq">
-<p><strong>Prerequisites:</strong> ZeRO/FSDP sharding of the model-state buckets and the all-gather / reduce-scatter collectives from <a href="#/lessons/module-09/lesson-02">09.2 · ZeRO &amp; FSDP</a>; all-reduce and the data-parallel picture from <a href="#/lessons/module-09/lesson-01">09.1 · Data parallelism, all-reduce, DDP</a>; the Transformer block — attention + MLP, the MLP's $C\to 4C$ and $4C\to C$ Linears — from <a href="#/lessons/module-06/lesson-01">06.1 · Assembling GPT-2</a>.</p>
-<p><strong>You will learn:</strong> the parallelism you reach for when the model — or even a single layer — is too big to fit or compute on one device: <strong>tensor parallelism</strong> (split a matmul's weight across devices and all-reduce the partial results — the Megatron column-then-row split for an MLP, worked with exact numbers); <strong>pipeline parallelism</strong> (assign layer ranges to stages, feed micro-batches to fill the pipe, and the "bubble" that micro-batches shrink); and a shorter tour of <strong>sequence/context parallelism</strong> and <strong>expert parallelism</strong> for MoE. Plus which framework (Megatron-LM, DeepSpeed, FSDP) solves which problem, and what you'd implement yourself.</p>
-<p><strong>Why this matters for ML:</strong> data parallelism and ZeRO get you far, but frontier models are trained with all of these at once — a "3D parallelism" of data × tensor × pipeline, with expert parallelism on top for MoE. Knowing what each axis splits, and what it costs in communication, is how you read a large-model training report and how you'd plan one.</p>
+<p><strong>Prerequisites:</strong> ZeRO/FSDP sharding of the model-state buckets and the all-gather / reduce-scatter collectives from <a href="#/lessons/module-09/lesson-02">09.2 · ZeRO &amp; FSDP</a>; all-reduce (and the fact that a ring all-reduce is a reduce-scatter followed by an all-gather) from <a href="#/lessons/module-09/lesson-01">09.1 · Data parallelism, all-reduce, DDP</a>; the Transformer block — attention + MLP, the MLP's $C\to 4C$ and $4C\to C$ Linears — from <a href="#/lessons/module-06/lesson-01">06.1 · Assembling GPT-2</a>; online softmax from <a href="#/lessons/module-08/lesson-04">08.4</a>.</p>
+<p><strong>You will learn:</strong> the four ways to split the <em>model itself</em> when one device can't hold or compute it: <strong>tensor parallelism</strong> (split each matmul by width — the Megatron column-then-row split, worked with exact numbers — plus its <strong>sequence-parallel</strong> add-on); <strong>pipeline parallelism</strong> (split the layer stack into stages, and the "bubble" micro-batches shrink); <strong>context parallelism</strong> (split the sequence, ring attention); and <strong>expert parallelism</strong> for MoE. Then how they combine, how they map to hardware, and which framework does what.</p>
+<p><strong>Why this matters for ML:</strong> data parallelism and ZeRO get you far, but frontier models are trained with several of these axes at once — data × tensor × pipeline, with context parallelism for long sequences and expert parallelism for MoE. Knowing what each axis splits, and what it costs in communication, is how you read a large-model training report and how you'd plan one.</p>
 </div>
 
-<div class="callout warn"><p><strong>Single-CPU note.</strong> No real multi-device run is possible here, so the tensor-parallel example below is <em>simulated in one process</em> — we compute each "device's" partial result with plain NumPy and sum them, exactly as an all-reduce would. That reproduces the numbers; the point of real tensor parallelism (fitting a layer that doesn't fit on one device, and computing it faster) can only be shown on real hardware, noted in the <code>&lt;div class="hw"&gt;</code> box.</p></div>
+<div class="callout warn"><p><strong>Single-CPU note.</strong> No real multi-device run is possible here, so the examples below are <em>simulated in one process</em> — we compute each "device's" partial result with plain NumPy and combine them exactly as the collective would. That reproduces the numbers; the point of real model parallelism (fitting something that doesn't fit on one device, and computing it faster) can only be shown on real hardware, noted in the <code>&lt;div class="hw"&gt;</code> box.</p></div>
 
 ## 1. When data parallelism and ZeRO run out
 
-Data parallelism ([09.1](lessons/module-09/lesson-01.md)) replicates the model and splits the *data*. ZeRO/FSDP ([09.2](lessons/module-09/lesson-02.md)) shard the model's *memory* but still run each layer's full computation on one device (after gathering its weights). Both assume a single device can, at least momentarily, hold and compute one layer. When that assumption breaks — a layer's weight matrix or its activations are simply too large for one device — you must split the **model itself** across devices. There are three axes to split along, and real runs use them together:
+Data parallelism ([09.1](lessons/module-09/lesson-01.md)) replicates the model and splits the *data*. ZeRO/FSDP ([09.2](lessons/module-09/lesson-02.md)) shard the model's *memory* but still run each layer's full computation on one device (after gathering its weights). Both assume a single device can, at least momentarily, hold and compute one layer for the whole sequence. When that breaks — a layer's weights or its activations are too large for one device — you must split the **model itself**. There are four axes to cut along:
 
-- **Tensor parallelism** — split an *individual operation* (a matmul) across devices. Each device holds part of a weight matrix and computes part of the output.
-- **Pipeline parallelism** — split the *layer stack* across devices. Each device holds a contiguous range of layers and passes activations to the next.
-- **Expert parallelism** — for Mixture-of-Experts, split the *experts* across devices. Each device holds some experts; tokens are routed to wherever their expert lives.
+| Axis | What it splits | What crosses the wire | Typical link |
+|---|---|---|---|
+| **Tensor** (section 2) | each matmul, by width | one all-reduce per block, every layer, forward and backward | fastest only (NVLink, within a node) |
+| **Pipeline** (section 3) | the layer stack, by depth | activations at stage boundaries | slower is fine (across nodes) |
+| **Context** (section 4) | the sequence, by token position | key/value blocks passed around a ring, inside attention | fast; overlapped with compute |
+| **Expert** (section 5) | an MoE's experts | tokens, in an all-to-all, at every MoE layer | fast, high bandwidth |
 
-<div class="callout key"><p>Three ways to cut up a model: <strong>tensor parallelism</strong> splits <em>within</em> a layer (across the width of a matmul), <strong>pipeline parallelism</strong> splits <em>across</em> layers (depth), and <strong>expert parallelism</strong> splits across the experts of an MoE. Data parallelism / ZeRO (splitting the data / the memory) compose on top of all three.</p></div>
+Data parallelism / ZeRO (split the data / shard the memory) compose on top of all four. Section 6 puts them together.
+
+<div class="callout key"><p>Four ways to cut up a model: <strong>tensor</strong> splits <em>within</em> a layer (width), <strong>pipeline</strong> splits <em>across</em> layers (depth), <strong>context</strong> splits the <em>sequence</em> (tokens), <strong>expert</strong> splits an MoE's <em>experts</em>. Each has a different communication cost, and that cost decides where on the hardware it runs.</p></div>
 
 ## 2. Tensor parallelism: split the matmul (Megatron style)
 
@@ -79,11 +84,39 @@ y1 = relu(X @ A[:, 2:]) @ B[2:, :]                         # device 1 partial [[
 print(single, y0 + y1, np.allclose(single, y0 + y1))      # [[10. 11.]] [[10. 11.]] True
 ```
 
-<div class="callout pt"><p>Attention is tensor-parallelized the same way, and it splits even more naturally: give each device a subset of the <strong>attention heads</strong> (06.1 showed heads are independent). Each device runs its heads' full QKV+attention, and the output projection is row-parallel, finished with one all-reduce — same column-then-row shape as the MLP. Because tensor parallelism all-reduces on <em>every</em> layer's forward and backward, it is communication-heavy and is normally confined to devices with the fastest link (the GPUs <em>within</em> one node, over NVLink), with pipeline and data parallelism used across nodes.</p><p><strong>Inference uses it too.</strong> The same column-then-row split serves a trained model: each GPU holds a slice of every weight matrix, and each layer still needs one all-reduce in the forward pass (training adds the backward all-reduce on top). For inference it is the main tool: a model too big for one GPU, e.g. a 70B model in bf16 (~140 GB), is split across 2, 4 or 8 GPUs in one node with TP — vLLM's <code>--tensor-parallel-size 8</code> does exactly that. It also lowers per-token latency, because every GPU computes only a fraction of each matmul.</p></div>
+### Attention: split by heads
+
+Attention is tensor-parallelized the same way, and it splits even more naturally: give each device a subset of the **attention heads** (06.1 showed heads are independent). The Q, K, V projections are column-parallel (device $d$ gets the columns that produce its heads), each device runs its heads' full attention locally, and the output projection is row-parallel, finished with one all-reduce — the same column-then-row shape as the MLP. So a Transformer block costs **two all-reduces in the forward pass** (one after attention, one after the MLP) and two in the backward pass.
+
+### Sequence parallelism: tensor parallelism's add-on for the rest of the block
+
+Tensor parallelism splits the matmuls, but a block also has LayerNorm, dropout and the residual add between them. Plain TP runs those on the *full* all-reduced output, so every TP device keeps a complete copy of their activations for all `T` tokens — memory that does not shrink as you add TP devices.
+
+Megatron's **sequence parallelism** fixes this. Those operations work on each token separately, so each TP device can keep only its own `T/W` tokens for them. The trick is that an all-reduce is a **reduce-scatter followed by an all-gather** (the ring from [09.1](lessons/module-09/lesson-01.md)), and you can run something useful between the two halves:
+
+1. **Reduce-scatter** the row-parallel partial outputs: sum them, but give each device only its own slice of tokens.
+2. Run LayerNorm / dropout / residual on that slice — each device on `T/W` tokens.
+3. **All-gather** the slices back to the full sequence right before the next column-parallel matmul, which needs every token.
+
+Worked with two tokens on `W = 2` devices: the partial outputs are $y_0 = \left[\begin{smallmatrix}5 & 2\\1 & 0\end{smallmatrix}\right]$ and $y_1 = \left[\begin{smallmatrix}5 & 9\\3 & 4\end{smallmatrix}\right]$ (row = token). Plain TP all-reduces and both devices hold the full sum $\left[\begin{smallmatrix}10 & 11\\4 & 4\end{smallmatrix}\right]$, then both run LayerNorm on both tokens. With sequence parallelism, the reduce-scatter leaves device 0 with token 0's row $[10,\ 11]$ and device 1 with token 1's row $[4,\ 4]$; each runs LayerNorm on its one row; the all-gather then rebuilds the two-row matrix for the next matmul.
+
+The bytes on the wire are the same (reduce-scatter + all-gather *is* the all-reduce, just split in two), and those activations now take `1/W` of the memory. That is why sequence parallelism is not a separate axis: it runs on the **same devices** as TP and is switched on together with it.
+
+<div class="callout warn"><p><strong>Name clash.</strong> In Megatron, "sequence parallelism" means this TP add-on. Other papers and frameworks (DeepSpeed Ulysses, ring attention) use "sequence parallelism" for splitting the <em>whole</em> layer by token, attention included — which this course calls <strong>context parallelism</strong> (section 4). When you read a report, check which one it means.</p></div>
+
+### Cost, and where it runs
+
+Because tensor parallelism all-reduces on *every* layer's forward and backward, it is communication-heavy and is normally confined to devices with the fastest link — the GPUs *within* one node, over NVLink — at degree 2 to 8. Pipeline and data parallelism go across nodes.
+
+### Tensor parallelism in inference
+
+The same column-then-row split serves a trained model: each GPU holds a slice of every weight matrix, and each block still needs its all-reduces in the forward pass (training adds the backward ones on top). For inference it is the main tool: a model too big for one GPU, e.g. a 70B model in bf16 (~140 GB), is split across 2, 4 or 8 GPUs in one node with TP — vLLM's <code>--tensor-parallel-size 8</code> does exactly that. It also lowers per-token latency, because every GPU computes only a fraction of each matmul.
+
+<div class="callout key"><p>Tensor parallelism: MLP and attention (by heads) both use column-then-row, so a block costs two all-reduces per pass. <strong>Sequence parallelism</strong> splits each all-reduce into reduce-scatter + all-gather and runs LayerNorm/dropout on <code>T/W</code> tokens in between — same bytes, less activation memory, same devices. TP needs the fastest link, so it stays within a node; it is used for both training and inference.</p></div>
 
 ## 3. Pipeline parallelism: split the layer stack
 
-Tensor parallelism splits *within* a layer. **Pipeline parallelism** splits *across* layers: assign a contiguous range of layers to each device ("stage"). With 4 stages and 32 layers, stage 0 holds layers 0–7, stage 1 holds 8–15, and so on. A forward pass flows stage 0 → stage 1 → … → stage 3; backward flows in reverse. Each device stores and computes only its slice of the depth, so a model far deeper than one device can hold now fits.
+Tensor parallelism splits *within* a layer. **Pipeline parallelism** splits *across* layers: assign a contiguous range of layers to each device ("stage"). With 4 stages and 32 layers, stage 0 holds layers 0–7, stage 1 holds 8–15, and so on. A forward pass flows stage 0 → stage 1 → … → stage 3; backward flows in reverse. Each device stores and computes only its slice of the depth, so a model far deeper than one device can hold now fits. Only the activations at stage boundaries cross the wire, which is why pipeline parallelism tolerates slower links than TP.
 
 ### The bubble
 
@@ -118,35 +151,85 @@ One micro-batch wastes 75% of the hardware; 8 micro-batches cut it to 27%; 32 to
 
 <div class="callout key"><p>Pipeline bubble $= \dfrac{S-1}{m + S - 1}$ for $S$ stages and $m$ micro-batches. The bubble is fixed fill/drain overhead; raising $m$ amortizes it. Rule of thumb: use $m \gg S$ (e.g. $m \geq 4S$) to keep the bubble small.</p></div>
 
-<div class="callout warn"><p>Pipeline parallelism's tradeoffs: micro-batches must be numerous to hide the bubble, but each in-flight micro-batch keeps its activations alive for its backward pass, so activation memory grows with the number of concurrent micro-batches — the schedule (GPipe vs. 1F1B) is largely about managing that. And a stage stalls if its input isn't ready, so <strong>load-balancing the layers across stages</strong> (equal compute per stage) matters; an uneven split leaves fast stages idling on slow ones.</p><p>In inference, pipeline parallelism is used less than TP, because its bubble adds latency to every generated token.</p></div>
+### Tradeoffs
 
-## 4. Sequence / context parallelism and expert parallelism
+- **Activation memory.** Micro-batches must be numerous to hide the bubble, but each in-flight micro-batch keeps its activations alive for its backward pass, so activation memory grows with the number of concurrent micro-batches — the schedule (GPipe vs. 1F1B) is largely about managing that.
+- **Load balance.** A stage stalls if its input isn't ready, so the layers must be split so each stage has equal compute; an uneven split leaves fast stages idling on slow ones.
+- **Inference.** Pipeline parallelism is used less than TP in inference, because its bubble adds latency to every generated token.
 
-Two more axes, in brief.
+## 4. Context parallelism: split the sequence (ring attention)
 
-**Sequence (context) parallelism** splits along the *sequence length* `T` rather than the batch or the width. Each device handles a slice of the token positions. This targets the parts of the Transformer whose memory grows with `T` — the attention scores and the per-token activations of LayerNorm/dropout — which tensor parallelism does not shard. It is what makes very long context lengths trainable, and it requires communicating across the sequence dimension inside attention (each position's query must still see all keys). It composes with tensor parallelism (Megatron combines the two).
+Tensor parallelism, even with its sequence-parallel add-on, still runs **attention** on the full sequence on every TP device. Attention's memory grows with `T` (the score matrix is $T \times T$; FlashAttention avoids storing it, but the activations still grow with `T`), so at a context of hundreds of thousands of tokens one device can't hold one layer's attention for one sequence. **Context parallelism** cuts the sequence into `W` chunks and gives each device one chunk for the **whole layer** — every operation, attention included. With 4 devices and a 128k-token sequence, each device holds 32k tokens.
+
+Everything except attention is per-token, so it just runs on the local chunk. Attention is the hard part: each query must see **every** key and value, and those live on other devices. **Ring attention** solves it:
+
+1. Each device keeps the **queries** of its own chunk, and starts with its own **K/V chunk**.
+2. It computes attention between its queries and the K/V chunk it currently holds, then **sends that K/V chunk to the next device in a ring** and receives one from the previous device.
+3. After `W` steps every device's queries have seen every K/V chunk.
+4. The partial results are merged with **online softmax** ([08.4](lessons/module-08/lesson-04.md)) — the same running max and running sum FlashAttention keeps — so no device ever needs the full row of scores. Sending the next chunk overlaps with computing on the current one, so the communication is mostly hidden.
+
+### Worked merge, by hand
+
+One query, four keys split into two chunks of two. Scores $s = [1,\ 2 \mid 0,\ 3]$, values (scalars for clarity) $v = [1,\ 2 \mid 3,\ 4]$. Exact attention output: $\sum_j e^{s_j} v_j / \sum_j e^{s_j} \approx 3.2327$.
+
+- **Chunk 1** (local): max $m_1 = 2$; sum $\ell_1 = e^{1-2} + e^{2-2} = 0.3679 + 1 = 1.3679$; weighted values $n_1 = 0.3679\cdot1 + 1\cdot2 = 2.3679$.
+- **Chunk 2** (arrived from the ring): max $m_2 = 3$; $\ell_2 = e^{0-3} + e^{3-3} = 0.0498 + 1 = 1.0498$; $n_2 = 0.0498\cdot3 + 1\cdot4 = 4.1494$.
+- **Merge:** the new max is $3$, so rescale chunk 1 by $e^{m_1 - 3} = e^{-1} = 0.3679$: $\ell = 1.3679\cdot0.3679 + 1.0498 = 1.5530$, $n = 2.3679\cdot0.3679 + 4.1494 = 5.0205$, output $= n / \ell = 3.2327$ — the exact answer.
+
+```python
+import numpy as np
+s = np.array([1., 2., 0., 3.]); v = np.array([1., 2., 3., 4.])
+exact = (np.exp(s) * v).sum() / np.exp(s).sum()
+def chunk(s, v):                       # one device's work on one K/V chunk
+    m = s.max(); w = np.exp(s - m); return m, w.sum(), (w * v).sum()
+(m1, l1, n1), (m2, l2, n2) = chunk(s[:2], v[:2]), chunk(s[2:], v[2:])
+m = max(m1, m2)
+l = l1 * np.exp(m1 - m) + l2 * np.exp(m2 - m)
+n = n1 * np.exp(m1 - m) + n2 * np.exp(m2 - m)
+print(exact, n / l)                    # 3.2327... 3.2327...
+```
+
+### Causal masking and load balance
+
+With a causal mask, a query only attends to earlier keys. If device 0 holds the first chunk and device 3 the last, device 0's queries skip almost every K/V chunk while device 3's need all of them — device 3 does most of the work and the rest wait. Real implementations split the sequence into `2W` pieces and give each device one early and one late piece ("zigzag"), so every device does about the same amount of attention.
+
+Context parallelism shrinks per-device activation and attention memory by `W` and is how models are trained on contexts of hundreds of thousands to millions of tokens. It runs on its own group of devices, on top of TP. (DeepSpeed Ulysses reaches the same goal differently: an all-to-all swaps a token split for a head split before attention, so each device runs full-sequence attention for a subset of heads, then swaps back.)
+
+<div class="callout key"><p><strong>Context parallelism</strong> splits the whole layer by token. Everything but attention is local; attention passes K/V chunks around a ring and merges partial results with online softmax, overlapping the transfer with compute. Zigzag chunking balances causal attention. It is its own axis, unlike Megatron's sequence parallelism, which only splits LayerNorm/dropout inside the TP group.</p></div>
+
+## 5. Expert parallelism: split an MoE's experts
 
 **Expert parallelism** is specific to **Mixture-of-Experts** models. An MoE layer replaces the single MLP with many expert MLPs and a router that sends each token to only one or a few experts (you will build this in [Module 12.4](lessons/module-12/lesson-04.md)). Expert parallelism places different experts on different devices; the router then performs an **all-to-all** communication — every device sends each of its tokens to whichever device holds that token's chosen expert, and sends the results back. Because each token uses only a couple of experts, an MoE can have a huge total parameter count while each device stores and computes only its slice of the experts.
 
-<div class="callout key"><p><strong>Sequence parallelism</strong> splits the token axis <code>T</code> (for long context and to shard the activations tensor parallelism leaves whole). <strong>Expert parallelism</strong> splits an MoE's experts across devices and routes tokens to them with an all-to-all — huge total parameters, small per-device compute. Both stack on top of tensor / pipeline / data parallelism.</p></div>
+<div class="callout key"><p><strong>Expert parallelism</strong> splits an MoE's experts across devices and routes tokens to them with an all-to-all at every MoE layer — huge total parameters, small per-device compute.</p></div>
 
-## 5. Communication/computation overlap, and the frameworks
+## 6. Putting the axes together
 
-Every parallelism axis adds communication, and the universal performance trick — seen already with DDP (09.1) and FSDP (09.2) — is to **overlap it with computation**: start a device's next matmul (or all-gather the next pipeline stage's input) while the current collective is still in flight, so the network cost hides under compute instead of adding to it. A run is well-tuned when the bottleneck is arithmetic, not idle waiting.
+Real frontier training combines the axes, and the core design rule is: **put the heaviest communication on the fastest links.**
 
-Real frontier training combines the axes — commonly called **3D parallelism**: tensor parallelism *within* a node (fast NVLink handles its per-layer all-reduces), pipeline parallelism *across* a few nodes (only activations cross the slower links), and data parallelism / ZeRO *across* the remaining groups (one gradient all-reduce per step). Expert parallelism adds a fourth axis for MoE. The mapping of axes to the hardware topology — heavy communication on fast links — is the core of large-scale training system design.
+- **Tensor parallelism** (+ its sequence-parallel add-on) *within* a node — fast NVLink handles its per-layer all-reduces.
+- **Context parallelism** for long sequences, also on fast links, with its ring transfers overlapped with compute.
+- **Pipeline parallelism** *across* a few nodes — only activations cross the slower links.
+- **Expert parallelism** for MoE — its all-to-all needs high bandwidth.
+- **Data parallelism / ZeRO** *across* the remaining groups — one gradient all-reduce (or reduce-scatter) per step.
 
-What each framework gives you:
+The classic data × tensor × pipeline combination is called **3D parallelism**; context and expert add a fourth and fifth axis. The total device count is the product of the degrees: TP 8 × PP 4 × DP 16 = 512 GPUs.
 
-- **Megatron-LM** (NVIDIA) — the reference implementation of **tensor** parallelism (the column-then-row split of section 2) and **sequence** parallelism, plus interleaved pipeline schedules. Reach for it when you need to split the model's math across devices.
-- **DeepSpeed** (Microsoft) — home of **ZeRO** (09.2) and pipeline parallelism, with heavy optimizer/memory features (ZeRO-Offload, etc.). Reach for it for memory-efficient data parallelism and easy ZeRO stages.
+Every axis adds communication, and the universal performance trick — seen already with DDP (09.1) and FSDP (09.2) — is to **overlap it with computation**: start the next matmul (or send the next K/V chunk, or all-gather the next layer's weights) while the current collective is still in flight, so the network cost hides under compute instead of adding to it. A run is well-tuned when the bottleneck is arithmetic, not idle waiting.
+
+<div class="callout key"><p>The device count is the product of the parallelism degrees. Map each axis to the hardware by its communication cost: tensor (and context) on the fastest links, pipeline across nodes, data parallelism outermost. Then overlap every transfer with compute.</p></div>
+
+## 7. The frameworks, and what you'd implement yourself
+
+- **Megatron-LM** (NVIDIA) — the reference implementation of **tensor** parallelism (section 2), its **sequence-parallel** add-on, **context** parallelism, and interleaved pipeline schedules. Reach for it when you need to split the model's math across devices.
+- **DeepSpeed** (Microsoft) — home of **ZeRO** (09.2) and pipeline parallelism, with heavy optimizer/memory features (ZeRO-Offload, etc.), and **Ulysses** for long sequences. Reach for it for memory-efficient data parallelism and easy ZeRO stages.
 - **PyTorch FSDP** — native **ZeRO-3-style** fully-sharded data parallelism (09.2), increasingly with tensor-parallel support. Reach for it to shard a model across data-parallel workers with minimal code.
 
-<div class="callout pt"><p><strong>What you'd implement yourself vs. use a framework for.</strong> You have now built the primitives that these frameworks are made of: a ring all-reduce, an all-gather, and simulated data-parallel gradient averaging (<code>llmre/distributed/</code>). Implementing <em>correct</em> production versions — topology-aware NCCL collectives, overlapped communication, interleaved pipeline schedules, all-to-all expert routing, fault tolerance across thousands of GPUs — is a large systems effort, which is exactly why Megatron/DeepSpeed/FSDP exist. In practice you <em>configure</em> these axes and <em>reason</em> about their memory and communication cost (this module); you rarely re-implement the collectives. The value of building the toy versions is that the config options — <code>tensor_parallel_size</code>, <code>pipeline_parallel_size</code>, <code>zero_stage</code>, <code>num_micro_batches</code> — are no longer magic.</p></div>
+<div class="callout pt"><p><strong>What you'd implement yourself vs. use a framework for.</strong> You have now built the primitives that these frameworks are made of: a ring all-reduce, an all-gather, and simulated data-parallel gradient averaging (<code>llmre/distributed/</code>). Implementing <em>correct</em> production versions — topology-aware NCCL collectives, overlapped communication, interleaved pipeline schedules, ring attention, all-to-all expert routing, fault tolerance across thousands of GPUs — is a large systems effort, which is exactly why Megatron/DeepSpeed/FSDP exist. In practice you <em>configure</em> these axes and <em>reason</em> about their memory and communication cost (this module); you rarely re-implement the collectives. The value of building the toy versions is that the config options — <code>tensor_parallel_size</code>, <code>pipeline_parallel_size</code>, <code>context_parallel_size</code>, <code>zero_stage</code>, <code>num_micro_batches</code> — are no longer magic.</p></div>
 
 ## Research connection
 
-<div class="callout paper"><p><strong>Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism</strong> (Shoeybi et al., 2019) introduces the column-then-row tensor-parallel split of section 2 (for both the MLP and multi-head attention) and shows it scaling to billions of parameters. Together with <strong>ZeRO</strong> (09.2) it is one of the two foundational large-model systems papers, and both are cited by essentially every frontier-model report since. Read it after this module; guide and link in <a href="#/papers/index">the paper curriculum</a>.</p></div>
+<div class="callout paper"><p><strong>Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism</strong> (Shoeybi et al., 2019) introduces the column-then-row tensor-parallel split of section 2 (for both the MLP and multi-head attention) and shows it scaling to billions of parameters. Together with <strong>ZeRO</strong> (09.2) it is one of the two foundational large-model systems papers, and both are cited by essentially every frontier-model report since. Its follow-up, <strong>Reducing Activation Recomputation in Large Transformer Models</strong> (Korthikanti et al., 2022), introduces the sequence-parallel add-on; <strong>Ring Attention with Blockwise Transformers</strong> (Liu et al., 2023) is the basis of context parallelism. Read them after this module; guide and link in <a href="#/papers/index">the paper curriculum</a>.</p></div>
 
 ## Exercise
 
@@ -171,9 +254,11 @@ You have 32 GPUs and a model that needs tensor parallelism degree 4 (a layer onl
 ## Common mistakes
 
 - **Confusing tensor and pipeline parallelism.** Tensor parallelism splits *within* a layer (across a matmul's width) and all-reduces on every layer; pipeline parallelism splits *across* layers (depth) and passes activations between stages. They solve different fits and are usually combined.
+- **Confusing sequence and context parallelism.** Megatron's sequence parallelism only splits LayerNorm/dropout by token, inside the TP group, at no extra communication. Context parallelism splits the whole layer, attention included, on its own group of devices. Reports use the names inconsistently — check which one is meant.
 - **Running tensor parallelism across slow links.** Its per-layer all-reduce is heavy; put it on the fastest interconnect (within a node) or throughput collapses.
 - **Too few pipeline micro-batches.** With $m$ near $S$, the bubble wastes a large fraction of the hardware; use $m \gg S$.
-- **Forgetting these compose with data parallelism/ZeRO.** Frontier runs are tensor × pipeline × data (× expert for MoE) simultaneously; each axis is chosen for what it splits and mapped to the hardware topology by its communication cost.
+- **Splitting a causal sequence into plain contiguous chunks.** The device holding the last chunk does most of the attention work; use zigzag chunks.
+- **Forgetting these compose with data parallelism/ZeRO.** Frontier runs are tensor × pipeline × data (× context, × expert) simultaneously; each axis is chosen for what it splits and mapped to the hardware topology by its communication cost.
 
 ## Check yourself
 
@@ -183,15 +268,27 @@ Column-splitting the first matmul gives each device its own slice of the hidden 
 
 </details>
 
+<details><summary>In the worked tensor-parallel example, device 0 produced partial output $[5, 2]$ and device 1 produced $[5, 9]$. What operation yields the correct final output, and what is it?</summary>
+
+An all-reduce with sum: $[5,2] + [5,9] = [10, 11]$, which matches the single-device result $\operatorname{ReLU}(XA)B$. Each device's row-parallel second matmul yields a partial (full-shape but incomplete) output; summing the partials reconstructs the whole.
+
+</details>
+
+<details><summary>Sequence parallelism saves activation memory. Why doesn't it add communication?</summary>
+
+It replaces each all-reduce with a reduce-scatter and an all-gather, and an all-reduce <em>is</em> exactly those two steps (the ring of 09.1). The same bytes move; sequence parallelism just runs LayerNorm/dropout on <code>T/W</code> tokens between the two halves instead of on all <code>T</code> tokens after them.
+
+</details>
+
 <details><summary>A pipeline has 8 stages. What bubble fraction do you get with 8 micro-batches, and with 64?</summary>
 
 $(S-1)/(m+S-1)$ with $S=8$: at $m=8$, $7/15 \approx 0.467$ (47% wasted); at $m=64$, $7/71 \approx 0.099$ (≈10%). More micro-batches amortize the fixed 7-slot fill/drain.
 
 </details>
 
-<details><summary>In the worked tensor-parallel example, device 0 produced partial output $[5, 2]$ and device 1 produced $[5, 9]$. What operation yields the correct final output, and what is it?</summary>
+<details><summary>In ring attention, a device has merged K/V chunks so far with running max 2 and running sum 1.3679. The next chunk has max 3. What must it do to the running sum before adding the new chunk's?</summary>
 
-An all-reduce with sum: $[5,2] + [5,9] = [10, 11]$, which matches the single-device result $\operatorname{ReLU}(XA)B$. Each device's row-parallel second matmul yields a partial (full-shape but incomplete) output; summing the partials reconstructs the whole.
+Rescale it to the new max: multiply by $e^{2-3} = e^{-1} \approx 0.3679$, giving $0.5032$, then add the new chunk's sum. The running weighted-value accumulator gets the same rescaling. That is online softmax — the merge is exact, not an approximation.
 
 </details>
 
@@ -203,11 +300,11 @@ In an MoE, the router sends each token to only one or a few of the many experts,
 
 <div class="hw">
 <p><strong>Hardware track — model parallelism.</strong></p>
-<p><strong>This lesson's code / arithmetic:</strong> pure single-CPU simulation — any laptop, instant, 0 GPU-hours, CPU-only entirely. <strong>Real tensor parallelism</strong> needs multiple GPUs on the <em>fastest</em> link (NVLink within a node), because it all-reduces on every layer's forward and backward; degree 2–8 within a node is typical. <strong>Pipeline parallelism</strong> tolerates slower links (only activations cross stage boundaries) and so spans nodes, but needs $m \gg S$ micro-batches to keep the bubble small. <strong>Frontier scale:</strong> 3D parallelism (tensor × pipeline × data, + expert for MoE) over hundreds to thousands of GPUs for weeks; the axis-to-topology mapping (heavy communication on fast links) is the heart of the systems design. <strong>GPU-hours:</strong> model parallelism is what makes a too-big model <em>trainable at all</em>; it does not reduce total compute ($6ND$ from 07.4 still holds) — it distributes it.</p>
+<p><strong>This lesson's code / arithmetic:</strong> pure single-CPU simulation — any laptop, instant, 0 GPU-hours, CPU-only entirely. <strong>Real tensor parallelism</strong> needs multiple GPUs on the <em>fastest</em> link (NVLink within a node), because it all-reduces on every layer's forward and backward; degree 2–8 within a node is typical. <strong>Pipeline parallelism</strong> tolerates slower links (only activations cross stage boundaries) and so spans nodes, but needs $m \gg S$ micro-batches to keep the bubble small. <strong>Context parallelism</strong> needs fast links for its ring transfers and pays off only at long sequence lengths. <strong>Frontier scale:</strong> tensor × pipeline × data, plus context for long sequences and expert for MoE, over hundreds to thousands of GPUs for weeks; the axis-to-topology mapping (heavy communication on fast links) is the heart of the systems design. <strong>GPU-hours:</strong> model parallelism is what makes a too-big model <em>trainable at all</em>; it does not reduce total compute ($6ND$ from 07.4 still holds) — it distributes it.</p>
 </div>
 
 ## Next
 
-You have now seen the full parallelism toolkit: data parallelism and ZeRO/FSDP (split the data and shard the memory, 09.1–09.2) and tensor / pipeline / expert parallelism (split the model itself, this lesson). Together these are how any model larger than one GPU is trained. The next module steps back from *how to train fast* to *how big to make the model and how much data to use in the first place* — the scaling laws that turn a compute budget into an optimal model size and token count.
+You have now seen the full parallelism toolkit: data parallelism and ZeRO/FSDP (split the data and shard the memory, 09.1–09.2) and tensor / pipeline / context / expert parallelism (split the model itself, this lesson). Together these are how any model larger than one GPU is trained. The next module steps back from *how to train fast* to *how big to make the model and how much data to use in the first place* — the scaling laws that turn a compute budget into an optimal model size and token count.
 
 Before moving on, [09.4 · Summary: batches, accumulation, and DDP](lessons/module-09/lesson-04.md) puts micro-batches, accumulation and DDP side by side. Then continue to [Module 10 · Scaling laws](lessons/module-10/lesson-01.md).
