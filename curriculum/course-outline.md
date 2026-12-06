@@ -56,6 +56,7 @@ Gradient descent ─▶ SGD ─▶ Momentum ─▶ Adam ─▶ AdamW ─▶ sche
 | 18 · Tool use | 6, 14 | agents | `tools/` |
 | 19 · Agents & research eng | 18 | capstone | `agents/` |
 | 20 · Capstone | all | — | (whole repo) |
+| 21 · Parallelism at scale: simulations (practice) | 7, 8, 9, 12 | production layout decisions | `simulations/` (browser, no Python) |
 
 ## Paper placement
 

@@ -1,0 +1,49 @@
+- id: q1
+  question: >-
+    With DDP over 64 GPUs on 50 GB/s network cards, overlap is on but the GPU still waits on
+    gradient sync. What helps most?
+  options:
+    - Smaller buckets, so syncs start earlier.
+    - More tokens per GPU per step (accumulation or longer sequences) or BF16 reduction, so compute is long enough to cover the sync.
+    - Turning overlap off, so the sync runs at full speed.
+    - Switching to ZeRO-3, so less gradient data is sent.
+  correct: 1
+  explanation: >-
+    Overlap can only hide communication under the last backward. If the sync is longer than that,
+    you need more compute per step or fewer bytes.
+- id: q2
+  question: >-
+    Why is a 1000 MB DDP bucket a poor choice?
+  options:
+    - NCCL cannot send messages that large.
+    - It uses too much latency per message.
+    - The first bucket fires only after many layers finish backward, so little communication overlaps and the last bucket is fully exposed.
+    - Gradients would be reduced twice.
+  correct: 2
+  explanation: >-
+    Large buckets delay the first collective, so overlap shrinks. Tiny buckets pay latency many
+    times. The default sits in between.
+- id: q3
+  question: >-
+    FSDP prefetch is on, but one layer's all-gather takes 4× its forward. What fixes the stall?
+  options:
+    - Turning prefetch off.
+    - Increasing bucket size.
+    - Using FP32 weights.
+    - Making per-layer compute longer (more tokens per GPU) or keeping the shard group inside NVLink (HSDP).
+  correct: 3
+  explanation: >-
+    Prefetch only hides a gather that is shorter than the compute it overlaps. Raise compute or
+    shrink the gather's cost.
+- id: q4
+  question: >-
+    What does Megatron's TP communication overlap do?
+  options:
+    - Splits each GEMM into chunks and pipelines them against reduce-scatter and all-gather, so the TP communication runs under the matmul.
+    - Moves TP all-reduces to the network so NVLink is free.
+    - Removes TP all-reduces by replicating weights.
+    - Delays TP communication to the end of the step.
+  correct: 0
+  explanation: >-
+    Chunking lets the collective for one piece run while the next piece computes, removing most of
+    the per-layer stall.

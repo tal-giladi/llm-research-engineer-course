@@ -14,7 +14,7 @@ using Stanford CS336 as the backbone and extending into frontier-model research.
 - `README.md` — docsify home page.
 - `_sidebar.md` — full navigation. Every new lesson/paper MUST be linked here.
 - `curriculum/course-outline.md` — module map + explicit dependency graph + readiness matrix.
-- `lessons/module-XX/lesson-YY.md` — lesson content. Modules 00–20.
+- `lessons/module-XX/lesson-YY.md` — lesson content. Modules 00–21 (21 = browser simulations in `simulations/`, practice only).
 - `papers/` — one reading guide per paper (`NN-slug.md`) + `papers/index.md`.
 - `assets/` — cheat sheets, glossary, Anki CSV exports.
 - `code/` — the coherent repo built up across the course:

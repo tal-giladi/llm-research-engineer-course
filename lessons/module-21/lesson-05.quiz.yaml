@@ -1,0 +1,50 @@
+- id: q1
+  question: >-
+    A causal 128k-token sequence is split into 4 contiguous chunks for context parallelism. What do
+    you see?
+  options:
+    - Every GPU does equal attention work, because each holds 32k tokens.
+    - The GPU holding the last chunk does far more attention work than the first, so the others wait.
+    - The first GPU does the most work, because its keys are read by everyone.
+    - Communication doubles but compute stays balanced.
+  correct: 1
+  explanation: >-
+    Under a causal mask, late queries attend to almost every key and early ones to few. Zigzag
+    chunking gives each GPU an early and a late piece to balance it.
+- id: q2
+  question: >-
+    Context parallelism hides its K/V ring well at 128k tokens but exposes it at 16k. Why?
+  options:
+    - At 16k the ring switches from NVLink to the network.
+    - At 16k the K/V cache becomes larger than the activations.
+    - Attention compute per step shrinks quadratically with chunk length while the K/V chunk shrinks only linearly, so there is less compute to hide the transfer.
+    - Zigzag chunking stops working below 32k tokens.
+  correct: 2
+  explanation: >-
+    Per ring step, compute scales with chunk², transfer with chunk. Shorter sequences leave the
+    transfer uncovered, which is why CP is used for long contexts.
+- id: q3
+  question: >-
+    Llama 3.1 70B (64 query heads, 8 KV heads) runs with TP 2. Can you use Ulysses with CP 8?
+  options:
+    - Yes, because 64 query heads divide by 8.
+    - Yes, because Ulysses has no head constraint.
+    - Only if the sequence length is a multiple of 8.
+    - >-
+      No: each TP rank has 4 KV heads, which do not divide by 8, so use ring attention.
+  correct: 3
+  explanation: >-
+    Ulysses swaps a token split for a head split, so heads per rank must divide by CP. Ring
+    attention has no such constraint.
+- id: q4
+  question: >-
+    What is the difference between Megatron sequence parallelism and context parallelism?
+  options:
+    - Sequence parallelism splits only norms and dropout among TP ranks; context parallelism splits the whole layer, attention included, on its own GPU group.
+    - They are the same technique under two names.
+    - Sequence parallelism splits attention; context parallelism splits the MLP.
+    - Context parallelism only applies during inference.
+  correct: 0
+  explanation: >-
+    SP lives inside the TP group and saves norm and dropout activations. CP cuts the sequence for
+    every op and needs a ring or all-to-all for attention.

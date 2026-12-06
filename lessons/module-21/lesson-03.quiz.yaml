@@ -1,0 +1,49 @@
+- id: q1
+  question: >-
+    A 70B model trains at about 44% MFU with TP 8 on H100 servers. Someone raises TP to 16 to cut
+    memory. MFU drops to about 10%. What happened?
+  options:
+    - The TP group now spans two servers, so its four per-layer all-reduces run over the network instead of NVLink.
+    - The model has 64 heads, which do not divide by 16.
+    - Sequence parallelism is disabled automatically above TP 8.
+    - Pipeline parallelism was turned off, so the bubble disappeared and compute dominated.
+  correct: 0
+  explanation: >-
+    Tensor parallelism communicates on every layer. Crossing the NVLink domain cuts its bandwidth by
+    about 8×, so communication swamps compute.
+- id: q2
+  question: >-
+    You need TP 16 for a model. Which hardware change makes that reasonable?
+  options:
+    - Faster network cards (800 Gb/s instead of 400 Gb/s).
+    - GPUs with more HBM per GPU.
+    - A rack-scale NVLink domain such as GB200 NVL72, so all 16 ranks share NVLink.
+    - Enabling FP8 matmuls.
+  correct: 2
+  explanation: >-
+    The rule is to keep TP inside the NVLink domain. A 72-GPU domain fits TP 16 on NVLink; faster
+    network cards still leave it about 9× slower than NVLink.
+- id: q3
+  question: >-
+    Llama 3.1 70B has 8 KV heads. Serving it with TP 16 has what side effect?
+  options:
+    - Query heads must be duplicated, doubling compute.
+    - Each KV head lives on two GPUs, so KV projection weights and KV cache are replicated, wasting cache memory.
+    - The model cannot run, because KV heads must equal query heads.
+    - Nothing; TP splits KV heads into half-heads.
+  correct: 1
+  explanation: >-
+    Heads are the unit of the split. With more ranks than KV heads, KV heads are copied, and the KV
+    cache that limits batch size is stored twice.
+- id: q4
+  question: >-
+    For a latency-insensitive batch-inference service, how should you pick TP?
+  options:
+    - As large as the NVLink domain allows, because larger TP always means lower cost per token.
+    - TP 1 always, because all-reduces are never worth it.
+    - Equal to the number of KV heads, so no head is replicated.
+    - The smallest TP that fits weights plus enough KV cache, then add replicas, because larger TP adds all-reduce cost per token.
+  correct: 3
+  explanation: >-
+    Higher TP lowers per-user latency but spends more on all-reduces per token. For throughput, the
+    smallest TP that fits plus more replicas usually gives the most tokens per GPU.

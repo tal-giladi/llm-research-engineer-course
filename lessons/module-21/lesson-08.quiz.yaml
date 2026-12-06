@@ -1,0 +1,52 @@
+- id: q1
+  question: >-
+    Using Llama 3's measured rate (419 unexpected interruptions in 54 days on 16,384 GPUs), what
+    MTBF do you expect for a 100,000-GPU job if failures scale with GPU count?
+  options:
+    - About 3 hours
+    - About 1 day
+    - About 2 days
+    - About 30 minutes
+  correct: 3
+  explanation: >-
+    16,384 GPUs gave about 3.1 hours. About 6× more GPUs gives about 6× more failures, about 30
+    minutes.
+- id: q2
+  question: >-
+    A checkpoint blocks training for δ = 6 s and the MTBF is 3 hours. What interval does Young's
+    rule suggest?
+  options:
+    - About 6 minutes
+    - About 30 seconds
+    - About 1 hour
+    - About 3 hours
+  correct: 0
+  explanation: >-
+    sqrt(2 × 6 s × 10,800 s) ≈ 360 s. Shorter intervals waste time writing; longer ones lose more
+    work per failure.
+- id: q3
+  question: >-
+    At 16k GPUs, async checkpointing has already made blocking time tiny. Which lever recovers the
+    most goodput next?
+  options:
+    - Checkpointing more often.
+    - A bigger checkpoint with more metadata.
+    - Faster restarts and hot spares, because restart time is paid on every one of hundreds of failures.
+    - Turning off checkpoints, since async is free.
+  correct: 2
+  explanation: >-
+    Once checkpoint cost is near zero, the remaining loss is restart time × number of failures, plus
+    lost work.
+- id: q4
+  question: >-
+    Why does a sharded (ZeRO/FSDP) distributed checkpoint save faster than gathering the model to
+    rank 0?
+  options:
+    - It skips the optimizer state.
+    - Every rank writes its own shard in parallel, so aggregate bandwidth scales with GPU count.
+    - It compresses the weights to INT4.
+    - It only saves every other layer.
+  correct: 1
+  explanation: >-
+    Parallel writes use every node's network and storage path instead of funnelling terabytes
+    through one rank.

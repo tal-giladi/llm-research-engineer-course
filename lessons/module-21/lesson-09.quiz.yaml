@@ -1,0 +1,56 @@
+- id: q1
+  question: >-
+    A PP 8 run with global batch 256 moves from 1,024 to 2,048 GPUs and barely speeds up. What is
+    the most likely cause?
+  options:
+    - DP doubled at a fixed global batch, so micro-batches per pipeline halved and the bubble grew.
+    - The checkpoint size doubled.
+    - TP is now crossing the NVLink domain.
+    - The optimizer state no longer fits.
+  correct: 0
+  explanation: >-
+    m = global batch / (DP × micro-batch). Going from 16 to 8 micro-batches with 8 stages roughly
+    doubles the bubble share.
+- id: q2
+  question: >-
+    The planner says a published layout needs 93 GB per GPU on an 80 GB card. Meta trains it anyway.
+    What is the right reading?
+  options:
+    - The published report must be wrong.
+    - >-
+      The planner's memory model is pessimistic for that stack (no stage rebalancing, BF16 for every
+      activation), so the gap needs engineering, not a different layout.
+    - The run must be using CPU offload for all activations.
+    - Interleaved schedules use no extra activation memory, so the planner is broken.
+  correct: 1
+  explanation: >-
+    First-order models leave out real stack optimizations. A small overshoot means you need specific
+    memory work; a 2× overshoot means a different layout.
+- id: q3
+  question: >-
+    For a cost-focused Llama 3.1 70B service on H100s, which change usually raises tokens/s per GPU
+    the most?
+  options:
+    - Raising TP from 4 to 8 at the same precision.
+    - Lowering concurrency to 1 to cut latency.
+    - Using pipeline parallelism instead of TP.
+    - FP8 weights and KV cache, which halve memory reads and free room for a larger batch.
+  correct: 3
+  explanation: >-
+    Decode is memory-bound: fewer bytes per weight and per KV entry raise throughput directly and
+    allow more concurrent sequences.
+- id: q4
+  question: >-
+    Why does wide expert parallelism for DeepSeek-V3 serving lose on 8 HGX nodes but win on GB200
+    NVL72?
+  options:
+    - NVL72 GPUs have more FLOPs per GPU, which is the bottleneck.
+    - HGX nodes cannot run FP8.
+    - >-
+      On HGX every MoE layer's all-to-all crosses the network; on NVL72 the 64-GPU group shares one
+      NVLink domain.
+    - NVL72 uses tensor parallelism automatically.
+  correct: 2
+  explanation: >-
+    Spreading experts frees memory for huge batches, but only pays when the per-layer all-to-all is
+    cheap, which needs a large NVLink domain.

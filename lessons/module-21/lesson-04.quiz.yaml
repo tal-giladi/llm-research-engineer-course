@@ -1,0 +1,51 @@
+- id: q1
+  question: >-
+    A run uses PP 8 and 8 micro-batches per step with 1F1B. Roughly what fraction of GPU time is
+    idle in the pipeline bubble?
+  options:
+    - About 5%
+    - About 12%
+    - About 47%
+    - About 88%
+  correct: 2
+  explanation: >-
+    The bubble is (S-1)/(m+S-1) = 7/15, about 47%. The guideline m ≥ 4·PP would need at least 32
+    micro-batches.
+- id: q2
+  question: >-
+    You double data-parallel replicas while keeping the global batch fixed in a PP 8 run. What
+    happens to the pipeline?
+  options:
+    - Micro-batches per step halve, so the bubble grows and scaling efficiency drops.
+    - Micro-batches per step double, so the bubble shrinks.
+    - Nothing changes, because the bubble depends only on PP.
+    - Each stage gets fewer layers, so the bubble disappears.
+  correct: 0
+  explanation: >-
+    m = global batch / (DP × micro-batch size). More DP at a fixed batch means fewer micro-batches
+    per pipeline and a larger bubble.
+- id: q3
+  question: >-
+    Compared with 1F1B at the same PP and micro-batch count, what does GPipe change?
+  options:
+    - A much smaller bubble at the same memory.
+    - About the same bubble, but activation memory for all micro-batches instead of at most PP of them.
+    - A smaller bubble and less memory.
+    - No difference; they are two names for the same schedule.
+  correct: 1
+  explanation: >-
+    Both fill and drain the same way. 1F1B starts backwards early and so frees activations early,
+    which is its gain.
+- id: q4
+  question: >-
+    Interleaved 1F1B with 2 virtual stages per GPU cut the bubble from about 20% to about 11%. What
+    did it cost?
+  options:
+    - Twice the parameter memory per GPU.
+    - A requirement that PP equal the number of layers.
+    - Nothing; it is strictly better.
+    - More activation memory on the first stage and more point-to-point sends, and the micro-batch count must be a multiple of PP.
+  correct: 3
+  explanation: >-
+    Each fill and drain step shrinks by 1/v, but stage 0 holds about p(1 + (p-1)/(pv)) micro-batches
+    of activations, and there are v times more stage boundaries.

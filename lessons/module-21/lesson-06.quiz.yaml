@@ -1,0 +1,49 @@
+- id: q1
+  question: >-
+    Your MoE dashboard shows the busiest GPU at 1.8× the average token load. What does that do to
+    step time?
+  options:
+    - Nothing, because idle GPUs pick up the extra work.
+    - Every GPU waits at the next all-to-all, so the MoE layers run at the speed of the busiest GPU.
+    - Only the overloaded GPU slows down; the step time is the average.
+    - It lowers step time, because popular experts get better cache hit rates.
+  correct: 1
+  explanation: >-
+    Expert parallelism synchronizes at every all-to-all, so the slowest GPU sets the pace.
+- id: q2
+  question: >-
+    You set capacity factor 1.0 on a skewed router and 17% of token-expert assignments are dropped.
+    What is the trade-off?
+  options:
+    - Dropping bounds per-expert work and buffers but those tokens skip the expert, which can hurt quality; dropless avoids that but pays in imbalance.
+    - Dropping improves quality because rare experts get more tokens.
+    - Dropping only affects inference, never training.
+    - Capacity factor 1.0 has no effect when the router is skewed.
+  correct: 0
+  explanation: >-
+    Overflow tokens keep only the residual for that expert. Most current large MoE training is
+    dropless and fixes balance with the router instead.
+- id: q3
+  question: >-
+    How does DeepSeek-V3's auxiliary-loss-free balancing work?
+  options:
+    - It adds a loss term that penalizes popular experts.
+    - It randomly reassigns overflow tokens to idle experts.
+    - It doubles the number of experts on overloaded GPUs.
+    - It adds a per-expert bias to routing scores for selection only, lowering it for overloaded experts and raising it for underloaded ones after each step.
+  correct: 3
+  explanation: >-
+    The bias steers which experts are selected without adding a gradient that competes with the
+    language-modeling objective.
+- id: q4
+  question: >-
+    Why does DeepSeek-V3 limit each token to experts on at most 4 nodes?
+  options:
+    - To reduce the number of experts that must be trained.
+    - To make routing deterministic for reproducibility.
+    - So each token crosses the network to at most 4 nodes and fans out over NVLink inside them, capping network traffic.
+    - Because NCCL all-to-all cannot address more than 4 nodes.
+  correct: 2
+  explanation: >-
+    Network bandwidth is the scarce resource. Sending a token once per remote node and fanning out
+    over NVLink keeps the all-to-all cheap.

@@ -1,0 +1,52 @@
+- id: q1
+  question: >-
+    Llama 3.1 8B on 8 H100s in one server: DDP needs about 162 GB per GPU. Which is the best first
+    choice?
+  options:
+    - ZeRO-3, because it uses the least memory.
+    - ZeRO-2 (or ZeRO-1 if it fits with headroom), because inside one NVLink node the extra traffic is cheap and you climb only as far as memory forces.
+    - Tensor parallelism 8, because data parallelism cannot save memory.
+    - Plain DDP with a smaller micro-batch, because activations are the problem.
+  correct: 1
+  explanation: >-
+    Model state, not activations, is what overflows here. Sharding optimizer state and gradients is
+    enough, and inside one node all stages run at about the same speed.
+- id: q2
+  question: >-
+    The same 8B model on 64 GPUs across 8 nodes: ZeRO-1 fits in 67 GB and runs at 2.6 s per step. A
+    colleague switches to ZeRO-3 to free memory. What do you expect?
+  options:
+    - The step stays at 2.6 s, because ZeRO-3 only changes memory.
+    - The step gets faster, because each GPU updates fewer parameters.
+    - The step gets much slower, because every layer is all-gathered in forward and backward and gradients are reduce-scattered on every micro-batch, all over the network.
+    - The run fails, because ZeRO-3 cannot work with gradient accumulation.
+  correct: 2
+  explanation: >-
+    ZeRO-3 adds per-layer all-gathers on every micro-batch. Over 50 GB/s network cards that roughly
+    doubles the step here. Climb only when memory forces you.
+- id: q3
+  question: >-
+    At 32k-token sequences, ZeRO-3 still needs 107 GB per GPU, almost all activations. What actually
+    fixes it?
+  options:
+    - Moving to a higher ZeRO stage.
+    - Switching the optimizer to 8-bit Adam.
+    - Reducing gradients in BF16 instead of FP32.
+    - Activation recompute (or context parallelism), because ZeRO never shards activations.
+  correct: 3
+  explanation: >-
+    ZeRO shards weights, gradients and optimizer state. Activations scale with sequence × micro-
+    batch and need recompute, context parallelism or a smaller micro-batch.
+- id: q4
+  question: >-
+    With DDP and gradient accumulation of 16, how often does the gradient all-reduce run, and what
+    can it overlap with?
+  options:
+    - Once per optimizer step, overlapped with the backward of the last micro-batch only.
+    - Once per micro-batch, overlapped with every backward pass.
+    - Once per optimizer step, overlapped with the whole forward and backward of all micro-batches.
+    - Never during training; gradients are synced at checkpoint time.
+  correct: 0
+  explanation: >-
+    Under no_sync the first 15 backwards only accumulate locally. The sync runs in buckets during
+    the last backward, so only that backward can hide it.

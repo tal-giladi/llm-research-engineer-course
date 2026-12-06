@@ -1,6 +1,6 @@
 # LLM Research Engineer — Language Modeling from Scratch
 
-**21 modules · ~30-paper reading curriculum · a single coherent PyTorch codebase you build up stage by stage · worked-by-hand numerical examples · from-scratch implementations before any framework**
+**22 modules · ~30-paper reading curriculum · a single coherent PyTorch codebase you build up stage by stage · worked-by-hand numerical examples · from-scratch implementations before any framework**
 
 A complete, implementation-heavy apprenticeship for an **experienced software engineer** who
 wants to understand how modern frontier LLMs are actually researched, trained, evaluated,

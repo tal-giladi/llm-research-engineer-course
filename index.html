@@ -58,7 +58,7 @@
       },
       count: { countable: true },
       plugins: [
-        function (hook) {
+        function (hook, vm) {
           // Shield math from the markdown parser: otherwise it eats "\\", "\,",
           // "\;" and turns "_{...}" into emphasis before KaTeX ever sees it.
           // Code spans/fences are matched first and left untouched.
@@ -77,6 +77,18 @@
           hook.afterEach(function (html) {
             html = html.replace(/KATEXSTASH(\d+)END/g, function (_, i) {
               return stash[+i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            });
+            // Relative links ("lesson-02.md", "../module-09/lesson-03.md", "../../simulations/x/index.html"):
+            // docsify routes them from the site root; resolve them against the current page instead.
+            // Simulation pages are real files, so they get a real URL and open in a new tab.
+            var dir = (vm.route.path || '/').replace(/[^/]*$/, '');
+            html = html.replace(/href="#\/((?:\.\.\/)+[^"]*|[\w-]+(?:\.html)?(?:\?[^"]*)?)"/g, function (m, rel) {
+              if (/^[\w-]+$/.test(rel) && dir === '/') return m;
+              var parts = (dir + rel).split('/'), outp = [];
+              parts.forEach(function (p) { if (p === '..') outp.pop(); else if (p !== '.' && p !== '') outp.push(p); });
+              var target = outp.join('/');
+              if (/^simulations\//.test(target)) return 'href="' + target + '" target="_blank" rel="noopener"';
+              return 'href="#/' + target + '"';
             });
             // GitHub alerts (> [!NOTE] ...) -> preview callouts.
             var KIND = { NOTE: '', TIP: 'key', IMPORTANT: 'key', WARNING: 'warn', CAUTION: 'warn' };

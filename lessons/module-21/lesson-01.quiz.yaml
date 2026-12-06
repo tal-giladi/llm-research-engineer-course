@@ -1,0 +1,55 @@
+- id: q1
+  question: >-
+    A 1 GB gradient all-reduce takes 5 ms on 8 GPUs in one HGX server. You add a second server (16
+    GPUs) and run a flat ring. What happens and why?
+  options:
+    - It takes about half as long, because twice as many GPUs share the work.
+    - It takes about the same time, because the factor 2(n-1)/n barely changes.
+    - It takes several times longer, because the ring now runs at network-card speed instead of NVLink speed.
+    - It fails, because NCCL cannot build a ring across two servers.
+  correct: 2
+  explanation: >-
+    The bus-bandwidth factor goes from 1.75 to 1.875, almost unchanged, but the slowest link in the
+    ring drops from NVLink to a 50 GB/s network card, so time grows roughly with the bandwidth
+    ratio.
+- id: q2
+  question: >-
+    Your DDP run on 1,024 GPUs uses 64 KB buckets and is slow. Profiling shows each all-reduce costs
+    about the same regardless of size. What is the most likely explanation?
+  options:
+    - >-
+      The messages are latency-bound: a ring pays 2(n-1) latency steps, so small buckets are
+      dominated by per-hop latency.
+    - >-
+      The messages are bandwidth-bound: the network card is saturated by the gradient volume.
+    - The all-reduce is running in FP32 instead of BF16, doubling the bytes.
+    - Gradient accumulation is disabled, so every micro-batch triggers a sync.
+  correct: 0
+  explanation: >-
+    At small sizes the α term dominates, and a ring over 1,024 ranks has about 2,046 steps. Larger
+    buckets or a tree algorithm fix it.
+- id: q3
+  question: >-
+    Why does a hierarchical all-reduce beat a flat ring on 128 GPUs across 16 nodes?
+  options:
+    - It skips the reduction inside each node, so less arithmetic is done.
+    - It sends only 1/8 of the buffer per GPU over the network, after a reduce-scatter over NVLink inside each node.
+    - It uses a tree instead of a ring, so latency falls from linear to logarithmic.
+    - It compresses gradients to FP8 before they cross the network.
+  correct: 1
+  explanation: >-
+    Reduce-scatter inside the node leaves each GPU with 1/8 of the summed data; only that slice
+    crosses the network before an all-gather over NVLink.
+- id: q4
+  question: >-
+    Your MoE layer's expert-parallel group grows from 8 GPUs (one node) to 64 GPUs (8 nodes). Which
+    statement is correct?
+  options:
+    - All-to-all cost stays flat because hierarchical algorithms reduce the data inside each node first.
+    - All-to-all cost falls because each GPU holds fewer experts.
+    - All-to-all cost is unchanged because it is latency-bound at any size.
+    - All-to-all cost grows sharply because each GPU must send distinct data to GPUs on other nodes over the network.
+  correct: 3
+  explanation: >-
+    All-to-all has no reduction step, so the data cannot shrink inside a node before crossing the
+    network. That is why EP groups are kept inside NVLink or limited to a few nodes.
