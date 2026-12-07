@@ -45,19 +45,13 @@ There are three distinct checks you can run. Repeat the same batch twice to test
 
 ### 2.1 Three policies
 
-A **policy** gives probabilities to the possible next tokens. Follow one answer, “7”, through one training batch. We ask the same question three times: *what is the probability of “7” after this prompt?*
-
-1. **The engine draws “7”.** At that moment the engine gave it probability 0.20. We save 0.20 next to the answer.
-2. **The trainer receives “7”, before any learning.** It runs its own copy of the same weights on the same prompt and gets 0.25. We save that number too.
-3. **The trainer learns from the batch.** It scores “7” while computing each update. On the first pass it gets 0.25 again. After an optimizer step, it might get 0.275 on the next pass.
-
-Each of these probabilities has a name and a symbol:
+A **policy** gives probabilities to the possible next tokens. Follow the sampled answer “7” through one batch. Each row answers the same question at a particular moment. *Given this prompt, how likely is “7”?*
 
 | Step | Who answers | Name | Symbol | Probability of “7” | Changes while we train on this batch? |
 |---|---|---|---|---|---|
 | 1 | Engine, when it draws | **Behavior policy** | $\mu$ | 0.20 | No, saved once |
 | 2 | Trainer, before learning | **Proximal policy** | $\pi_{\text{old}}$ | 0.25 | No, saved once |
-| 3 | Trainer, while learning | **Current policy** | $\pi_\theta$ | 0.25, then 0.275 | Yes, after every optimizer step |
+| 3 | Trainer, while learning | **Current policy** | $\pi_\theta$ | 0.25, then perhaps 0.275 | Can change after each optimizer step |
 
 Row 1 is the engine’s copy. Rows 2 and 3 are the same trainer. Only row 3 carries a gradient, because $\theta$ are the weights being trained. The other two probabilities are saved numbers. The optional frozen reference has a separate role outside this table.
 
@@ -66,22 +60,22 @@ Why keep all three? Because we compare neighbouring rows, and each comparison an
 | Compare | Question | Ratio for “7” |
 |---|---|---|
 | Row 2 with row 1 | How much did the two programs disagree before any learning? | $\rho = \pi_{\text{old}}/\mu = 0.25/0.20 = 1.25$ |
-| Row 3 with row 2 | How much has the trainer learned from this batch? | $r = \pi_\theta/\pi_{\text{old}} = 0.25/0.25 = 1$ at first, then $0.275/0.25 = 1.10$ |
+| Row 3 with row 2 | How much has the trainer changed the probability of “7” since this batch started? | $r = \pi_\theta/\pi_{\text{old}}$ |
 
-The second ratio, $r$, is the GRPO ratio you already know from 16.1. The first, $\rho$, is new, and it stays at 1.25 for the whole batch because both of its numbers are saved.
+We first compute the GRPO ratio $r$ **before the first weight update**. Row 3 gives 0.25 and row 2 holds the saved 0.25, so $r=1$. The trainer uses row 3 to compute the gradient, then the optimizer changes the weights. If we use this batch again and row 3 now gives 0.275, $r=0.275/0.25=1.10$. The mismatch ratio $\rho$ stays at 1.25 because rows 1 and 2 are both saved.
 
 What does 1.25 tell us to do? In 100 draws the engine produces about 20 sevens on average, while the trainer’s starting policy would produce about 25. Sevens are underrepresented in our data, so we count each one as 1.25 sevens: $20 \times 1.25 = 25$.
 
 When the next batch of answers arrives, all three are measured again. The **reference policy** from 16.1 is something else: a frozen copy of the original model, used only for the optional penalty on drifting away from it across the whole training run.
 
-For a multi-token answer $o$, repeat the comparison at each position $t$. Both programs see the same **prefix** $s_t$, meaning the prompt and the answer tokens preceding $o_t$. In code we store log-probabilities, so division becomes subtraction:
+For a multi-token answer $o$, use the **same row 2 ÷ row 1 ratio**, one token at a time. Suppose the answer consists of two tokens, “Answer” and “7”. At position $t=1$, both programs score “Answer” given the prompt. At $t=2$, both score “7” given the prompt **and “Answer”**. In the formula, $o_t$ is the token being scored and $s_t$ is its **prefix**, everything the model has seen before that token. In log space, the division becomes a subtraction.
 
 $$
 \rho_t = \frac{\pi_{\text{old}}(o_t\mid s_t)}{\mu(o_t\mid s_t)}, \qquad
 \log\rho_t = \log\pi_{\text{old}}(o_t\mid s_t)-\log\mu(o_t\mid s_t).
 $$
 
-If the rollout distribution equals the trainer’s starting policy, the batch is **on-policy** at collection and the mismatch ratios equal one. When they differ, we are using samples from one policy to improve another. That is the **off-policy** part of this update.
+The **rollout distribution** is the set of next-token probabilities the engine uses to draw an answer. If, at every prefix the engine can reach, the trainer before its first update gives **every possible next token** the same probability the engine gives it, the batch is **on-policy** at collection. Every sampled token then has $\rho_t=1$. In our “7” example the engine gave it 0.20 and the trainer gave it 0.25. The sample came from a different policy than the trainer’s starting policy. That is what **off-policy** means here.
 
 ### 2.2 Why the uncorrected gradient is wrong
 
