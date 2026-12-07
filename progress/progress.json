@@ -516,6 +516,9 @@
         },
         {
           "date": "2026-12-02"
+        },
+        {
+          "date": "2026-12-07"
         }
       ],
       "exercises": "2026-10-01"
@@ -680,10 +683,14 @@
         {
           "date": "2026-10-03",
           "status": "completed"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
         }
       ],
       "started": "2026-10-03",
-      "completed": "2026-10-03",
+      "completed": "2026-12-07",
       "passes": [
         {
           "date": "2026-12-02",
@@ -705,10 +712,14 @@
         {
           "date": "2026-10-03",
           "status": "completed"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
         }
       ],
       "started": "2026-10-03",
-      "completed": "2026-10-03",
+      "completed": "2026-12-07",
       "passes": [
         {
           "date": "2026-12-02",
@@ -730,10 +741,18 @@
         {
           "date": "2026-10-03",
           "status": "completed"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
         }
       ],
       "started": "2026-10-03",
-      "completed": "2026-10-03",
+      "completed": "2026-12-07",
       "passes": [
         {
           "date": "2026-12-02",
@@ -746,7 +765,7 @@
       "exercises": "2026-10-03"
     },
     "07.4": {
-      "status": "read",
+      "status": "completed",
       "history": [
         {
           "date": "2026-10-03",
@@ -755,6 +774,14 @@
         {
           "date": "2026-10-05",
           "status": "read"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
         }
       ],
       "started": "2026-10-03",
@@ -764,7 +791,9 @@
           "date": "2026-12-02",
           "originally": "2026-10-05"
         }
-      ]
+      ],
+      "completed": "2026-12-07",
+      "exercises": "2026-12-07"
     },
     "08.1": {
       "status": "completed",
@@ -846,9 +875,13 @@
         {
           "date": "2026-10-09",
           "status": "completed"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
         }
       ],
-      "completed": "2026-10-09",
+      "completed": "2026-12-07",
       "passes": [
         {
           "date": "2026-12-02",
@@ -953,6 +986,9 @@
         {
           "date": "2026-12-02",
           "originally": "2026-10-13"
+        },
+        {
+          "date": "2026-12-07"
         }
       ],
       "exercises": "2026-10-13"
@@ -1401,9 +1437,13 @@
         {
           "date": "2026-11-29",
           "status": "completed"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
         }
       ],
-      "completed": "2026-11-29",
+      "completed": "2026-12-07",
       "passes": [
         {
           "date": "2026-12-02",
@@ -1440,43 +1480,110 @@
       "exercises": "2026-12-02"
     },
     "08.7": {
-      "status": "read",
+      "status": "completed",
       "passes": [
         {
           "date": "2026-12-04"
+        },
+        {
+          "date": "2026-12-06"
         }
       ],
       "history": [
         {
           "date": "2026-12-04",
           "status": "read"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
         }
       ],
-      "read": "2026-12-04"
+      "read": "2026-12-04",
+      "completed": "2026-12-07",
+      "exercises": "2026-12-07"
     },
     "03.5": {
-      "status": "not-started",
+      "status": "completed",
       "notes": [
         {
           "date": "2026-12-04",
           "note": "IMPORTANT: repeat this lesson"
         }
-      ]
+      ],
+      "history": [
+        {
+          "date": "2026-12-07",
+          "status": "completed"
+        }
+      ],
+      "completed": "2026-12-07",
+      "passes": [
+        {
+          "date": "2026-12-07"
+        }
+      ],
+      "exercises": "2026-12-07"
     },
     "16.3": {
-      "status": "read",
+      "status": "completed",
       "passes": [
         {
           "date": "2026-12-05"
+        },
+        {
+          "date": "2026-12-06"
         }
       ],
       "history": [
         {
           "date": "2026-12-05",
           "status": "read"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
         }
       ],
-      "read": "2026-12-05"
+      "read": "2026-12-05",
+      "completed": "2026-12-07",
+      "exercises": "2026-12-07"
+    },
+    "03.4": {
+      "status": "completed",
+      "history": [
+        {
+          "date": "2026-12-07",
+          "status": "completed"
+        }
+      ],
+      "completed": "2026-12-07",
+      "passes": [
+        {
+          "date": "2026-12-07"
+        }
+      ],
+      "exercises": "2026-12-07"
+    },
+    "08.6": {
+      "status": "completed",
+      "history": [
+        {
+          "date": "2026-12-07",
+          "status": "completed"
+        },
+        {
+          "date": "2026-12-07",
+          "status": "completed"
+        }
+      ],
+      "completed": "2026-12-07",
+      "passes": [
+        {
+          "date": "2026-12-07"
+        }
+      ],
+      "exercises": "2026-12-07"
     }
   },
   "struggles": [
@@ -1502,7 +1609,7 @@
       "id": "07.4",
       "note": "memory footprint",
       "date": "2026-10-05",
-      "resolved": null
+      "resolved": "2026-12-07"
     },
     {
       "id": "08.3",
@@ -1532,7 +1639,7 @@
       "id": "03.4",
       "note": "Understood the concept; need to repeat the exact calculations",
       "date": "2026-12-04",
-      "resolved": null
+      "resolved": "2026-12-07"
     },
     {
       "id": "03.5",
@@ -2105,6 +2212,86 @@
     {
       "date": "2026-12-06",
       "event": "pass 2 09.3"
+    },
+    {
+      "date": "2026-12-06",
+      "event": "pass 2 16.3"
+    },
+    {
+      "date": "2026-12-06",
+      "event": "pass 2 08.7"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 16.3"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 03.4"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 03.5"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "resolve 03.4"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 07.4"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "resolve 07.4"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 08.4"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 08.5"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 08.6"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 08.6"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 08.7"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 07.3"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 07.4"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 07.1"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 07.2"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "completed 07.3"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "pass 2 10.1"
+    },
+    {
+      "date": "2026-12-07",
+      "event": "pass 3 05.1"
     }
   ]
 }
