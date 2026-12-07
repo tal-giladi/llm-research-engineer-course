@@ -107,9 +107,9 @@ $$
 
 Look at the “7” term in the middle sum: $0.20\times(0.25/0.20)\times f(7)=0.25\,f(7)$. The engine’s draw frequency cancels the denominator of the weight. The sum repeats that cancellation for each answer, giving the target average on the right. A finite batch gives an estimate of that average.
 
-This argument requires **coverage** (also called the *support condition*). Every answer the target policy can draw must also be possible under the engine. Suppose top-k sampling excludes “7”. The trainer still gives it 0.25, but the engine now gives it zero. The ratio $0.25/0$ is undefined, and even a million engine draws would give us no “7” to reweight.
+**Could the engine draw every answer the trainer gives a chance to?** If so, we have **coverage** (also called the *support condition*). Suppose the trainer gives “7” a 25% chance and the engine gives it just 1%. Some batches will contain no sevens. But whenever a seven appears, its weight is $0.25/0.01=25$. Now suppose the engine’s sampling rule excludes “7” entirely. Its chance is zero. Even a million draws would give us no seven to reweight, and $0.25/0$ is undefined.
 
-For an answer that can be sampled, the full ratio factors into two pieces:
+Return to the engine that gave “7” a 20% chance. After one optimizer step, suppose the trainer gives it 27.5%. **How many times more likely is the trainer to choose “7” now than the engine was when it generated the batch?** The full ratio answers that question directly. Divide row 3 by row 1 to get $0.275/0.20=1.375$. This is the weight that would make engine-drawn sevens count at their current trainer frequency in an uncapped estimate.
 
 $$
 \frac{\pi_\theta}{\mu} =
@@ -117,7 +117,7 @@ $$
 \underbrace{\frac{\pi_{\text{old}}}{\mu}}_{\text{mismatch at collection}}.
 $$
 
-For “7” on the later pass this reads $1.10\times1.25=1.375$. Keeping the pieces separate lets us apply GRPO’s clip to the part the optimizer controls.
+Row 2 explains where that number came from. Before learning, the trainer already gave “7” a 25% chance, so the mismatch at collection was $0.25/0.20=1.25$. The training step then changed the trainer’s own probability by a factor of $0.275/0.25=1.10$. Multiply the two fractions and the intermediate 0.25 cancels, leaving $1.10\times1.25=1.375$. GRPO keeps the factors separate so it can clip the incentive for further learning and weight the sample for the mismatch already present at collection.
 
 ### 2.3 Decoupled objective and truncated importance sampling
 
