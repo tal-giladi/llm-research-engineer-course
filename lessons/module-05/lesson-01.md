@@ -239,7 +239,10 @@ Modern models mostly abandon both in favor of **relative** schemes, above all **
 
 ## Exercise
 
-You have a model with `n_embd = 768` and a token embedding `wte` of shape `(50257, 768)`. You embed a batch `idx` of shape `(4, 128)`.
+You have a model with `n_embd = 768` and a token embedding `wte` of shape `(50257, 768)`. You embed a batch `idx` of shape `(4, 128)` and dtype `int64`.
+
+1. What are the shape and dtype of the output `tok = wte(idx)`?
+2. What is the shape of the positional part `wpe(torch.arange(128))`, and how can it be added to `tok`?
 
 <details><summary>Optional hint</summary>
 
