@@ -390,7 +390,7 @@ The goal is the same as chunking, with less memory. The mechanism is an online l
 <div class="callout key"><p><strong>Added 2026-11-08 by the weekly curriculum review</strong> (<a href="#/research/CHANGELOG">changelog</a>). Sections 1–7 are unchanged and remain the foundation: one teacher, the student's own rollouts, a reverse (or forward) KL at every token. This section adds the version that several 2026 open-weight model reports use as their last post-training stage: <strong>several teachers, one per domain</strong>, each grading only the rollouts of its own domain. Code: <code>code/src/llmre/reasoning/mopd.py</code>, tests in <code>code/tests/test_mopd.py</code>, and a runnable script <code>code/experiments/mopd_two_domains.py</code>.</p></div>
 
 <div class="prereq">
-<p><strong>Prerequisites:</strong> sections 2.2 (reverse KL and its gradient), 2.4 (on-policy) and the Exercise of this lesson (the sampled reverse-KL update); the group-normalized advantage of <a href="#/lessons/module-16/lesson-01">16.1</a>; truncated importance sampling between the inference engine and the trainer from <a href="#/lessons/module-16/lesson-04">16.4</a>; token-level vs sequence-level loss averaging from <a href="#/lessons/frontier/update-02">F.2</a>.</p>
+<p><strong>Prerequisites:</strong> sections 2.2 (reverse KL and its gradient), 2.4 (on-policy) and the Exercise of this lesson (the sampled reverse-KL update); the group-normalized advantage of <a href="#/lessons/module-16/lesson-01">16.1</a>; truncated importance sampling between the inference engine and the trainer from <a href="#/lessons/module-16/lesson-04">16.4</a>.</p>
 <p><strong>You will learn:</strong> why labs train one RL specialist per domain and then distill them into one student; the MOPD objective written as a policy-gradient loss whose advantage is the teacher–student log-ratio; why its expected gradient is exactly the reverse-KL gradient of section 2.2; how prompts are routed to teachers; and why the choice between per-token and per-sequence loss averaging silently decides which domain the student learns, the failure that TRL's monitoring metrics and the Open-MOPD paper both point at.</p>
 <p><strong>Why this matters for ML:</strong> "train specialists separately, then merge them by on-policy distillation" is now a documented recipe in reports from Xiaomi, NVIDIA and others (company claims), and TRL ships a trainer for it. If you run it, the domain with short answers can quietly receive a few percent of the training signal.</p>
 </div>
@@ -438,7 +438,7 @@ the identity from the Exercise's stronger hint (the extra term $\mathbb{E}_{p_S}
 
 $$\text{share}_k = \frac{\sum_{b:\,d(x_b)=k} |y_b|}{\sum_b |y_b|},$$
 
-not its share of prompts. This is the same per-token vs per-sequence choice F.2 discusses for GRPO and DAPO; here it decides how much each *teacher* is listened to.
+not its share of prompts. RL losses face the same choice (GRPO averages per sequence, DAPO over all tokens); here it decides how much each *teacher* is listened to.
 
 ### E.3 Numerical example by hand
 

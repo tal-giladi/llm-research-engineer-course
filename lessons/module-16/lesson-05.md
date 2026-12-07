@@ -308,7 +308,7 @@ The set is too easy for this model: with $p \approx 0.92$ and $G = 8$, $P_{\text
 - **One-shot RLVR** ([Wang et al., 2025](https://arxiv.org/abs/2504.20571)): a single well-chosen example took Qwen2.5-Math-1.5B from 36.0% to 73.6% on MATH-500. Prompt selection matters more than prompt count.
 - **OLMo 3** ([Olmo Team, 2025](https://arxiv.org/abs/2512.13961)): the Dolci RL sets mixing math, code, instruction following and chat.
 
-**What to read and what to skip.** In DAPO, read the dynamic-sampling section and the dataset paragraph; skim the token-level loss section if you already read F.2. In Skywork-OR1, read the data-preparation section and the multi-stage training description; skip the long ablation tables on entropy. In Spurious Rewards, read the abstract and the cross-model comparison: the lesson is "test on more than one model family".
+**What to read and what to skip.** In DAPO, read the dynamic-sampling section and the dataset paragraph; skim the token-level loss section. In Skywork-OR1, read the data-preparation section and the multi-stage training description; skip the long ablation tables on entropy. In Spurious Rewards, read the abstract and the cross-model comparison: the lesson is "test on more than one model family".
 
 **Code this after reading:** add `--k` and `--threshold-high` options to Part 4 and plot how many problems survive as you vary them.
 

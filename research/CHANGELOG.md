@@ -4,6 +4,10 @@ How the course evolves. Changes happen at most once a week, only when a developm
 bar in [the weekly review protocol](research/PROTOCOL-weekly.md). New material extends the
 existing lessons; it never replaces them. "No curriculum changes this week" is a normal entry.
 
+## 2026-12-07 (Tal's request, outside the weekly cycle)
+
+- **Moved** the two bonus frontier updates, F.1 (MLPerf post-training) and F.2 (Dr. GRPO, DAPO, GVPO), to the follow-up course. It already taught most of them; GVPO is now in [14.1](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-01.md) and the MLPerf benchmark in [14.3](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-03.md). Removed here: `lessons/frontier/`, `code/src/llmre/rl/gvpo.py`, `code/src/llmre/evaluation/pass_at_k.py`, `code/tests/test_frontier_updates.py` and the F.1 and F.2 quiz questions.
+
 ## 2026-12-05 (Tal's request, outside the weekly cycle)
 
 - **Moved** the 09.2 extension "optimizer-aware sharding for Muon" (added 2026-11-29) to the follow-up course, where it is now a full lesson: [Frontier LLM Research Engineering 07.6 · Sharding Muon](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-07/lesson-06.md). 09.2 keeps a short "Going further" pointer. Removed here: `code/src/llmre/distributed/owned_sharding.py`, `code/tests/test_owned_sharding.py`, `code/experiments/owned_sharding_costs.py` and quiz questions 09.2-060 to 09.2-067 (ported to the frontier course).
@@ -73,4 +77,4 @@ existing lessons; it never replaces them. "No curriculum changes this week" is a
 
 ## 2026-09-26 — before the weekly system
 
-- Added **Frontier updates** (bonus): [F.1 · MLPerf post-training / RLVR as a benchmark](lessons/frontier/update-01.md) and [F.2 · GRPO fixes: Dr. GRPO, DAPO, GVPO](lessons/frontier/update-02.md), with `llmre/evaluation/pass_at_k.py` and `llmre/rl/gvpo.py`. Added directly at the author's request, before this review process existed; recorded retroactively in the registry.
+- Added **Frontier updates** (bonus): [F.1 · MLPerf post-training / RLVR as a benchmark](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-03.md) and [F.2 · GRPO fixes: Dr. GRPO, DAPO, GVPO](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-01.md), with `llmre/evaluation/pass_at_k.py` and `llmre/rl/gvpo.py`. Added directly at the author's request, before this review process existed; recorded retroactively in the registry.

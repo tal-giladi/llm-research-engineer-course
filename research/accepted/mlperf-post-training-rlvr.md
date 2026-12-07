@@ -3,7 +3,7 @@
 - **Topic ID:** mlperf-post-training-rlvr
 - **Status:** ADD
 - **Next review:** n/a
-- **Course change:** lessons/frontier/update-01.md; code/src/llmre/evaluation/pass_at_k.py; code/tests/test_frontier_updates.py
+- **Course change:** moved to frontier-llm-research-course (14.3) on 2026-12-07
 - **Candidates:** none (added before the weekly process existed)
 
 ## Summary

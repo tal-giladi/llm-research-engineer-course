@@ -3,7 +3,7 @@
 - **Topic ID:** gvpo
 - **Status:** WAIT
 - **Next review:** 2027-01-24
-- **Course change:** taught only as directional design-space reading in lessons/frontier/update-02.md (code/src/llmre/rl/gvpo.py); not presented as standard practice
+- **Course change:** moved to frontier-llm-research-course (14.1) on 2026-12-07
 - **Candidates:** none (added before the weekly process existed)
 
 ## Summary

@@ -1,7 +1,7 @@
 # Question bank
 
-`questions.json` — 4,723 self-contained multiple-choice questions covering every lesson (00.1 → 20,
-practice sets, frontier updates). Built from `parts/<chapter>.json` by `py quiz/build.py`.
+`questions.json` — 4,588 self-contained multiple-choice questions covering every lesson (00.1 → 20,
+practice sets). Built from `parts/<chapter>.json` by `py quiz/build.py`.
 
 Each question: `id, chapter, chapter_name, module, module_name, source, section, question,
 options[4], answer_index (0-3), explanation`.

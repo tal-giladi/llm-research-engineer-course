@@ -448,7 +448,7 @@ What is wrong, and when does it happen to give the right answer?
 
 <details><summary>Answer</summary>
 
-Each chunk is averaged over *its own* valid count, then chunks are averaged with equal weight. That is the mean of means, which equals the global mean only when every chunk has the same number of valid tokens. With prompt masking, a chunk that is mostly prompt has few valid tokens, and each of them is over-weighted. A chunk that is all prompt returns NaN (0/0) and poisons the loss. Fix: sum per-row losses (`reduction="sum"`) and divide once by the global valid count, as `chunked_linear_cross_entropy` does (`g *= (v / n_valid)`). This is the same "normalize by what?" question as Dr. GRPO's length normalization ([F.2](lessons/frontier/update-02.md)) and gradient accumulation ([07.2](lessons/module-07/lesson-02.md)).
+Each chunk is averaged over *its own* valid count, then chunks are averaged with equal weight. That is the mean of means, which equals the global mean only when every chunk has the same number of valid tokens. With prompt masking, a chunk that is mostly prompt has few valid tokens, and each of them is over-weighted. A chunk that is all prompt returns NaN (0/0) and poisons the loss. Fix: sum per-row losses (`reduction="sum"`) and divide once by the global valid count, as `chunked_linear_cross_entropy` does (`g *= (v / n_valid)`). This is the same "normalize by what?" question as gradient accumulation ([07.2](lessons/module-07/lesson-02.md)).
 
 The fixed loop. Two changes: each chunk returns the **sum** of its token losses instead of their mean, and the division happens **once**, by the number of scored tokens in the whole batch.
 

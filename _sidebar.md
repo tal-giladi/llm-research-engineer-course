@@ -118,9 +118,6 @@
   - [21.7 · Practice: overlap](lessons/module-21/lesson-07.md)
   - [21.8 · Practice: failures and checkpointing](lessons/module-21/lesson-08.md)
   - [21.9 · Practice: the cluster planner](lessons/module-21/lesson-09.md)
-- **Frontier updates (bonus)**
-  - [F.1 · MLPerf post-training: RLVR as a benchmark](lessons/frontier/update-01.md)
-  - [F.2 · GRPO fixes: Dr. GRPO, DAPO, GVPO](lessons/frontier/update-02.md)
 
 - **Reference**
   - [Paper curriculum](papers/index.md)

@@ -3,7 +3,7 @@
 - **Topic ID:** grpo-stability-fixes
 - **Status:** ADD
 - **Next review:** n/a
-- **Course change:** lessons/frontier/update-02.md (comparison table and discussion; no separate code)
+- **Course change:** moved to frontier-llm-research-course (12.2, 12.3 and 14.1) on 2026-12-07
 - **Candidates:** none (added before the weekly process existed)
 
 ## Summary
