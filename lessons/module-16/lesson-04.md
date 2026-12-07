@@ -35,17 +35,34 @@ There are three distinct checks you can run. Repeat the same batch twice to test
 
 ### 2.1 Three policies
 
-A **policy** gives probabilities to the possible next tokens. The three names below identify whose probabilities we mean and when we measure them. They do not require three independently trained models.
+A **policy** gives probabilities to the possible next tokens. Follow one answer, “7”, through one training batch. We ask the same question three times: *what is the probability of “7” after this prompt?*
 
-| When | Probability of “7” in our example | What we use it for |
+1. **The engine draws “7”.** At that moment the engine gave it probability 0.20. We save 0.20 next to the answer.
+2. **The trainer receives “7”, before any learning.** It runs its own copy of the same weights on the same prompt and gets 0.25. We save that number too.
+3. **The trainer learns from the batch.** “7” was correct, so each optimizer step raises its probability. We ask again after every step: 0.25 at first, then, say, 0.275.
+
+Each of these probabilities has a name and a symbol:
+
+| Step | Who answers | Name | Symbol | Probability of “7” | Changes while we train on this batch? |
+|---|---|---|---|---|---|
+| 1 | Engine, when it draws | **Behavior policy** | $\mu$ | 0.20 | No, saved once |
+| 2 | Trainer, before learning | **Proximal policy** | $\pi_{\text{old}}$ | 0.25 | No, saved once |
+| 3 | Trainer, while learning | **Current policy** | $\pi_\theta$ | 0.25, then 0.275 | Yes, after every optimizer step |
+
+There is only one model here. The engine and the trainer start with the same weights, and rows 2 and 3 are the same trainer at different times. Only row 3 carries a gradient, because $\theta$ are the weights being trained. The other two are plain recorded numbers.
+
+Why keep all three? Because we compare neighbouring rows, and each comparison answers a different question:
+
+| Compare | Question | Ratio for “7” |
 |---|---|---|
-| The engine draws the answer | $\mu = 0.20$ | The **behavior policy** describes what generated our data, including sampling settings. Save this number with the token. |
-| The trainer scores the answer before updating | $\pi_{\text{old}} = 0.25$ | The **proximal policy** is the trainer’s starting point for this batch. Keep this value fixed through all update passes on the batch. |
-| The trainer scores the answer during optimization | $\pi_\theta = 0.25$ initially, say $0.275$ on a later pass | The **current policy** changes as the optimizer changes the parameters $\theta$. Its log-probability carries the gradient. |
+| Row 2 with row 1 | How much did the two programs disagree before any learning? | $\rho = \pi_{\text{old}}/\mu = 0.25/0.20 = 1.25$ |
+| Row 3 with row 2 | How much has the trainer learned from this batch? | $r = \pi_\theta/\pi_{\text{old}} = 0.25/0.25 = 1$ at first, then $0.275/0.25 = 1.10$ |
 
-The frozen **reference policy** from 16.1 serves another purpose. It anchors an optional penalty for moving away from the original model across training. The proximal policy is refreshed for each new rollout batch.
+The second ratio, $r$, is the GRPO ratio you already know from 16.1. The first, $\rho$, is new, and it stays at 1.25 for the whole batch because both of its numbers are saved.
 
-At the start, GRPO’s update ratio is $r = 0.25/0.25 = 1$. On the later pass it is $0.275/0.25 = 1.10$. That describes a 10% increase during learning. There was also a discrepancy *before* learning began. Its ratio is $\rho = 0.25/0.20 = 1.25$ on both passes. In 100 draws the engine would produce about 20 sevens on average, while the trainer’s starting policy would produce about 25. Giving each observed seven weight 1.25 accounts for that difference in expected frequency.
+What does 1.25 tell us to do? In 100 draws the engine produces about 20 sevens on average, while the trainer’s starting policy would produce about 25. Sevens are underrepresented in our data, so we count each one as 1.25 sevens: $20 \times 1.25 = 25$.
+
+When the next batch of answers arrives, all three are measured again. The **reference policy** from 16.1 is something else: a frozen copy of the original model, used only for the optional penalty on drifting away from it across the whole training run.
 
 For a multi-token answer $o$, repeat the comparison at each position $t$. Both programs see the same **prefix** $s_t$, meaning the prompt and the answer tokens preceding $o_t$. In code we store log-probabilities, so division becomes subtraction:
 
