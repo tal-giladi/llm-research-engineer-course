@@ -79,13 +79,25 @@ The **rollout distribution** is the set of next-token probabilities the engine u
 
 ### 2.2 Why the uncorrected gradient is wrong
 
-The arithmetic example counted sevens. Now consider every possible answer. We want to increase the current policy’s expected reward $J(\theta)=\mathbb E_{o\sim\pi_\theta}[R(o)]$. From 15.2 its gradient is
+**What reward would the trainer’s current policy earn on average?** For “3 + 4”, suppose it gives “7” a 25% chance. The verifier awards one point for “7” and zero for every other answer. The expected reward per attempt is $0.25\times1+0.75\times0=0.25$. For a general reward function, we write that average as
+
+$$
+J(\theta)=\mathbb E_{o\sim\pi_\theta}[R(o)].
+$$
+
+Read $o\sim\pi_\theta$ as “draw an answer $o$ using the model with weights $\theta$.” The verifier gives that answer reward $R(o)$. The expectation $\mathbb E$ averages those rewards according to how often this model would draw each answer.
+
+**Which change to the weights would raise that average?** From 15.2, the gradient of expected reward is
 
 $$
 \nabla_\theta J=\mathbb E_{o\sim\pi_\theta}[R(o)\,\nabla_\theta\log\pi_\theta(o)].
 $$
 
-The expectation tells us how often each answer should contribute its reward times its gradient. An average over engine draws gives each answer frequency $\mu(o)$. To represent a target policy $\pi$, multiply each contribution by $\pi(o)/\mu(o)$. This is **importance sampling**. For any contribution $f(o)$ the cancellation is explicit:
+For “7”, $\nabla_\theta\log\pi_\theta(7)$ points in a direction that makes “7” more likely. Its reward is one, so we keep that contribution. For “6”, the reward is zero, so its contribution to this formula is zero. Averaging gives $0.25\,\nabla_\theta\log\pi_\theta(7)$. We have calculated a direction. The optimizer changes the weights afterward.
+
+Now draw the answers with the engine. It gives “7” a 20% chance, so a plain average of its samples would give the useful direction a coefficient of 0.20 in expectation. We want 0.25. Each time the engine draws “7”, multiply its contribution by $0.25/0.20=1.25$. Reweighting samples this way is **importance sampling**.
+
+Write $\mu$ for the engine’s policy, $\pi$ for the policy whose average we want, and $f(o)$ for the contribution of answer $o$. For the gradient above, $f(o)$ is the reward times the gradient of the answer’s log-probability. The same calculation works for any contribution:
 
 $$
 \mathbb E_{o\sim\mu}\!\left[\frac{\pi(o)}{\mu(o)}f(o)\right]
@@ -93,7 +105,9 @@ $$
 =\mathbb E_{o\sim\pi}[f(o)].
 $$
 
-This argument requires **coverage** (also called the *support condition*). Every answer with positive target probability must have a chance of appearing in the engine’s draws. If top-k sampling excludes “7” entirely, there will be zero sevens in every batch. Multiplying their contribution by a larger weight cannot recover them.
+Look at the “7” term in the middle sum: $0.20\times(0.25/0.20)\times f(7)=0.25\,f(7)$. The engine’s draw frequency cancels the denominator of the weight. The sum repeats that cancellation for each answer, giving the target average on the right. A finite batch gives an estimate of that average.
+
+This argument requires **coverage** (also called the *support condition*). Every answer the target policy can draw must also be possible under the engine. Suppose top-k sampling excludes “7”. The trainer still gives it 0.25, but the engine now gives it zero. The ratio $0.25/0$ is undefined, and even a million engine draws would give us no “7” to reweight.
 
 For an answer that can be sampled, the full ratio factors into two pieces:
 
