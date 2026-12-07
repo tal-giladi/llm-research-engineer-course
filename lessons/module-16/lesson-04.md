@@ -1,104 +1,114 @@
-# 16.4 · Training–inference mismatch: when on-policy RL is secretly off-policy
+# 16.4 · Training–inference mismatch
 
-<div class="callout key"><p><strong>Added 2026-10-25 by the weekly curriculum review</strong> (<a href="#/research/CHANGELOG">changelog</a>). This extends 16.1–16.3; nothing earlier is replaced. The GRPO objective you implemented in <a href="#/lessons/module-16/lesson-01">16.1</a> is still correct. It assumes that the probabilities in <code>old_logprobs</code> belong to the distribution your completions were sampled from. In a real RL stack that assumption is quietly false. This lesson shows why, how to measure it, and the two production answers: make the numbers agree, or correct for the difference.</p></div>
+Go back to “3 + 4” in [16.1](lessons/module-16/lesson-01.md). The model samples several answers. The checker gives “7” a reward of one. If some answers in the group were wrong, “7” earns a positive advantage, so GRPO takes a step that makes it more likely. In [16.2](lessons/module-16/lesson-02.md) you repeated that loop with fresh groups. In [16.3](lessons/module-16/lesson-03.md) you used a verifier to decide which generated answers to keep.
 
-<div class="prereq">
-<p><strong>Prerequisites:</strong> the GRPO ratio $\rho = \pi_\theta / \pi_{\text{old}}$ and its clip from <a href="#/lessons/module-16/lesson-01">16.1 · From PPO to GRPO</a>; the RLVR loop from <a href="#/lessons/module-16/lesson-02">16.2 · RLVR &amp; verifiable rewards</a>; the KL penalty and the log-ratio estimator from <a href="#/lessons/module-15/lesson-02">15.2 · Using the reward model: policy gradient &amp; PPO</a>; floating-point non-associativity and <code>torch.use_deterministic_algorithms</code> from <a href="#/lessons/module-07/lesson-03">07.3 · Checkpointing, resuming, seeds, reproducibility</a>; bf16 from <a href="#/lessons/module-08/lesson-03">08.3 · Profiling &amp; mixed precision</a>; temperature and top-k/top-p sampling from <a href="#/lessons/module-06/lesson-03">06.3 · Generation</a>.</p>
-<p><strong>You will learn:</strong> why the inference engine that samples rollouts and the trainer that updates the policy assign <em>different</em> probabilities to the same tokens with the same weights; why a request's numbers can depend on which other requests share its batch (<strong>batch variance</strong>), and how <strong>batch-invariant</strong> kernels remove that; how to <strong>measure</strong> the mismatch (log-ratio statistics, the K3 KL estimator, sequence-level ratios); how to <strong>correct</strong> for it with truncated importance sampling (TIS), sequence-level weights and rejection masks, in the "decoupled" three-policy form of PPO/GRPO; and, on an exactly solvable toy, what goes wrong if you do neither. Code: <code>llmre.rl.mismatch</code>.</p>
-<p><strong>Why this matters for ML:</strong> every production RL stack for LLMs (verl, slime, OpenRLHF, TorchTitan's TitanRL, the Qwen team's) separates generation from training, because generation dominates the cost and needs a serving engine. Since 2025 the mismatch between the two has been documented as a cause of unstable or collapsing RL runs. When your rewards differ from a baseline, you need to know whether you changed the algorithm or the numbers.</p>
-</div>
+Now suppose the checker works perfectly, but you change how the answers are generated. To collect more answers per second, you move generation into a separate program. It reports that “7” had probability **0.20** when it drew the answer. Before any training step, the training program loads the same weights, sees the same prompt, and assigns “7” probability **0.25**. Which number belongs in the update?
 
-<div class="hw">
-<p><strong>Hardware track:</strong> CPU-only is enough. <code>tests/test_rl_mismatch.py</code> (16 tests) runs in about a second; <code>experiments/rl_mismatch.py</code> runs in about 3 seconds on a laptop CPU, under 200 MB RAM, 0 GPU-hours. Everything is a toy: a 64×50 "LM head" and a 4-armed bandit. Measuring the real mismatch between vLLM and a training framework needs a GPU, both stacks and a real model (e.g. one 24 GB GPU for a 1.5B model). That is not needed here; the mechanism is the same.</p>
-</div>
+You need both. The first tells you how often “7” gets into your training data. The second tells you where the trainer started, so you can measure how much it learns from that data. In the earlier toy one number did both jobs. Here we will follow one answer from generation to update, measure the gap, and work out how much that answer should count. The experiments run on CPU.
 
 ## 1. Intuition: two programs, one set of weights
 
-In 16.2 one Python object did everything: it sampled a group of completions, you scored them, and you computed `old_logprobs` with the same model, the same code and the same numbers. At scale this is split in two:
+The **inference engine** runs the model to generate answers, often serving many prompts together in a batch. Each answer sampled from the policy is a **rollout**. The **trainer** receives those answers and their rewards, runs the model over the recorded tokens, and updates the weights. Running the model on a recorded answer means asking “what probability would I give this token after this prefix?” at each position. There is no second draw.
 
-- an **inference engine** (vLLM, SGLang) samples the rollouts. It is built for throughput: continuous batching, fused kernels, CUDA graphs, often lower precision. It can return the log-probability of each token it sampled;
-- a **trainer** (FSDP, Megatron, TorchTitan) holds the master weights and computes gradients with its own kernels and its own batch layout.
+How could these programs get 0.20 and 0.25? One explanation you can check immediately is **temperature**. Before drawing a token, the engine may divide the model’s raw scores (its *logits*) by a temperature and apply softmax. If the trainer applies softmax directly, it answers a different probability question. The same issue arises with **top-k** or **top-p** sampling, where the engine keeps a subset of tokens, sets the other probabilities to zero, and rescales the survivors to sum to one. [Review sampling in 6.3](lessons/module-06/lesson-03.md).
 
-After each update the trainer copies the new weights into the engine. The weights are identical. The probabilities are not, because the two programs do the arithmetic differently. Call the engine's distribution $\mu$ (the **behavior** or rollout policy) and the trainer's $\pi_{\text{old}}$. GRPO's derivation needs $\mu = \pi_{\text{old}}$: "the samples came from the policy we are improving." When the two differ, the samples came from a slightly different policy, so the update is **off-policy**, and nothing in 16.1's code notices.
+Even with identical sampling settings, there are several places to look.
 
-Where the differences come from, roughly from smallest to largest:
+- **Arithmetic order.** Computing a logit involves summing many products. A kernel (the routine that performs the operation) may break a long sum into chunks and add their partial sums. Floating-point arithmetic rounds each intermediate result, so changing the grouping can change the answer. Section 3 works through three numbers by hand.
+- **Who shares the batch.** A serving engine can choose the chunk size from the batch shape. A prompt run alone may then get a slightly different score when run alongside 63 others. This dependence on the batch is called **batch variance**. A **batch-invariant** kernel keeps each request’s result the same across those layouts.
+- **Precision and implementation.** A generator using 8-bit floating point (FP8) rounds differently from a trainer using 16-bit bfloat16 (bf16). Two attention kernels can also round differently at the same precision. In a mixture-of-experts model, a small change can even switch which expert processes a token.
+- **When the weights were copied.** If generation continues while the trainer updates, some answers come from an earlier checkpoint. This is **policy lag**, or **staleness**. It produces the same bookkeeping problem through a different cause.
 
-1. **Reduction order.** A matmul or a softmax sums many numbers. Floating-point addition is not associative (07.3). Kernels choose how to split a sum (across threads, tiles, "split-K" chunks) from the problem shape, so the engine and the trainer, which use different shapes, add in different orders.
-2. **Batch composition.** Inside the engine, the shape that decides the split is the *batch*, and the batch is whatever requests happened to arrive together. The same prompt gets slightly different logits depending on its neighbours. This is **batch variance**.
-3. **Different kernels.** The engine's fused attention or linear-attention kernel (12.5) and the trainer's are different programs with different rounding.
-4. **Precision.** FP8 or other quantized rollouts against a bf16 trainer, or a bf16 LM head in one and fp32 in the other.
-5. **Sampling transforms.** The engine samples from the distribution *after* temperature, top-k and top-p (06.3). If the trainer computes plain `log_softmax(logits)`, it is scoring a different distribution, and top-k/top-p even give $\mu(a)=0$ for tokens where $\pi(a)>0$.
-6. **MoE routing.** A tiny logit difference can flip which expert a token is routed to (12.4), which is a large difference in the computation.
-7. **Staleness.** In asynchronous RL the engine samples with weights that are one or more updates old. This is a different cause (policy lag rather than numerics) with the same mathematical shape.
-
-<div class="callout key"><p><strong>Deterministic is not the same as batch-invariant, and neither is the same as "engine equals trainer".</strong> <code>torch.use_deterministic_algorithms(True)</code> from 07.3 promises the same output for the same inputs <em>and the same batch</em>. Batch invariance promises that one request's output does not depend on the rest of the batch. Engine–trainer agreement is a third, stronger property: two different programs produce the same bits. You can have the first without the second, and the second without the third.</p></div>
+There are three distinct checks you can run. Repeat the same batch twice to test **determinism** under fixed conditions. Move one request into a different batch to test **batch invariance**. Finally, score the same recorded tokens in both programs to test **engine–trainer agreement**. Only that last comparison directly answers our question about “7”.
 
 ## 2. Mathematics
 
 ### 2.1 Three policies
 
-For a prompt $q$ the engine samples a completion $o = (o_1, \dots, o_T)$ token by token from $\mu$. Write $s_t = (q, o_{<t})$ for the prefix. Three policies give a probability to the same token $o_t$:
+A **policy** gives probabilities to the possible next tokens. The three names below identify whose probabilities we mean and when we measure them. They do not require three independently trained models.
 
-- $\mu(o_t \mid s_t)$ — the **behavior** policy: what the engine actually sampled from (after temperature/top-k/top-p);
-- $\pi_{\text{old}}(o_t \mid s_t)$ — the **proximal** policy: the trainer's recomputation with the same weights, before the update. The PPO/GRPO clip is anchored here;
-- $\pi_\theta(o_t \mid s_t)$ — the policy being optimized, which changes during the update.
+| When | Probability of “7” in our example | What we use it for |
+|---|---|---|
+| The engine draws the answer | $\mu = 0.20$ | The **behavior policy** describes what generated our data, including sampling settings. Save this number with the token. |
+| The trainer scores the answer before updating | $\pi_{\text{old}} = 0.25$ | The **proximal policy** is the trainer’s starting point for this batch. Keep this value fixed through all update passes on the batch. |
+| The trainer scores the answer during optimization | $\pi_\theta = 0.25$ initially, say $0.275$ on a later pass | The **current policy** changes as the optimizer changes the parameters $\theta$. Its log-probability carries the gradient. |
 
-Per token define the **mismatch ratio**
+The frozen **reference policy** from 16.1 serves another purpose. It anchors an optional penalty for moving away from the original model across training. The proximal policy is refreshed for each new rollout batch.
+
+At the start, GRPO’s update ratio is $r = 0.25/0.25 = 1$. On the later pass it is $0.275/0.25 = 1.10$. That describes a 10% increase during learning. There was also a discrepancy *before* learning began. Its ratio is $\rho = 0.25/0.20 = 1.25$ on both passes. In 100 draws the engine would produce about 20 sevens on average, while the trainer’s starting policy would produce about 25. Giving each observed seven weight 1.25 accounts for that difference in expected frequency.
+
+For a multi-token answer $o$, repeat the comparison at each position $t$. Both programs see the same **prefix** $s_t$, meaning the prompt and the answer tokens preceding $o_t$. In code we store log-probabilities, so division becomes subtraction:
 
 $$
-\rho_t = \frac{\pi_{\text{old}}(o_t \mid s_t)}{\mu(o_t \mid s_t)}, \qquad \log \rho_t = \log \pi_{\text{old}}(o_t \mid s_t) - \log \mu(o_t \mid s_t).
+\rho_t = \frac{\pi_{\text{old}}(o_t\mid s_t)}{\mu(o_t\mid s_t)}, \qquad
+\log\rho_t = \log\pi_{\text{old}}(o_t\mid s_t)-\log\mu(o_t\mid s_t).
 $$
 
-- $\rho_t = 1$ — the trainer and the engine agree on this token.
-- $\rho_t > 1$ — the trainer thinks the token was more likely than the engine did.
+If the rollout distribution equals the trainer’s starting policy, the batch is **on-policy** at collection and the mismatch ratios equal one. When they differ, we are using samples from one policy to improve another. That is the **off-policy** part of this update.
 
 ### 2.2 Why the uncorrected gradient is wrong
 
-The quantity we want to increase is $J(\theta) = \mathbb{E}_{o \sim \pi_\theta}[R(o)]$. Its gradient (15.2) is
+The arithmetic example counted sevens. Now consider every possible answer. We want to increase the current policy’s expected reward $J(\theta)=\mathbb E_{o\sim\pi_\theta}[R(o)]$. From 15.2 its gradient is
 
 $$
-\nabla_\theta J = \mathbb{E}_{o \sim \pi_\theta}\big[R(o)\,\nabla_\theta \log \pi_\theta(o)\big].
+\nabla_\theta J=\mathbb E_{o\sim\pi_\theta}[R(o)\,\nabla_\theta\log\pi_\theta(o)].
 $$
 
-The expectation is over $\pi_\theta$, but the samples come from $\mu$. Importance sampling rewrites an expectation under one distribution as an expectation under another (exact whenever $\mu(o) > 0$ wherever $\pi_\theta(o) > 0$):
+The expectation tells us how often each answer should contribute its reward times its gradient. An average over engine draws gives each answer frequency $\mu(o)$. To represent a target policy $\pi$, multiply each contribution by $\pi(o)/\mu(o)$. This is **importance sampling**. For any contribution $f(o)$ the cancellation is explicit:
 
 $$
-\mathbb{E}_{o \sim \pi}[f(o)] = \sum_o \mu(o)\,\frac{\pi(o)}{\mu(o)}\,f(o) = \mathbb{E}_{o \sim \mu}\!\left[\frac{\pi(o)}{\mu(o)}\,f(o)\right].
+\mathbb E_{o\sim\mu}\!\left[\frac{\pi(o)}{\mu(o)}f(o)\right]
+=\sum_o \mu(o)\frac{\pi(o)}{\mu(o)}f(o)
+=\mathbb E_{o\sim\pi}[f(o)].
 $$
 
-Using samples from $\mu$ *without* the factor $\pi/\mu$ computes $\mathbb{E}_{o\sim\mu}[R\,\nabla \log \pi_\theta]$, a different vector. GRPO's ratio $\pi_\theta/\pi_{\text{old}}$ only corrects for the change *during* the update; it never sees $\mu$.
+This argument requires **coverage** (also called the *support condition*). Every answer with positive target probability must have a chance of appearing in the engine’s draws. If top-k sampling excludes “7” entirely, there will be zero sevens in every batch. Multiplying their contribution by a larger weight cannot recover them.
+
+For an answer that can be sampled, the full ratio factors into two pieces:
+
+$$
+\frac{\pi_\theta}{\mu} =
+\underbrace{\frac{\pi_\theta}{\pi_{\text{old}}}}_{\text{change during learning}}\,
+\underbrace{\frac{\pi_{\text{old}}}{\mu}}_{\text{mismatch at collection}}.
+$$
+
+For “7” on the later pass this reads $1.10\times1.25=1.375$. Keeping the pieces separate lets us apply GRPO’s clip to the part the optimizer controls.
 
 ### 2.3 Decoupled objective and truncated importance sampling
 
-The fix keeps the PPO/GRPO machinery and adds one constant weight per sample. This "decoupled" form, which separates the proximal policy from the behavior policy, comes from Hilton, Cobbe and Schulman's work on batch-size-invariant PPO, and is what verl's rollout-correction module implements:
+In 16.1 the group-relative advantage $\hat A$ told us whether this answer scored above or below its peers. GRPO multiplied that advantage by the update ratio $r$, then clipped the incentive to keep moving $r$ in the same direction. We can keep that calculation and weight its result by how well represented this answer was at collection. Separating these roles is called a **decoupled objective**:
 
 $$
-J^{\text{dec}} = \mathbb{E}_{o \sim \mu}\Big[\, w \cdot \min\big(r\,\hat A,\ \operatorname{clip}(r, 1-\epsilon, 1+\epsilon)\,\hat A\big)\Big], \qquad r = \frac{\pi_\theta}{\pi_{\text{old}}},\quad w = \min(\rho, C).
+J^{\mathrm{dec}}=\mathbb E_{o\sim\mu}\!\left[
+ w\min\!\left(r\hat A,\operatorname{clip}(r,1-\epsilon,1+\epsilon)\hat A\right)\right],
+\qquad r=\frac{\pi_\theta}{\pi_{\text{old}}},\quad w=\min(\rho,C).
 $$
 
-- $\hat A$ — the group-relative advantage from 16.1.
-- $r$ — exactly 16.1's ratio; the clip still limits how far one update moves.
-- $w$ — the importance weight that converts "samples from $\mu$" into "samples from $\pi_{\text{old}}$". It is treated as a **constant** (no gradient flows through it).
-- $C$ — the truncation cap. Plain importance weights can be huge for a token the engine thought unlikely; capping them trades a little bias for bounded variance. This is **truncated importance sampling (TIS)**. verl's documentation lists typical caps of 1.5–5 for token-level weights and 2–10 for sequence-level ones.
+There are two limits in this expression. The GRPO clip, with width $\epsilon$, limits the benefit of further changing the current policy on this sample. The cap $C$ limits the influence of a sample that was rare under the engine. For “7”, a cap of 2 keeps the full correction of 1.25. If the engine gave another token probability 0.001 and the trainer gave it 0.02, its raw weight would be 20. Capping it at 2 makes the estimate less sensitive to one lucky draw, at the cost of undercounting that token. This trade-off is **truncated importance sampling (TIS)**. During backpropagation $w$ is a constant because both numbers used to compute it were recorded for this batch.
 
-Two granularities:
+So far “7” was one draw. A reasoning trace takes many draws, and each token determines the prefix for the next. There are two common ways to weight it:
 
 $$
-w_t^{\text{tok}} = \min(\rho_t, C), \qquad w^{\text{seq}} = \min\Big(\prod_{t=1}^{T} \rho_t,\ C\Big).
+w^{\mathrm{tok}}_t=\min(\rho_t,C), \qquad
+w^{\mathrm{seq}}=\min\!\left(\exp\!\left(\sum_{t=1}^{T}\log\rho_t\right),C\right).
 $$
 
-- **Token-level** weights have low variance but ignore that earlier tokens changed which prefix you are in, so they are biased; verl's notes state the bias grows like $O(T^2 \Delta_{\max})$ with length $T$ and largest per-token mismatch $\Delta_{\max}$.
-- **Sequence-level** weights are the exact importance weight of the whole completion (unbiased before truncation) but are a product of $T$ numbers, so their variance explodes with length.
+- A **token weight** corrects the choice at the observed prefix. It leaves untouched how often the engine reached that prefix. That makes it a lower-variance approximation for a long answer. The analysis in the verl notes bounds the resulting bias on the order of $T^2\Delta_{\max}$ under its assumptions, where $\Delta_{\max}$ measures the largest per-token discrepancy.
+- A **sequence weight** accounts for the path to the prefix as well. The probability of a whole answer is the product of its conditional token probabilities, so its exact ratio is the product of the token ratios. Adding log-ratios computes that product in log space. Under coverage the uncapped ratio exactly reweights functions of a single completion. Long products can vary widely, and a cap introduces bias.
 
-Instead of down-weighting, you can **reject**: drop a sequence whose ratio $\prod_t \rho_t$, or its per-token geometric mean $\exp(\frac{1}{T}\sum_t \log\rho_t)$, falls outside $[C_{\text{low}}, C_{\text{high}}]$.
+A **rejection mask** gives a third option. Keep a response only if its raw sequence ratio is inside chosen bounds. To judge the typical discrepancy per token, use the geometric mean $\exp(\sum_t\log\rho_t/T)$ in that check. In 16.3 we rejected answers based on what the verifier thought of their content. Here even a correct answer can be dropped because the two programs disagree too much about its probability.
 
 ### 2.4 Measuring the mismatch
 
-On the sampled tokens of a batch, with $m$ response tokens in total:
+Before choosing a correction, score the recorded tokens once in each program. Compare only response positions. Three readings of the same log-ratios answer different questions:
 
-- mean and max of $|\log \rho_t|$;
-- the **K3 estimator** of $\mathrm{KL}(\mu \,\|\, \pi_{\text{old}})$: $\ \hat k_3 = \frac{1}{m}\sum_t (\rho_t - \log \rho_t - 1)$. Every term is $\ge 0$ (because $x - 1 \ge \log x$), and its expectation under $\mu$ is the KL, because the tokens were sampled from $\mu$;
-- the largest $|\sum_t \log \rho_t|$ over sequences, the log of the sequence-level weight.
+| Question | Calculation | Interpretation |
+|---|---|---|
+| How far apart are typical tokens, and how bad is the worst? | Mean and maximum of $\lvert\log\rho_t\rvert$ | Absolute values keep disagreements in opposite directions from cancelling. |
+| How different are the next-token distributions on visited prefixes? | Mean of $\rho_t-\log\rho_t-1$ over sampled response tokens | This is the **K3 estimator** of KL divergence from engine to trainer under matching support. Zero means agreement on the observed tokens. |
+| Does disagreement accumulate over an answer? | Largest $\lvert\sum_t\log\rho_t\rvert$ across responses | A large value flags a sequence whose raw weight is far from one, even if individual tokens look ordinary. |
+
+Why does K3 work? At a fixed prefix, $\mathrm{KL}(\mu\|\pi_{\text{old}})$ is the engine’s average of $-\log\rho_t$. With matching support, its average of $\rho_t$ is one, so adding $\rho_t-1$ preserves that expectation. The resulting contribution is nonnegative for each draw because $x-1\geq\log x$. If sampling removed tokens to which the trainer assigns mass, $\mathbb E_\mu[\rho_t]$ can be less than one. Check coverage before interpreting this statistic as KL.
 
 ## 3. Worked examples with tiny numbers
 
@@ -123,7 +133,7 @@ Token 2 is the dangerous case: the engine almost never samples it, so when it do
 
 **Length makes small noise large.** Suppose every token's $\log \rho_t$ is independent noise with standard deviation $\sigma = 0.01$. The sequence log-ratio is a sum of $T$ such terms, so its standard deviation is $\sigma\sqrt{T}$: $0.1$ at $T = 100$, $0.32$ at $T = 1000$, $1.0$ at $T = 10{,}000$. At $T = 10{,}000$ a typical sequence weight is $e^{\pm 1}$, i.e. between $0.37$ and $2.7$. That is why long reasoning traces make sequence-level weights noisy, and why the cap fires more often on long responses (part B of the experiment: 0% capped at $T = 100$, 24% at $T = 10{,}000$).
 
-**The decoupled objective's gradient.** Two completions with $\pi_\theta = \pi_{\text{old}}$ (first step, $r = 1$), $\hat A = 1$ each, engine probabilities $\mu/\pi_{\text{old}} = 0.8$ and $0.1$. Then $\rho = 1.25$ and $10$, $w = 1.25$ and $\min(10, 2) = 2$. At $r = 1$ the clipped surrogate's gradient with respect to $\log \pi_\theta$ is $\hat A$, so the gradients are $w \hat A = 1.25$ and $2$. Without correction both would be $1$.
+**One update by hand.** Return to “7”. Suppose its advantage is $+1$, the GRPO clip width is $0.2$, and the TIS cap is 2. At the start $r=1$, so its contribution to the objective is $1.25\times1=1.25$. On the later pass $r=1.10$, which is inside the clip interval, and its contribution becomes $1.25\times1.10=1.375$. If $r$ reaches $1.30$, the positive-advantage term levels off at $1.25\times1.20=1.50$. The correction stayed fixed while the trainer learned.
 
 ## 4. Tensor shapes, dtype, device
 
@@ -136,7 +146,9 @@ Token 2 is the dangerous case: the engine almost never samples it, so when it do
 | weights $w$ | $(B, T)$ | float32 | trainer GPU | detached; sequence-level is $(B, 1)$ broadcast |
 | keep mask | $(B,)$ | bool | trainer GPU | from `ratio_rejection_mask` |
 
-Course code note: 16.1's `grpo_objective` works with one log-probability per completion (shape $(B,)$, the sum over tokens). `decoupled_grpo_objective` keeps that convention, so its weight is the sequence-level one. `truncated_is_weights` and `mismatch_metrics` take per-token $(B, T)$ tensors.
+Here $B$ counts completions and $T$ is the padded response length when working with response-only tensors, or the padded input length when prompts are included. Read down the table in execution order. First save the engine’s numbers, then freeze a trainer snapshot of the scores, then compute fresh scores with gradients on each update pass.
+
+ 16.1's `grpo_objective` works with one log-probability per completion (shape $(B,)$, the sum over tokens). `decoupled_grpo_objective` keeps that convention, so its weight is the sequence-level one. `truncated_is_weights` and `mismatch_metrics` take per-token $(B, T)$ tensors.
 
 Two things to get right on real systems: compute the softmax and the log-probabilities in **fp32** even when the logits come from a bf16 matmul; and make sure `rollout_logp` and `train_logp` are aligned token for token (same tokenizer, same response mask, and the engine's log-prob of the token it sampled, *after* its sampling transforms).
 
@@ -199,7 +211,7 @@ def decoupled_grpo_objective(logprobs, old_logprobs, rollout_logprobs, advantage
 
 ### 5.3 The consequence, computed exactly
 
-To see what the missing weight does, take a one-step "bandit" with $K = 4$ actions, policy $\pi = \operatorname{softmax}(\theta)$, rewards $r = (1, 0, 0, 0)$, uniform reference policy and the KL-regularized objective of 15.2:
+Can a run look stable while learning the wrong answer probabilities? We can check if we choose a task small enough to calculate the optimum in advance. A **bandit** here means that the model makes one choice and immediately receives its reward. Use $K = 4$ actions, policy $\pi = \operatorname{softmax}(\theta)$, rewards $r = (1, 0, 0, 0)$, uniform reference policy and the KL-regularized objective of 15.2:
 
 $$
 J(\theta) = \mathbb{E}_{a\sim\pi}[r(a)] - \beta\,\mathrm{KL}(\pi \,\|\, \pi_{\text{ref}}), \qquad \pi^*(a) \propto \pi_{\text{ref}}(a)\,e^{r(a)/\beta}.
@@ -211,7 +223,7 @@ $$
 g = \sum_a \mu(a)\, w(a)\, \tilde R(a)\, (e_a - \pi), \qquad \tilde R(a) = r(a) - \beta\big(\log\pi(a) - \log\pi_{\text{ref}}(a)\big),
 $$
 
-where $e_a - \pi$ is $\nabla_\theta \log\pi(a)$ for a softmax. With $w = \pi/\mu$ this is exactly $\nabla_\theta J$ (`test_is_gradient_equals_true_gradient` checks it against autograd). After 2000 exact ascent steps (experiment part C):
+where $e_a$ is the vector with a one at the selected action and zeros elsewhere, $\tilde R$ is the reward adjusted for the reference penalty, and $e_a - \pi$ is $\nabla_\theta \log\pi(a)$ for a softmax. With $w = \pi/\mu$ this is exactly $\nabla_\theta J$ (`test_is_gradient_equals_true_gradient` checks it against autograd). After 2000 exact ascent steps (experiment part C):
 
 ```text
 optimum pi* = [0.711 0.096 0.096 0.096]
@@ -222,9 +234,9 @@ TIS cap 2.0    pi = [0.711 0.096 0.096 0.096]  KL = 1.03e-07
 full IS        pi = [0.711 0.096 0.096 0.096]  KL = 1.03e-07
 ```
 
-Without correction the update converges, smoothly and confidently, to the **wrong** policy: it puts too much mass on the action the engine over-samples. Nothing diverges, and no loss curve would warn you. Full importance weights reach $\pi^*$. TIS sits in between: at $\pi^*$ the largest ratio is $\pi^*(0)/\mu(0) = 1.95$, so a cap of 2 never fires and is exact here; caps of 1.5 or 1 fire on the good action and leave a bias.
+Without correction the update converges, smoothly and confidently, to the **wrong** policy: it puts too much mass on the action the engine over-samples. Nothing diverges, and no loss curve would warn you. Full importance weights reach $\pi^*$. TIS sits in between: at $\pi^*$ the largest ratio is $\pi^*(0)/\mu(0) = 1.95$, so a cap of 2 leaves the gradient uncapped at the optimum; caps of 1.5 or 1 fire on the good action and leave a bias.
 
-The last lines show what importance sampling cannot fix. If the engine can never produce an action ($\mu(a) = 0$, as with top-k or top-p truncation), no weight can bring its term back:
+For a final test, give the fourth action reward 0.5 and forbid the engine from choosing it. The optimum now assigns it probability 0.225. If the engine can never produce an action ($\mu(a) = 0$, as with top-k or top-p truncation), no weight can bring its term back:
 
 ```text
 support mismatch, optimum pi* = [0.61  0.083 0.083 0.225]
@@ -246,15 +258,21 @@ The fix there is not a weight. Either score the tokens under the same truncated 
 
 **Batch-invariant or bitwise-aligned kernels.** They give up some of the shape-dependent tuning that makes kernels fast. vLLM documents a performance cost without a single number, because it depends on the model and hardware. You pay it on every rollout token, so it is the expensive option; its value is that it removes the mismatch instead of correcting it, which is what you want when you are debugging.
 
-**In production:** *publicly documented:* verl's rollout-correction module implements the decoupled mode (three policies), a "bypass" mode that uses $\mu$ as the PPO anchor, token- and sequence-level truncated weights, and token/sequence/geometric rejection with K2/K3 statistics ([verl docs source](https://github.com/volcengine/verl/blob/main/docs/algo/rollout_corr_math.md)). The Qwen team's 2025 RL-stability study ([arXiv 2512.01374](https://arxiv.org/abs/2512.01374), 30B MoE, hundreds of thousands of GPU-hours, **(company claim)**) argues that the token-level surrogate is valid only when training–inference discrepancy and staleness are both small, finds that the basic policy gradient with importance-sampling correction was the most stable on-policy setup, and that MoE models additionally need "Routing Replay" (in our summary: keeping each token's expert choices fixed between the passes, so a tiny logit difference cannot reroute it). *Reasonable industry practice:* log `mismatch_metrics` every step and alert on them; keep the LM head and the softmax in fp32 on both sides. *Inference:* that the mismatch matters more for MoE and linear-attention models than for dense softmax-attention models (plausible from causes 3 and 6 above, not established in general).
+**Choosing what to measure on a run.** Start by recording the token-level metrics alongside reward. If they spike, check token alignment, sampling settings and checkpoint versions. Then replay a fixed request under different batch shapes. A reproducible change with batch shape gives you a specific kernel behaviour to investigate.
+
+**Framework examples.** verl calls the three-policy implementation *decoupled*. Its *bypass* mode anchors PPO directly at the engine distribution. It also supports token and sequence weights and several rejection rules. These are different ways of using the two sets of recorded probabilities. [verl rollout-correction notes](https://github.com/volcengine/verl/blob/main/docs/algo/rollout_corr_math.md).
+
+On a 30B mixture-of-experts model, the Qwen team reported that a plain policy gradient with importance correction was its most stable on-policy configuration. The team also used **routing replay**, recording which experts processed a rollout token and using those same experts when the trainer scored it. This targets the routing difference described in section 1. The result describes their setup. [Qwen RL stability study](https://arxiv.org/abs/2512.01374).
 
 ## 7. Research connection
 
-The mismatch was named and measured in 2025 by Feng Yao, Liyuan Liu and co-authors (blog posts "Your Efficient RL Framework Secretly Brings You Off-Policy RL Training" and "FlashRL: 8bit rollouts, full power RL", and the NeurIPS 2025 contribution "On the Rollout-Training Mismatch in Modern RL Systems"). They proposed TIS and used it to make FP8 rollouts train as well as bf16 ones. We could not open those pages from the build environment, so they are named, not linked; papers that cite them are linked below.
+Three research questions follow directly from the experiment.
 
-<div class="callout paper"><p><strong>Batch size-invariance for policy optimization</strong> — Hilton, Cobbe, Schulman, NeurIPS 2022, <a href="https://arxiv.org/abs/2110.00641">arXiv 2110.00641</a>. Introduces the decoupled objective: a proximal policy for the clip, a behavior policy for the importance correction. <strong>Diagnosing Training Inference Mismatch in LLM Reinforcement Learning via a Zero-Mismatch Reference</strong> — Zhong et al., 2026, <a href="https://arxiv.org/abs/2605.14220">arXiv 2605.14220</a>. Builds a rollout engine that is bit-for-bit aligned with the FSDP trainer, so the mismatch can be switched off, and reports that small token-level disagreements alone can collapse training. <strong>Jackpot: Optimal Budgeted Rejection Sampling for Extreme Actor-Policy Mismatch RL</strong> — Chen et al., ICLR 2026, <a href="https://arxiv.org/abs/2602.06107">arXiv 2602.06107</a>. Rollouts from a deliberately cheaper model, corrected by rejection sampling instead of weights. <strong>AIS: Adaptive Importance Sampling for Quantized RL</strong> — Zhou et al., 2026, <a href="https://arxiv.org/abs/2605.13907">arXiv 2605.13907</a>. FP8 rollouts; blends uncorrected and importance-weighted gradients with a per-batch coefficient. <strong>Trust Region Masking for Long-Horizon LLM RL</strong> — Li et al., 2025–26, <a href="https://arxiv.org/abs/2512.23075">arXiv 2512.23075</a>. Masks whole sequences that leave a trust region; the analysis behind sequence-level rejection.</p></div>
+- **How do we separate a sampling discrepancy from the optimizer’s update?** Hilton, Cobbe and Schulman introduced the split between the behavior policy and the proximal policy. Feng Yao, Liyuan Liu and colleagues later studied the rollout–training mismatch in LLM systems and used truncated importance weights with FP8 rollouts in FlashRL. [Batch size-invariance for policy optimization](https://arxiv.org/abs/2110.00641).
+- **How can we isolate the effect of arithmetic?** Zhong et al. built a generator aligned bit for bit with the trainer. Switching between aligned and ordinary generation gave them a controlled comparison. They report that token-level discrepancies could collapse training in their experiments. [Diagnosing Training Inference Mismatch](https://arxiv.org/abs/2605.14220).
+- **What if cheaper generation is a deliberate choice?** Jackpot studies rejecting samples from a cheaper model. AIS blends corrected and uncorrected gradients for quantized rollouts. Trust Region Masking studies dropping entire responses whose probabilities move outside an allowed range. Each approach changes which observations contribute to learning or how much they count. [Jackpot](https://arxiv.org/abs/2602.06107), [AIS](https://arxiv.org/abs/2605.13907), [Trust Region Masking](https://arxiv.org/abs/2512.23075).
 
-Open questions (2026): how to pick the cap and the granularity for very long agentic rollouts, where sequence weights are hopeless and token weights are biased; whether removing the mismatch (bitwise alignment) or correcting it (weights) gives better results per GPU-hour; and how the correction interacts with deliberate approximations such as quantized or speculative rollouts.
+For long reasoning traces the practical question is how much reliable learning you get per GPU-hour. Matching the two programs can slow generation, while capping or rejecting extreme weights can discard learning signal. The CPU experiment isolates those mechanisms. Measuring the trade-off requires the model, response lengths and hardware of the actual run.
 
 ## Exercise
 
@@ -354,7 +372,7 @@ Add mismatch logging to 16.2's toy RLVR loop: compute $\log\pi_{\text{old}}$ twi
 
 <details><summary>The engine and the trainer load the same weights after every update. Name three reasons they can still assign different probabilities to the same token.</summary>
 
-Different reduction orders (kernels split sums by shape; floating-point addition is not associative); batch composition (the engine's kernels choose splits from the batch, so neighbours change your numbers); different kernels or precisions (fused attention, FP8 rollouts, bf16 vs fp32 LM head); sampling transforms (temperature/top-k/top-p); MoE routing flips; staleness in async setups.
+Different reduction orders (kernels split sums by shape; floating-point addition is not associative); batch composition (the engine's kernels choose splits from the batch, so neighbours change your numbers); different kernels or precisions (fused attention, FP8 rollouts, bf16 vs fp32 LM head); sampling transforms (temperature/top-k/top-p); MoE routing flips. Staleness is an additional possibility when the weights differ.
 
 </details>
 
@@ -390,13 +408,13 @@ No. Tokens with $\mu(a) = 0$ are never sampled, so no weight can reintroduce the
 
 ## Advanced extension: score centering (added 2026-11-09)
 
-Everything above remains correct. Importance weights change *how much* each sampled token counts. Score centering is a different kind of correction: it subtracts one vector from each token's gradient. It targets a specific failure of the uncorrected update, and it can be used alone or on top of the weights from section 2.3.
-
-**Hardware track:** CPU-only. `tests/test_rl_score_centering.py` (12 tests) and `experiments/rl_score_centering.py` each take a few seconds, 0 GPU-hours. Sources checked 2026-11-09; TRL behaviour is as of v1.17.0.
+Capping a weight leaves some mismatch in the update. How can we tell whether the remaining gradient actually learned anything from the reward? Try a case where the reward carries no information at all. The CPU experiment in §E.5 runs that test, then returns to the four-action problem from §5.3.
 
 ### E.1 Intuition: a push that ignores the rewards
 
-Give every completion the same reward, $+1$. The rewards say nothing about which completion is better, so a correct update should be zero. On-policy it is. Under mismatch it is not: the update raises the probability of whatever the engine sampled, which is the distillation loss from [17.4](lessons/module-17/lesson-04.md) with the engine as teacher. The trainer is pulled toward the engine regardless of the task. In RL, the engine then receives the new weights, so errors can feed back into later rollouts.
+Use the plain policy-gradient rule from 15.2 and give every sampled answer reward $+1$. The expected reward is exactly one for every policy, so its true gradient is zero. Yet each individual update still makes the sampled token more likely. If the engine draws “7” more often than the trainer would, the trainer gets too many pushes toward “7”. Across many draws it starts to imitate the engine. This is the same learning signal as training a student model to reproduce a teacher’s distribution.
+
+For GRPO, identical rewards across an entire group give zero advantages. The problem reappears *within an answer*. Suppose a first token determines whether the answer will succeed. A later choice of punctuation has no effect on the reward, but it inherits the successful answer’s positive advantage. At that prefix, a sampling mismatch can push the trainer toward the engine’s punctuation preferences. **Score centering** removes the average push at each prefix. To see what is being subtracted, we need to identify the gradient contributed by a single token.
 
 ### E.2 Mathematics
 
@@ -421,7 +439,7 @@ $$
 \mathbb{E}_q[R\,\tilde s_y] = \mathrm{Cov}_q(R, s_y).
 $$
 
-The objective to maximize, where $\mathrm{sg}$ is stop-gradient, is
+To implement the subtraction, maximize the following scalar. The notation $\mathrm{sg}$ means **stop-gradient**: use the recorded probability as a fixed coefficient while differentiating the trainer’s log-probabilities.
 
 $$
 R\Big(\log p_y - \sum_v \mathrm{sg}[q_v]\, \log p_v\Big),
@@ -431,7 +449,7 @@ whose gradient is exactly $R\,\tilde s_y$. On-policy this gradient is identical 
 
 **Group centering does not do this.** GRPO's advantage makes the mean reward zero over the whole group, but drift is computed at each prefix, using $\mathbb{E}_q[R \mid \text{prefix}]$. After a good first token, the expected advantage of the remaining tokens is positive, so drift remains there.
 
-**Top-k.** Logging $q_v$ for the whole vocabulary at each token is too expensive, so the engine logs its $k$ most likely tokens $H$ (the head). The unknown tail is modelled as the trainer's tail, rescaled to the right mass:
+**How do we compute the average without sending the whole vocabulary?** Here *top-k* describes what we **record**. The engine may still sample a token outside those k entries. Logging $q_v$ for the whole vocabulary at each token is too expensive, so the engine logs its $k$ most likely tokens $H$ (the head). The unknown tail is modelled as the trainer's tail, rescaled to the right mass:
 
 $$
 \hat q_v = \begin{cases} q_v & v \in H \\ \rho\, p_v & v \notin H \end{cases}, \qquad \rho = \frac{1 - \sum_{v\in H} q_v}{1 - \sum_{v\in H} p_v}.
@@ -455,7 +473,7 @@ and with top-k the coefficient becomes $q_v w_v - \alpha p_v$, with $\alpha = \r
 
 ### E.3 Worked examples
 
-**Drift and signal.** Softmax over three tokens, for which $s_v = e_v - p$ with respect to the logits. Take $p = (0.5, 0.3, 0.2)$, $q = (0.6, 0.2, 0.2)$, $R = (1, 0, 0)$.
+**Drift and signal.** Work directly with three logits so we can draw the gradient as three numbers. For softmax the score is $s_v=e_v-p$, where $e_v$ is one at the chosen token and zero elsewhere. Take $p = (0.5, 0.3, 0.2)$, $q = (0.6, 0.2, 0.2)$, $R = (1, 0, 0)$.
 
 - $\bar s = q - p = (0.1, -0.1, 0)$ and $\mathbb{E}_q[R] = 0.6$.
 - Drift: $0.6\,\bar s = (0.06, -0.06, 0)$.
@@ -481,7 +499,7 @@ and with top-k the coefficient becomes $q_v w_v - \alpha p_v$, with $\alpha = \r
 
 ### E.5 From scratch: `llmre.rl.score_centering`
 
-The code is in `code/src/llmre/rl/score_centering.py`, separate from `mismatch.py`, which is unchanged.
+Read `top_k_score_centered_objective` in `code/src/llmre/rl/score_centering.py` in three passes. First `gather` looks up the trainer’s scores at the token IDs saved by the engine. Then the two tail masses determine how much to subtract at this prefix. Finally the function subtracts that correction from the weighted log-probability of the sampled token and multiplies by the answer’s advantage. Only the trainer log-probabilities in those final terms need gradients.
 
 ```python
 def top_k_score_centered_objective(train_logp, head_ids, head_sampler_logp, tokens,
@@ -504,7 +522,7 @@ def top_k_score_centered_objective(train_logp, head_ids, head_sampler_logp, toke
     return _reduce(R * (w_y.detach() * sampled - correction), m, reduction)
 ```
 
-The estimator is defined on the policy-gradient form $R \log p_y$. It is not multiplied into the clipped surrogate of `decoupled_grpo_objective`. The tests check that on-policy gradients match GRPO's first step, that the hand examples above come out, and that a head covering the whole vocabulary reproduces the exact version.
+The estimator is defined on the policy-gradient form $R \log p_y$. Apply it to the plain policy-gradient objective derived above. The clipped GRPO objective has a different gradient once the clip activates. The tests check that on-policy gradients match GRPO's first step, that the hand examples above come out, and that a head covering the whole vocabulary reproduces the exact version.
 
 Run it with `cd code && PYTHONPATH=src python experiments/rl_score_centering.py`. Part A uses a constant reward:
 
@@ -531,7 +549,7 @@ bias x3  PG +0.620  TIS2 +0.636  SC +0.470  SC+TIS2 +0.292
 bias x5  PG +0.614  TIS2 +0.614  SC +0.378  SC+TIS2 +0.121
 ```
 
-The right fixed point does not mean the right direction. Centering measures the covariance **under the sampler**, so tokens the sampler rarely picks get little signal. This is one point on a toy, so read it as a warning about the mechanism, not a ranking of the methods; the real experiments below rank them differently.
+A cosine of one means the proposed step points in exactly the true gradient direction. At the largest bias shown, centering alone gives 0.378 even though it reached the optimum in part B. Centering measures the covariance **under the sampler**, so tokens the sampler rarely picks get little signal. This is one point on a toy, so read it as a warning about the mechanism, not a ranking of the methods; the real experiments below rank them differently.
 
 ### E.6 Cost and what the systems do
 
@@ -679,6 +697,6 @@ More of $\bar s$ now depends on the assumption that the sampler's tail has the t
 
 ## Next
 
-You now have the systems fact that every RL algorithm in this module relies on: the numbers you train on must describe the distribution you sampled from. The last piece is the prompts themselves: where verifiable RL prompts come from and how to filter them so every group carries signal.
+In the arithmetic loop, the verifier tells you whether “7” deserves a reward. The engine’s probability tells you how often that answer enters the batch, and the trainer’s before-and-after probabilities tell you what the optimizer changed. Once you can account for all three, there is another reason a batch might teach you very little. If every answer to a prompt gets the same reward, GRPO has no within-group difference to learn from. Lesson 16.5 uses that observation to choose prompts.
 
 Continue to [16.5 · Where RL prompts come from, and how to build a verifiable set](lessons/module-16/lesson-05.md).

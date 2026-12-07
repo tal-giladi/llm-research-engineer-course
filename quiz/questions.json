@@ -71568,7 +71568,7 @@
         "Because the estimator clamps negative terms to zero before averaging, discarding tokens where mu exceeds pi_old"
       ],
       "answer_index": 1,
-      "explanation": "The inequality x - 1 >= log x holds for all x > 0, with equality at x = 1, so each term is non-negative; for example rho = 0.5 gives 0.5 + 0.693 - 1 = 0.193. Because the tokens were sampled from mu, the average is an unbiased estimate of KL(mu || pi_old). rho_t can be below 1, and no clamping is involved."
+      "explanation": "For any positive x, x - 1 >= log x, with equality at one. For example, rho = 0.5 gives 0.5 + 0.693 - 1 = 0.193. At a given prefix, if both policies give positive probability to the same set of tokens, the engine average of rho is one. Adding rho - 1 to -log rho then preserves its expected value, KL(mu || pi_old)."
     },
     {
       "id": "16.4-007",
