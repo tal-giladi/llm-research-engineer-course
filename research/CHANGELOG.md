@@ -6,6 +6,7 @@ existing lessons; it never replaces them. "No curriculum changes this week" is a
 
 ## 2026-12-07 (Tal's request, outside the weekly cycle)
 
+- **Moved** the 16.4 extension on score centering (added 2026-11-09) to the follow-up course, where it is now a full lesson: [Frontier LLM Research Engineering 14.5 · Score centering](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-05.md). 16.4 keeps a short "Going further" pointer. Removed here: `code/src/llmre/rl/score_centering.py`, `code/tests/test_rl_score_centering.py`, `code/experiments/rl_score_centering.py` and quiz questions 16.4-013 to 16.4-018.
 - **Moved** the two bonus frontier updates, F.1 (MLPerf post-training) and F.2 (Dr. GRPO, DAPO, GVPO), to the follow-up course. It already taught most of them; GVPO is now in [14.1](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-01.md) and the MLPerf benchmark in [14.3](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-03.md). Removed here: `lessons/frontier/`, `code/src/llmre/rl/gvpo.py`, `code/src/llmre/evaluation/pass_at_k.py`, `code/tests/test_frontier_updates.py` and the F.1 and F.2 quiz questions.
 
 ## 2026-12-05 (Tal's request, outside the weekly cycle)

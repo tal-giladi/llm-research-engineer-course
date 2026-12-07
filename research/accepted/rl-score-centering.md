@@ -3,7 +3,7 @@
 - **Topic ID:** rl-score-centering
 - **Status:** ADD
 - **Next review:** n/a
-- **Course change:** lessons/module-16/lesson-04.md (advanced extension); code/src/llmre/rl/score_centering.py; code/tests/test_rl_score_centering.py; code/experiments/rl_score_centering.py
+- **Course change:** moved to frontier-llm-research-course (14.5) on 2026-12-07
 - **Candidates:** none (requested by Tal in chat, 2026-11-09)
 
 ## Summary
