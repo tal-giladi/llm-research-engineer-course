@@ -31,6 +31,16 @@ Even with identical sampling settings, there are several places to look.
 
 There are three distinct checks you can run. Repeat the same batch twice to test **determinism** under fixed conditions. Move one request into a different batch to test **batch invariance**. Finally, score the same recorded tokens in both programs to test **engine–trainer agreement**. Only that last comparison directly answers our question about “7”.
 
+### The whole training loop
+
+- **Start with matching weights.** The inference engine and the trainer each load a copy of the model. If we use the reference penalty from 16.1, we also keep a frozen copy of the starting model for that comparison.
+- **Generate answers.** The engine draws several answers per prompt. It saves each token and the probability it gave that token. For “3 + 4”, suppose it draws “7” with probability 20%.
+- **Grade the answers.** The verifier gives each answer a reward. GRPO compares rewards within the group. If “7” scores above the group average, it gets a positive advantage.
+- **Save the trainer’s starting probabilities.** Before learning, the trainer scores the same recorded tokens. Suppose it gives “7” 25%. That 25% is the baseline for this batch. Comparing it with the engine’s 20% tells us how much to adjust this token’s contribution.
+- **Take the first learning step.** The trainer scores “7” again. It still gets 25%, but this time it tracks how that number depends on its weights. It computes the GRPO update from the batch, and the optimizer changes the trainer’s weights.
+- **Repeat for the chosen number of passes.** On another pass, the trainer might give “7” 27.5%. It compares 27.5% with the saved 25% to measure how much it has changed. Both starting numbers stay fixed for this batch.
+- **Sync and start a fresh batch.** The trainer copies its updated weights to the inference engine. The engine generates fresh answers, and the trainer records a new baseline for them. The optional reference copy stays frozen throughout training.
+
 ## 2. Mathematics
 
 ### 2.1 Three policies
@@ -39,7 +49,7 @@ A **policy** gives probabilities to the possible next tokens. Follow one answer,
 
 1. **The engine draws “7”.** At that moment the engine gave it probability 0.20. We save 0.20 next to the answer.
 2. **The trainer receives “7”, before any learning.** It runs its own copy of the same weights on the same prompt and gets 0.25. We save that number too.
-3. **The trainer learns from the batch.** “7” was correct, so each optimizer step raises its probability. We ask again after every step: 0.25 at first, then, say, 0.275.
+3. **The trainer learns from the batch.** It scores “7” while computing each update. On the first pass it gets 0.25 again. After an optimizer step, it might get 0.275 on the next pass.
 
 Each of these probabilities has a name and a symbol:
 
@@ -49,7 +59,7 @@ Each of these probabilities has a name and a symbol:
 | 2 | Trainer, before learning | **Proximal policy** | $\pi_{\text{old}}$ | 0.25 | No, saved once |
 | 3 | Trainer, while learning | **Current policy** | $\pi_\theta$ | 0.25, then 0.275 | Yes, after every optimizer step |
 
-There is only one model here. The engine and the trainer start with the same weights, and rows 2 and 3 are the same trainer at different times. Only row 3 carries a gradient, because $\theta$ are the weights being trained. The other two are plain recorded numbers.
+Row 1 is the engine’s copy. Rows 2 and 3 are the same trainer. Only row 3 carries a gradient, because $\theta$ are the weights being trained. The other two probabilities are saved numbers. The optional frozen reference has a separate role outside this table.
 
 Why keep all three? Because we compare neighbouring rows, and each comparison answers a different question:
 
