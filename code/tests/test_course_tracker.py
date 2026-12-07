@@ -102,7 +102,8 @@ def test_four_pass_schedule(course, capsys, monkeypatch):
     assert plan()[0] == ["00.1", "00.2"]
     capsys.readouterr()
     course.main(["today"])
-    assert "You need to repeat 00.1" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "You have 2 lessons to complete today" in out and "3rd pass  00.1" in out and "3rd pass  00.2" in out
     course.main(["pass", "00.1"])
     course.main(["pass", "00.2"])
     day[0] += dt.timedelta(days=30)
