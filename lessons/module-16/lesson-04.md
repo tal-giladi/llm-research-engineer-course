@@ -209,11 +209,38 @@ Same three numbers, different order, different answer. A kernel that splits a 40
 
 Token 2 is the dangerous case: the engine almost never samples it, so when it does, a full importance weight of 20 would let one token dominate the batch's gradient. The cap bounds that.
 
-**K3 by hand.** For $\rho = 1.25$: $1.25 - \ln 1.25 - 1 = 1.25 - 0.2231 - 1 = 0.0269$. For $\rho = 0.5$: $0.5 + 0.6931 - 1 = 0.1931$. Both positive, as promised.
+**K3 by hand.**
 
-**Length makes small noise large.** Suppose every token's $\log \rho_t$ is independent noise with standard deviation $\sigma = 0.01$. The sequence log-ratio is a sum of $T$ such terms, so its standard deviation is $\sigma\sqrt{T}$: $0.1$ at $T = 100$, $0.32$ at $T = 1000$, $1.0$ at $T = 10{,}000$. At $T = 10{,}000$ a typical sequence weight is $e^{\pm 1}$, i.e. between $0.37$ and $2.7$. That is why long reasoning traces make sequence-level weights noisy, and why the cap fires more often on long responses (part B of the experiment: 0% capped at $T = 100$, 24% at $T = 10{,}000$).
+| Ratio $\rho$ | $\ln\rho$ (rounded) | K3 contribution $\rho-\ln\rho-1$ |
+|---:|---:|---:|
+| $1.25$ | $0.2231$ | $1.25-0.2231-1 \approx 0.0269$ |
+| $0.50$ | $-0.6931$ | $0.50+0.6931-1 \approx 0.1931$ |
 
-**One update by hand.** Return to “7”. Suppose its advantage is $+1$, the GRPO clip width is $0.2$, and the TIS cap is 2. At the start $r=1$, so its contribution to the objective is $1.25\times1=1.25$. On the later pass $r=1.10$, which is inside the clip interval, and its contribution becomes $1.25\times1.10=1.375$. If $r$ reaches $1.30$, the positive-advantage term levels off at $1.25\times1.20=1.50$. The correction stayed fixed while the trainer learned.
+Both tokens make a positive contribution.
+
+**Length makes small noise large.**
+
+Suppose each token’s log-ratio is independent noise centered at zero, with standard deviation $\sigma=0.01$. The sequence log-ratio adds up $T$ such terms, so its standard deviation grows as $\sigma\sqrt{T}$.
+
+| Response length $T$ (tokens) | Standard deviation of the sequence log-ratio |
+|---:|---:|
+| 100 | $0.01\sqrt{100}=0.10$ |
+| 1,000 | $0.01\sqrt{1{,}000}\approx 0.32$ |
+| 10,000 | $0.01\sqrt{10{,}000}=1.00$ |
+
+At 10,000 tokens, log-ratios one standard deviation below and above zero give sequence weights of $e^{-1}\approx 0.37$ and $e^1\approx 2.7$. This wider spread shows up in part B of the experiment. The share of responses hitting the cap rose from **0% at 100 tokens** to **24% at 10,000 tokens**.
+
+**One update by hand.**
+
+Return to “7”, with advantage $+1$. The GRPO clip width of $0.20$ gives an interval of $[0.80,1.20]$. The TIS cap is $2$, so the sampling correction stays at $w=\min(1.25,2)=1.25$ throughout the update.
+
+| Training pass | Trainer ratio $r$ | Ratio used for this positive advantage | Contribution to the objective |
+|---|---:|---:|---:|
+| Before the first update | $1.00$ | $1.00$ | $1.25\times 1.00=1.25$ |
+| On a later pass | $1.10$ | $1.10$ | $1.25\times 1.10=1.375$ |
+| If the ratio reaches $1.30$ | $1.30$ | $1.20$ | $1.25\times 1.20=1.50$ |
+
+In the last row, the clip holds the contribution at $1.50$ even as the trainer ratio moves above $1.20$.
 
 ## 4. Tensor shapes, dtype, device
 
