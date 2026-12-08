@@ -318,42 +318,62 @@ def decoupled_grpo_objective(logprobs, old_logprobs, rollout_logprobs, advantage
 
 ### 5.3 The consequence, computed exactly
 
-Can a run look stable while learning the wrong answer probabilities? We can check if we choose a task small enough to calculate the optimum in advance. A **bandit** here means that the model makes one choice and immediately receives its reward. Use $K = 4$ actions, policy $\pi = \operatorname{softmax}(\theta)$, rewards $r = (1, 0, 0, 0)$, uniform reference policy and the KL-regularized objective of 15.2:
+In section 2.2 we asked how much one sampled answer should count in **one update**. Now we can test whether that decision matters **after many updates**. We train the same model twice. One run treats the engine’s answers as if the trainer had drawn them. The other corrects for how often the engine draws each answer. To judge which run learned the intended probabilities, we need a task where we can calculate those probabilities in advance.
+
+**What are we training?** Imagine four buttons labeled A, B, C, and D. The model picks one button and immediately gets a reward. That one-choice task is called a *bandit*. A pays 1 point. The other buttons pay 0. The trainer starts with a 25% chance of choosing each button. We keep a frozen copy of those starting probabilities as the reference.
+
+**What counts as success?** If we cared only about points, the best policy would always pick A. In this experiment we also charge a penalty for moving away from the reference, just as in lesson 15.2. The score we want to maximize is
 
 $$
-J(\theta) = \mathbb{E}_{a\sim\pi}[r(a)] - \beta\,\mathrm{KL}(\pi \,\|\, \pi_{\text{ref}}), \qquad \pi^*(a) \propto \pi_{\text{ref}}(a)\,e^{r(a)/\beta}.
+J(\theta)=\underbrace{\pi(A)}_{\text{expected points per choice}}
+-\underbrace{\beta\,\mathrm{KL}(\pi\|\pi_{\rm ref})}_{\text{penalty for moving away from the reference}}.
 $$
 
-With $\beta = 0.5$ the optimum is $\pi^* = (0.711, 0.096, 0.096, 0.096)$: $e^{2} = 7.39$ against $1, 1, 1$, divided by $10.39$. The "engine" samples from $\mu = \operatorname{softmax}(\theta + \delta)$ with a fixed bias $\delta = (-1, +1, 0, 0)$: it under-samples the good action. `softmax_bandit_gradient` sums over all four actions instead of sampling, so there is no noise:
+Here $\pi$ is the trainer’s policy. It comes from applying softmax to its four adjustable scores $\theta$. The expected reward is particularly simple. If A is chosen 40% of the time, the model earns 0.40 points per choice on average. At the starting policy the penalty is zero. Increasing A’s probability earns more points but also increases the penalty.
+
+**Calculate the answer key once, before training.** For this objective, the optimal policy $\pi^*$ gives each button a weight proportional to $\pi_{\rm ref}(a)e^{r(a)/\beta}$. Here $r(a)$ is the button’s reward and we set $\beta=0.5$. Since all four reference probabilities are equal, their common factor cancels. The arithmetic is:
+
+| Button | Reward | Relative weight | Optimal selection probability |
+|---|---:|---:|---:|
+| A | 1 | $e^{1/0.5}=e^2\approx7.389$ | $7.389/10.389\approx71.12\%$ |
+| B, C, D (each) | 0 | $e^{0/0.5}=1$ | $1/10.389\approx9.63\%$ |
+
+The denominator is the sum of the four weights, $7.389+1+1+1$. **71.12% is the target probability for A.** We keep it aside to grade the runs. The training code learns from the rewards and never needs that target as input.
+
+**Run the comparison.** To make the mismatch visible, the experiment lowers A’s score by 1 and raises B’s by 1 in the engine. This gives the engine distribution $\mu=\operatorname{softmax}(\theta+[-1,1,0,0])$. At the very first step the trainer would pick A 25% of the time, but the engine would pick it only 7.23% of the time. The full correction weight for A is then $0.25/0.0723\approx3.46$. The engine probabilities and the correction are recalculated as the trainer learns.
+
+There are only four choices, so at each step we can add their contributions in proportion to their engine probabilities. This computes the average update exactly, without luck from random draws. After 2,000 updates, read the A column first and compare it with the 71.12% target:
+
+| How each engine draw counts | A | B | C | D |
+|---|---:|---:|---:|---:|
+| No correction | 48.55% | 20.86% | 15.29% | 15.29% |
+| Correction capped at 1 | 54.08% | 15.31% | 15.31% | 15.31% |
+| Correction capped at 1.5 | 63.84% | 12.05% | 12.05% | 12.05% |
+| Correction capped at 2 | 71.12% | 9.63% | 9.63% | 9.63% |
+| Full correction | 71.12% | 9.63% | 9.63% | 9.63% |
+
+The uncorrected run settles about **22.57 percentage points below target** on A. Full correction reaches the target to the precision shown. A cap of 2 also reaches it here. That cap cuts A’s weight on the first step, when it is about 3.46, but at the optimum the largest required weight is only about 1.95. The smaller caps still cut A’s contribution there.
+
+**How the experiment computes one update.** This is the policy gradient from section 2.2 with the reference penalty included. For button $a$, call its reward after the penalty adjustment $\tilde R(a)$. The function `softmax_bandit_gradient` computes
 
 $$
-g = \sum_a \mu(a)\, w(a)\, \tilde R(a)\, (e_a - \pi), \qquad \tilde R(a) = r(a) - \beta\big(\log\pi(a) - \log\pi_{\text{ref}}(a)\big),
+\tilde R(a)=r(a)-\beta\log\frac{\pi(a)}{\pi_{\rm ref}(a)},\qquad
+g=\sum_{a\in\{A,B,C,D\}}\mu(a)\,w(a)\,\tilde R(a)\,(e_a-\pi).
 $$
 
-where $e_a$ is the vector with a one at the selected action and zeros elsewhere, $\tilde R$ is the reward adjusted for the reference penalty, and $e_a - \pi$ is $\nabla_\theta \log\pi(a)$ for a softmax. With $w = \pi/\mu$ this is exactly $\nabla_\theta J$ (`test_is_gradient_equals_true_gradient` checks it against autograd). After 2000 exact ascent steps (experiment part C):
+Read one term from left to right. The engine supplies the draw frequency $\mu(a)$. We choose its weight $w(a)$. The adjusted reward scales the direction $e_a-\pi$, where $e_a$ is one at the chosen button and zero elsewhere. This direction is the gradient of that button’s log-probability with respect to the four scores. With full correction, $\mu(a)w(a)=\mu(a)\pi(a)/\mu(a)=\pi(a)$, so the sum gives the trainer’s intended gradient. Setting $w(a)=1$ leaves the engine’s frequencies in the sum. That is the only change between the two main runs.
 
-```text
-optimum pi* = [0.711 0.096 0.096 0.096]
-no correction  pi = [0.486 0.209 0.153 0.153]  KL = 1.18e-01
-TIS cap 1.0    pi = [0.541 0.153 0.153 0.153]  KL = 6.49e-02
-TIS cap 1.5    pi = [0.638 0.121 0.121 0.121]  KL = 1.23e-02
-TIS cap 2.0    pi = [0.711 0.096 0.096 0.096]  KL = 1.03e-07
-full IS        pi = [0.711 0.096 0.096 0.096]  KL = 1.03e-07
-```
+**What if the engine can never choose a button?** Part C finishes with a separate test of coverage. D now pays half a point, and the engine is forbidden to draw it. With the same reference and penalty, D’s relative weight is $e^{0.5/0.5}=e$. Its target probability is $e/(e^2+1+1+e)\approx22.45\%$.
 
-Without correction the update converges, smoothly and confidently, to the **wrong** policy: it puts too much mass on the action the engine over-samples. Nothing diverges, and no loss curve would warn you. Full importance weights reach $\pi^*$. TIS sits in between: at $\pi^*$ the largest ratio is $\pi^*(0)/\mu(0) = 1.95$, so a cap of 2 leaves the gradient uncapped at the optimum; caps of 1.5 or 1 fire on the good action and leave a bias.
+| Comparison | Trainer probability for D |
+|---|---:|
+| Target from the objective | 22.45% |
+| No correction | 0.17% |
+| Full correction on the buttons the engine can draw | 0.18% |
 
-For a final test, give the fourth action reward 0.5 and forbid the engine from choosing it. The optimum now assigns it probability 0.225. If the engine can never produce an action ($\mu(a) = 0$, as with top-k or top-p truncation), no weight can bring its term back:
+D can still have a small probability in the trainer, but the engine supplies zero examples of its reward. To learn the original four-button task, allow the engine to sample D. If excluding D is intentional, apply that restriction and renormalize the trainer’s probabilities too. That defines a different, three-button task.
 
-```text
-support mismatch, optimum pi* = [0.61  0.083 0.083 0.225]
-no correction  pi = [0.786 0.106 0.106 0.002]  KL = 2.44e-01
-full IS        pi = [0.786 0.106 0.106 0.002]  KL = 2.44e-01
-```
-
-The fix there is not a weight. Either score the tokens under the same truncated distribution in the trainer, or sample without truncation during RL.
-
-<div class="callout warn"><p>The toy uses a fixed, systematic engine bias so that the effect is exact and visible. Real numerical mismatch is mostly small and noisy, with occasional large outliers on low-probability tokens. Its effect on a real run is not a clean fixed point but extra bias and variance that compound over many updates. The 2026 study cited in section 7 reports that this alone can collapse training. The toy shows the direction of the error, not its size in practice.</p></div>
+The fixed engine bias makes the effect easy to see. The 22.57-point gap belongs to this toy experiment. Section 7 describes experiments that measure the effect in language models.
 
 ## 6. What the frameworks do, and what it costs
 
