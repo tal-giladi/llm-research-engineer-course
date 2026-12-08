@@ -177,7 +177,18 @@ The training code can log the following summaries for each batch. An ML engineer
 
 For example, if each of 100 sampled tokens has ratio 1.02, no single token looks unusual. Yet the raw sequence ratio is $1.02^{100}\approx7.24$. With a sequence cap of 2, this answer would hit the cap. The third measurement shows why.
 
-Why does K3 work? At a fixed prefix, $\mathrm{KL}(\mu\|\pi_{\text{old}})$ is the engine’s average of $-\log\rho_t$. With matching support, its average of $\rho_t$ is one, so adding $\rho_t-1$ preserves that expectation. The resulting contribution is nonnegative for each draw because $x-1\geq\log x$. If sampling removed tokens to which the trainer assigns mass, $\mathbb E_\mu[\rho_t]$ can be less than one. Check coverage before interpreting this statistic as KL.
+**Why does K3 work?** Fix the prefix at “3 + 4 =” and suppose there are only two possible next tokens. We want to estimate the KL divergence from engine to trainer, $\mathrm{KL}(\mu\|\pi_{\text{old}})$, using whichever tokens the engine draws.
+
+| Next token | Engine probability | Trainer probability | Ratio $\rho$ (trainer / engine) |
+|---|---:|---:|---:|
+| “7” | 0.20 | 0.25 | 1.25 |
+| “6” | 0.80 | 0.75 | 0.9375 |
+
+1. **Start with the average we want.** At this prefix, KL is the expected value of $-\log\rho$ when the engine draws the token. An individual draw can give a negative term. For “7”, $-\log(1.25)\approx-0.223$.
+2. **Find a term that averages to zero.** Weight each ratio by how often the engine draws that token. The expected ratio is $0.20\times1.25+0.80\times0.9375=0.25+0.75=1$. Each engine probability cancels the denominator of its ratio, leaving the trainer probabilities, which sum to one. So $\rho-1$ has expected value zero.
+3. **Add that term to each draw.** This gives the K3 contribution $-\log\rho+(\rho-1)$. For “7”, it is about $-0.223+0.25=0.027$. Every draw now contributes a nonnegative value because $\rho-1\geq\log\rho$, with equality when $\rho=1$. Adding a term with mean zero preserves the expected KL. The training code estimates that average from a finite batch.
+
+Coverage matters in step 2. Suppose the engine can draw only “6”, while the trainer still gives “6” probability 0.75 and “7” probability 0.25. Every observed ratio would be $0.75/1=0.75$. Now $\rho-1$ averages to $-0.25$, so adding it changes the expectation. Check which tokens each program allows before interpreting K3 as KL.
 
 ## 3. Worked examples with tiny numbers
 
