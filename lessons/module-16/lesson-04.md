@@ -121,7 +121,7 @@ Row 2 explains where that number came from. Before learning, the trainer already
 
 ### 2.3 Decoupled objective and truncated importance sampling
 
-In 16.1 the group-relative advantage $\hat A$ told us whether this answer scored above or below its peers. GRPO multiplied that advantage by the update ratio $r$, then clipped the incentive to keep moving $r$ in the same direction. We can keep that calculation and weight its result by how well represented this answer was at collection. Separating these roles is called a **decoupled objective**:
+How much should one sampled answer contribute to the training objective? Start with the GRPO calculation from 16.1. The advantage $\hat A$ tells us how the answer scored compared with other answers to the same prompt. The ratio $r$ tells us how much the trainer has changed its probability. We now multiply the clipped GRPO contribution by a separate weight $w$ to account for how often the engine sampled the answer. Keeping these two jobs separate gives the **decoupled objective**.
 
 $$
 J^{\mathrm{dec}}=\mathbb E_{o\sim\mu}\!\left[
@@ -129,7 +129,15 @@ J^{\mathrm{dec}}=\mathbb E_{o\sim\mu}\!\left[
 \qquad r=\frac{\pi_\theta}{\pi_{\text{old}}},\quad w=\min(\rho,C).
 $$
 
-There are two limits in this expression. The GRPO clip, with width $\epsilon$, limits the benefit of further changing the current policy on this sample. The cap $C$ limits the influence of a sample that was rare under the engine. For “7”, a cap of 2 keeps the full correction of 1.25. If the engine gave another token probability 0.001 and the trainer gave it 0.02, its raw weight would be 20. Capping it at 2 makes the estimate less sensitive to one lucky draw, at the cost of undercounting that token. This trade-off is **truncated importance sampling (TIS)**. During backpropagation $w$ is a constant because both numbers used to compute it were recorded for this batch.
+Read the formula from the inside out. Suppose “7” earned an advantage of $+1$.
+
+1. **Compute the GRPO contribution.** On a later pass, $r=0.275/0.25=1.10$. With $\epsilon=0.20$, this falls inside the clip interval $[0.80,1.20]$. Both terms inside the minimum equal $1.10\times(+1)=1.10$. If $r$ rose to 1.30, the minimum would select 1.20 for this positive-advantage answer.
+2. **Apply the sampling correction.** The two probabilities recorded before learning give $\rho=0.25/0.20=1.25$. With cap $C=2$, the weight is $w=\min(1.25,2)=1.25$. On the pass where $r=1.10$, this answer contributes $1.25\times1.10=1.375$ to the objective. It equals the full ratio from 2.2 here because the advantage is $+1$ and both ratios are within their limits.
+3. **Average over the engine’s answers.** This is the outer expectation $\mathbb E_{o\sim\mu}$. The trainer averages the contributions in its batch and uses the gradient of that average to update its model weights.
+
+During **backpropagation**, the trainer follows how each contribution depends on its current parameters. The current probability of “7” enters through $r$. The correction $w$ uses the saved 25% and 20%, so it stays at 1.25 on every pass over this answer. It scales the gradient from this answer by 1.25.
+
+Why cap $w$? If the engine gave another token probability 0.001 and the trainer started at 0.02, its raw correction would be 20. A cap of 2 limits how much one rare draw can influence the batch, at the cost of undercounting that token. This trade-off is called **truncated importance sampling (TIS)**.
 
 So far “7” was one draw. A reasoning trace takes many draws, and each token determines the prefix for the next. There are two common ways to weight it:
 
