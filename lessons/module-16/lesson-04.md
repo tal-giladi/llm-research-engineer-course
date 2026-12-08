@@ -165,13 +165,17 @@ If we want the decision to reflect discrepancy per token, we can check the **geo
 
 ### 2.4 Measuring the mismatch
 
-Before choosing a correction, score the recorded tokens once in each program. Compare only response positions. Three readings of the same log-ratios answer different questions:
+In 2.3 we used the ratio for “7” to decide how much that token should count. Now ask whether its ratio of 1.25 was unusual across the batch. Reuse the probabilities already recorded in rows 1 and 2. For “Answer 7”, the two observations are the log-ratios for “Answer” after the prompt and for “7” after the prompt plus “Answer”. The prompt supplies context. Only the generated tokens enter these measurements.
 
-| Question | Calculation | Interpretation |
+The training code can log the following summaries for each batch. An ML engineer can review the trends when comparing runs or investigating a change in reward. Training can continue while the measurements are logged. Any cap or rejection rule configured in 2.3 acts separately during the update.
+
+| Question | What the code logs | How an engineer uses it |
 |---|---|---|
-| How far apart are typical tokens, and how bad is the worst? | Mean and maximum of $\lvert\log\rho_t\rvert$ | Absolute values keep disagreements in opposite directions from cancelling. |
-| How different are the next-token distributions on visited prefixes? | Mean of $\rho_t-\log\rho_t-1$ over sampled response tokens | This is the **K3 estimator** of KL divergence from engine to trainer under matching support. Zero means agreement on the observed tokens. |
-| Does disagreement accumulate over an answer? | Largest $\lvert\sum_t\log\rho_t\rvert$ across responses | A large value flags a sequence whose raw weight is far from one, even if individual tokens look ordinary. |
+| How far apart are typical tokens, and how bad is the worst? | Mean and maximum of $\lvert\log\rho_t\rvert$. Absolute values keep opposite signs from cancelling. | If the mean is small but the maximum spikes, inspect the worst token. Check that both programs scored the same token after the same prefix and used the same temperature. |
+| How different are the next-token distributions at the prefixes the engine visited? | Mean of $\rho_t-\log\rho_t-1$ over sampled response tokens. With matching support, this estimates KL divergence from engine to trainer. The estimator is called **K3**. | If K3 rises compared with similar batches, check what changed around that point. For example, verify which checkpoint each program used. The metric alone cannot identify the cause. |
+| Does disagreement accumulate over a whole answer? | Largest $\lvert\sum_t\log\rho_t\rvert$ across responses. | Inspect the signed sum for the flagged answer. A large positive sum means a large raw sequence weight, which may hit the cap. A large negative sum means the answer would receive very little weight. |
+
+For example, if each of 100 sampled tokens has ratio 1.02, no single token looks unusual. Yet the raw sequence ratio is $1.02^{100}\approx7.24$. With a sequence cap of 2, this answer would hit the cap. The third measurement shows why.
 
 Why does K3 work? At a fixed prefix, $\mathrm{KL}(\mu\|\pi_{\text{old}})$ is the engine’s average of $-\log\rho_t$. With matching support, its average of $\rho_t$ is one, so adding $\rho_t-1$ preserves that expectation. The resulting contribution is nonnegative for each draw because $x-1\geq\log x$. If sampling removed tokens to which the trainer assigns mass, $\mathbb E_\mu[\rho_t]$ can be less than one. Check coverage before interpreting this statistic as KL.
 
