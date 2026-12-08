@@ -139,17 +139,29 @@ During **backpropagation**, the trainer follows how each contribution depends on
 
 Why cap $w$? If the engine gave another token probability 0.001 and the trainer started at 0.02, its raw correction would be 20. A cap of 2 limits how much one rare draw can influence the batch, at the cost of undercounting that token. This trade-off is called **truncated importance sampling (TIS)**.
 
-So far “7” was one draw. A reasoning trace takes many draws, and each token determines the prefix for the next. There are two common ways to weight it:
+So far the engine drew one token, “7”, and that was the whole answer. Suppose it now writes two tokens, “Answer” followed by “7”. On the second draw, both programs see “Answer” as part of the prefix.
+
+| Recorded token | Engine probability | Trainer probability before learning | Ratio $\rho_t$ |
+|---|---:|---:|---:|
+| “Answer” after the prompt | 0.50 | 0.60 | 1.20 |
+| “7” after the prompt and “Answer” | 0.20 | 0.25 | 1.25 |
+
+**Token weighting.** Give each token’s contribution its own weight. With a cap of 2, “Answer” gets 1.20 and “7” gets 1.25. The second weight answers a local question. Once the model has reached “Answer”, how much more likely is the trainer to choose “7”? This method tends to give less variable weights on long answers, but it leaves out how often the engine reached each prefix. Under the assumptions in the verl notes, the resulting bias is bounded on the order of $T^2\Delta_{\max}$, where $T$ is the answer length and $\Delta_{\max}$ is the largest per-token discrepancy.
+
+**Sequence weighting.** Give the whole answer one weight. The engine’s probability of writing both tokens in order is $0.50\times0.20=0.10$. The trainer’s is $0.60\times0.25=0.15$. The sequence weight is therefore $0.15/0.10=1.50$. Equivalently, multiply the two token ratios, $1.20\times1.25=1.50$. This includes both reaching “Answer” and choosing “7” afterward. Under coverage, the uncapped product gives the exact importance ratio for that completion. For a long answer the product can vary widely. Capping it limits the weight and introduces bias.
+
+For $T$ tokens, the same two calculations are
 
 $$
 w^{\mathrm{tok}}_t=\min(\rho_t,C), \qquad
 w^{\mathrm{seq}}=\min\!\left(\exp\!\left(\sum_{t=1}^{T}\log\rho_t\right),C\right).
 $$
 
-- A **token weight** corrects the choice at the observed prefix. It leaves untouched how often the engine reached that prefix. That makes it a lower-variance approximation for a long answer. The analysis in the verl notes bounds the resulting bias on the order of $T^2\Delta_{\max}$ under its assumptions, where $\Delta_{\max}$ measures the largest per-token discrepancy.
-- A **sequence weight** accounts for the path to the prefix as well. The probability of a whole answer is the product of its conditional token probabilities, so its exact ratio is the product of the token ratios. Adding log-ratios computes that product in log space. Under coverage the uncapped ratio exactly reweights functions of a single completion. Long products can vary widely, and a cap introduces bias.
+In the sequence formula, adding log-ratios and then exponentiating computes the product. Apply the cap $C$ after forming that product.
 
-A **rejection mask** gives a third option. Keep a response only if its raw sequence ratio is inside chosen bounds. To judge the typical discrepancy per token, use the geometric mean $\exp(\sum_t\log\rho_t/T)$ in that check. In 16.3 we rejected answers based on what the verifier thought of their content. Here even a correct answer can be dropped because the two programs disagree too much about its probability.
+A **rejection mask** answers a yes-or-no question for each response. Should this response contribute to the update? Suppose we keep responses whose **raw** sequence ratio lies between 0.5 and 2. Our answer has ratio 1.50, so we keep it. A response with raw ratio 3 is dropped and contributes zero, even if the verifier marked it correct. The verifier in 16.3 judged the content. This mask checks agreement about the response’s probability.
+
+If we want the decision to reflect discrepancy per token, we can check the **geometric mean** against chosen bounds. For “Answer 7” that mean is $\sqrt{1.20\times1.25}\approx1.225$. Applying a factor of 1.225 twice would give about 1.50 for the whole answer. For $T$ tokens, compute it as $\exp(\sum_t\log\rho_t/T)$. This lets us compare responses of different lengths on a per-token scale.
 
 ### 2.4 Measuring the mismatch
 
