@@ -171,4 +171,4 @@ The verifier has false positives (or is gameable): the model is learning to sati
 
 ## Next
 
-You can now check whether a generated answer deserves its reward. Return to the GRPO loop and suppose the verifier gets every answer right. If one program generates the answers and another updates the model, how does the trainer know how likely each answer was when it was sampled? Follow one answer through both programs in [16.4 · Training–inference mismatch](lessons/module-16/lesson-04.md).
+You can now check whether a generated answer deserves its reward. Return to the GRPO loop and suppose the verifier gets every answer right. If one program generates the answers and another updates the model, how does the trainer know how likely each answer was when it was sampled? Follow one answer through both programs in [16.4 · GRPO when the generator and trainer disagree](lessons/module-16/lesson-04.md).

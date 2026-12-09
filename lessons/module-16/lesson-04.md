@@ -1,4 +1,4 @@
-# 16.4 · Training–inference mismatch
+# 16.4 · GRPO when the generator and trainer disagree
 
 <div class="prereq">
 <p><strong>Prerequisites:</strong> the GRPO ratio $\rho = \pi_\theta / \pi_{\text{old}}$ and its clip from <a href="#/lessons/module-16/lesson-01">16.1 · From PPO to GRPO</a>; the RLVR loop from <a href="#/lessons/module-16/lesson-02">16.2 · RLVR &amp; verifiable rewards</a>; the KL penalty and the log-ratio estimator from <a href="#/lessons/module-15/lesson-02">15.2 · Using the reward model: policy gradient &amp; PPO</a>; floating-point non-associativity and <code>torch.use_deterministic_algorithms</code> from <a href="#/lessons/module-07/lesson-03">07.3 · Checkpointing, resuming, seeds, reproducibility</a>; bf16 from <a href="#/lessons/module-08/lesson-03">08.3 · Profiling &amp; mixed precision</a>; temperature and top-k/top-p sampling from <a href="#/lessons/module-06/lesson-03">06.3 · Generation</a>.</p>
