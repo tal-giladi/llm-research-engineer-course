@@ -544,6 +544,9 @@
         },
         {
           "date": "2026-12-02"
+        },
+        {
+          "date": "2026-12-09"
         }
       ],
       "exercises": "2026-10-01"
@@ -1011,6 +1014,9 @@
         {
           "date": "2026-12-02",
           "originally": "2026-10-16"
+        },
+        {
+          "date": "2026-12-09"
         }
       ],
       "exercises": "2026-10-16"
@@ -1645,6 +1651,18 @@
       "id": "03.5",
       "note": "IMPORTANT: difficulties with the math and general understanding - needs to be repeated",
       "date": "2026-12-04",
+      "resolved": null
+    },
+    {
+      "id": "10.2",
+      "note": "Repeat the Exercise and the Check yourself",
+      "date": "2026-12-09",
+      "resolved": null
+    },
+    {
+      "id": "16.4",
+      "note": "Repeat the Exercise and the Check yourself",
+      "date": "2026-12-09",
       "resolved": null
     }
   ],
@@ -2292,6 +2310,22 @@
     {
       "date": "2026-12-07",
       "event": "pass 3 05.1"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "pass 3 05.2"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "pass 2 10.2"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "struggle 10.2: Repeat the Exercise and the Check yourself"
+    },
+    {
+      "date": "2026-12-09",
+      "event": "struggle 16.4: Repeat the Exercise and the Check yourself"
     }
   ]
 }
