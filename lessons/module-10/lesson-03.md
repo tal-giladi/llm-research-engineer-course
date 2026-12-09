@@ -151,6 +151,32 @@ $$
 
 **Source of these particular numbers:** they are the revised estimates from [Besiroglu et al. (2024), Table 1](https://arxiv.org/html/2404.10102v2#S3), which refitted data reconstructed from Chinchilla's plots. They are not the constants originally printed in the 2022 paper. Section 6 explains the discrepancy. We are using a published fit here; the small example above teaches how fitting works.
 
+#### How a lab gets its own constants: the research engineer's job
+
+Labs do not reuse Chinchilla's constants. They depend on the architecture, data mix and tokenizer. When any of these change, the constants are no longer valid. The lab fits its own constants before every large run. In practice that work is often yours.
+
+**1. Train a ladder of small models.** Typically a few dozen to a few hundred runs, from about 10M to about 1B parameters. Each run uses a different pair $(N, D)$ and a few compute budgets $C$. Record each run's final loss. This is the table from section 3.3, only bigger.
+
+**2. Scale the shape by one fixed rule.** The small models do not have the same shape as the target model. For example, the target might have 90 attention heads and the smallest model only 4. That is fine, as long as the models form one **family**:
+
+- Keep the same block design, normalisation, activation, attention type, positional encoding, tokenizer and data mix.
+- Change only the size: width $d_{\text{model}}$, depth (number of layers) and number of heads. Each one is set from the model size by the same rule at every size.
+- A common rule fixes the head size. With $d_{\text{head}} = 128$, the number of heads is $d_{\text{model}} / 128$. Width 512 gives $512/128 = 4$ heads. Width 11520 gives $11520/128 = 90$ heads. The architecture is the same; only the size differs.
+- Keep the shape in a sensible range, with depth and width growing together. Avoid extremes such as a 2-layer, very wide model or a very deep, very narrow one.
+
+**Why this is allowed (publicly documented):** Kaplan et al. found that loss depends mainly on the parameter count $N$. Within a wide range, the split between depth, width and heads changes loss by only a few percent. See [Kaplan et al. (2020), section 3.1 and Figure 5](https://arxiv.org/abs/2001.08361).
+
+**3. Get the learning rate right at every size.** This is the part that does **not** carry over automatically. The best learning rate and initialisation change with width. If a small model is badly tuned, its loss is too high. The fitted curve is then wrong, and so is the plan for the big run. There are two options:
+
+- Sweep the learning rate at each size and keep the best run.
+- Use a parameterisation such as **μP**, which rescales initialisation and per-layer learning rates with width. The best settings found on a small model then transfer to the large one. See [Yang et al. (2022), Tensor Programs V](https://arxiv.org/abs/2203.03466).
+
+**4. Fit, then check before you trust it.** Fit $E, A, B, \alpha, \beta$ as described above. Then train one mid-size model the fit has not seen, larger than anything in the ladder, and compare its loss with the prediction. Only then use the fit to choose $N^{*}, D^{*}$ for the large run. **Publicly documented:** OpenAI reports predicting GPT-4's final loss from runs using up to 10,000 times less compute. See [OpenAI (2023), GPT-4 Technical Report, section 3.1](https://arxiv.org/abs/2303.08774).
+
+**5. Redo the fit whenever the family changes.** Examples: switching to mixture-of-experts, changing the attention type, or changing the data mix or tokenizer. A new family needs a new ladder. (**Reasonable industry practice**; labs rarely publish the constants they fit.)
+
+> **The rule in one line:** small models count as the same architecture when only width, depth and heads change, by one fixed rule; the learning rate is retuned at each size (or carried over with μP); and the shape stays in a sensible range.
+
 There are also **two different objectives** to keep separate. Fitting minimises the predictor's errors by changing $E,A,B,\alpha,\beta$. Planning minimises the predicted language-model loss by changing $N,D$, with those fitted constants held fixed. We now move to planning.
 
 ### 3.5 Turn the compute budget into a trade-off
