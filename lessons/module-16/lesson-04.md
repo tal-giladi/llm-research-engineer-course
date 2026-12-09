@@ -167,7 +167,7 @@ If we want the decision to reflect discrepancy per token, we can check the **geo
 
 In 2.3 we used the ratio for “7” to decide how much that token should count. Now ask whether its ratio of 1.25 was unusual across the batch. Reuse the probabilities already recorded in rows 1 and 2. For “Answer 7”, the two observations are the log-ratios for “Answer” after the prompt and for “7” after the prompt plus “Answer”. The prompt supplies context. Only the generated tokens enter these measurements.
 
-The training code can log the following summaries for each batch. An ML engineer can review the trends when comparing runs or investigating a change in reward. Training can continue while the measurements are logged. Any cap or rejection rule configured in 2.3 acts separately during the update.
+This is not a separate step and not a separate run. It is the monitoring and logging part of the real training loop. Every training step already has both sets of log-probabilities in memory, so the same step also computes the summaries below and writes them to the run's logs, next to the loss and the reward. Logging them never changes the weights. Training continues as usual, and the cap or rejection rule from 2.3 still does the correcting during the update. An ML engineer reads the logged trends while the run is going, when comparing runs, or when the reward changes unexpectedly.
 
 | Question | What the code logs | How an engineer uses it |
 |---|---|---|
@@ -316,9 +316,12 @@ def decoupled_grpo_objective(logprobs, old_logprobs, rollout_logprobs, advantage
 
 (The file's version also validates its arguments.) The `.detach()` is the "constant" in section 2.3. When `rollout_logprobs == old_logprobs`, $w = 1$ and the function returns exactly `grpo_objective`; `test_decoupled_reduces_to_grpo` checks that. `mismatch_metrics` returns the four statistics of section 2.4, and `ratio_rejection_mask` returns which sequences to keep.
 
-### 5.3 The consequence, computed exactly
+### 5.3 Optional classroom demo: the consequence, computed exactly
 
-In section 2.2 we asked how much one sampled answer should count in **one update**. Now we can test whether that decision matters **after many updates**. We train the same model twice. One run treats the engine’s answers as if the trainer had drawn them. The other corrects for how often the engine draws each answer. To judge which run learned the intended probabilities, we need a task where we can calculate those probabilities in advance.
+> [!NOTE]
+> **You can skip this section.** It is a classroom demo, not part of production training. Engineers do not run anything like it before a real training run. In real training you turn on the correction from 2.3 and watch the measurements from 2.4. This demo uses a brand-new four-button toy model, unrelated to the model in the earlier sections, to show what goes wrong over many updates if the correction is left out. Nothing later in the course depends on it. Skip to section 6 if you are already convinced the correction matters.
+
+In section 2.2 we asked how much one sampled answer should count in **one update**. This demo checks whether that decision matters **after many updates**. We take a new toy model and train it from scratch twice. One run treats the engine’s answers as if the trainer had drawn them. The other corrects for how often the engine draws each answer. To judge which run learned the intended probabilities, we need a task where we can calculate those probabilities in advance.
 
 **What are we training?** Imagine four buttons labeled A, B, C, and D. The model picks one button and immediately gets a reward. That one-choice task is called a *bandit*. A pays 1 point. The other buttons pay 0. The trainer starts with a 25% chance of choosing each button. We keep a frozen copy of those starting probabilities as the reference.
 
@@ -353,6 +356,8 @@ There are only four choices, so at each step we can add their contributions in p
 | Full correction | 71.12% | 9.63% | 9.63% | 9.63% |
 
 The uncorrected run settles about **22.57 percentage points below target** on A. Full correction reaches the target to the precision shown. A cap of 2 also reaches it here. That cap cuts A’s weight on the first step, when it is about 3.46, but at the optimum the largest required weight is only about 1.95. The smaller caps still cut A’s contribution there.
+
+**If A earns a point, won't it become more likely anyway?** Yes. Both runs increase A’s probability from its starting 25%. In ordinary pretraining, drawing examples from the intended training distribution already gives them the intended frequency in the average gradient. Here the engine supplies fewer A draws than the trainer’s policy calls for. At the first step, A accounts for only 7.23% of draws. Counting each of those draws 3.46 times gives A its intended 25% share of the average update. As training proceeds, the reward favors A and the penalty for moving away from the starting policy grows. With uncorrected sampling frequencies, the average gradient balances at 48.55% A. With the full correction, it balances at 71.12% A.
 
 **How the experiment computes one update.** This is the policy gradient from section 2.2 with the reference penalty included. For button $a$, call its reward after the penalty adjustment $\tilde R(a)$. The function `softmax_bandit_gradient` computes
 
@@ -451,7 +456,7 @@ def tempered_logprobs(logits, tokens, temperature):
     return logp.gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
 ```
 
-With $\tau = 0.8$ on random logits of unit scale, the untempered trainer gives a mean $|\log\rho|$ of about $0.2$ (it grows with the logit scale): five orders of magnitude above the fp32 rounding effect of section 5.1. `tempered_logprobs` gives $0$ difference against an engine that uses the same formula. If the engine also applies top-k or top-p, the trainer must apply the same truncation and renormalize, otherwise you are back to the support mismatch of section 5.3.
+With $\tau = 0.8$ on random logits of unit scale, the untempered trainer gives a mean $|\log\rho|$ of about $0.2$ (it grows with the logit scale): five orders of magnitude above the fp32 rounding effect of section 5.1. `tempered_logprobs` gives $0$ difference against an engine that uses the same formula. If the engine also applies top-k or top-p, the trainer must apply the same truncation and renormalize, otherwise you are back to the coverage problem described at the end of section 2.4.
 
 </details>
 
@@ -521,7 +526,7 @@ The sequence weight is a product of 30,000 ratios; even $\sigma = 0.01$ per toke
 
 </details>
 
-<details><summary>In the toy bandit, why did the uncorrected update converge to the wrong policy instead of diverging?</summary>
+<details><summary>(Optional, from the section 5.3 demo) In the toy bandit, why did the uncorrected update converge to the wrong policy instead of diverging?</summary>
 
 Its expected gradient is a smooth vector field with its own fixed point, where $\sum_a \mu(a)\tilde R(a)(e_a - \pi) = 0$, which is not where $\nabla J = 0$. It converges confidently to that point. That is what makes the bug dangerous: no instability, just a worse answer.
 
@@ -529,7 +534,7 @@ Its expected gradient is a smooth vector field with its own fixed point, where $
 
 <details><summary>Can importance sampling correct for top-p truncation in the engine? What should you do instead?</summary>
 
-No. Tokens with $\mu(a) = 0$ are never sampled, so no weight can reintroduce their contribution (section 5.3). Apply the same truncation and renormalization when computing $\log\pi_{\text{old}}$ and $\log\pi_\theta$, or sample without truncation during RL.
+No. Tokens with $\mu(a) = 0$ are never sampled, so no weight can reintroduce their contribution (see the coverage example at the end of section 2.4). Apply the same truncation and renormalization when computing $\log\pi_{\text{old}}$ and $\log\pi_\theta$, or sample without truncation during RL.
 
 </details>
 
