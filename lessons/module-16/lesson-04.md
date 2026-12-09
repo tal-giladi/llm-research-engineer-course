@@ -424,10 +424,35 @@ $\log\rho = (0.1, 1.0, 0)$, so $\rho = (e^{0.1}, e^{1}, 1) = (1.105, 2.718, 1)$.
 
 <details><summary>Solution</summary>
 
-(a) $w^{\text{tok}} = (1.105,\ \min(2.718, 2) = 2,\ 1)$.
-(b) $\prod\rho = e^{1.1} = 3.004$, so $w^{\text{seq}} = \min(3.004, 2) = 2$ for all three tokens.
-(c) $\rho - \log\rho - 1$: $1.105 - 0.1 - 1 = 0.0052$; $2.718 - 1 - 1 = 0.718$; $0$. Mean $= 0.723/3 = 0.241$.
-(d) $3.004 > 2$, so the sequence is rejected. The geometric mean $e^{1.1/3} = 1.443$ would pass $[0.5, 2]$ but fail a tight band such as $[0.999, 1.001]$.
+**(a) Token-level weights.** Each token gets its own weight. Work across each row: subtract to get $\log\rho_t$, exponentiate to get $\rho_t$, then cap at $C = 2$.
+
+| Token | $\log\mu$ | $\log\pi_{\text{old}}$ | $\log\rho_t = \log\pi_{\text{old}} - \log\mu$ | $\rho_t = e^{\log\rho_t}$ | $w_t = \min(\rho_t, 2)$ |
+|---:|---:|---:|---:|---:|---:|
+| 1 | $-0.5$ | $-0.4$ | $-0.4 - (-0.5) = 0.1$ | $e^{0.1} = 1.105$ | $1.105$ |
+| 2 | $-2.0$ | $-1.0$ | $-1.0 - (-2.0) = 1.0$ | $e^{1.0} = 2.718$ | $2$ (capped) |
+| 3 | $-0.1$ | $-0.1$ | $-0.1 - (-0.1) = 0$ | $e^{0} = 1$ | $1$ |
+
+The three token-level weights are $w_1 = 1.105$, $w_2 = 2$, $w_3 = 1$.
+
+**(b) Sequence-level weight.** The whole response gets one weight, shared by all three tokens.
+
+1. Add the token log-ratios: $0.1 + 1.0 + 0 = 1.1$.
+2. Exponentiate: $e^{1.1} = 3.004$. This is the same as multiplying the token ratios, $1.105 \times 2.718 \times 1 = 3.004$.
+3. Cap: $\min(3.004, 2) = 2$.
+
+Every token gets weight $2$: $(2, 2, 2)$.
+
+**(c) $\hat k_3$.** Compute $\rho_t - \log\rho_t - 1$ for each token, then average.
+
+| Token | $\rho_t$ | $\log\rho_t$ | $\rho_t - \log\rho_t - 1$ |
+|---:|---:|---:|---:|
+| 1 | $1.1052$ | $0.1$ | $1.1052 - 0.1 - 1 = 0.0052$ |
+| 2 | $2.7183$ | $1.0$ | $2.7183 - 1.0 - 1 = 0.7183$ |
+| 3 | $1$ | $0$ | $1 - 0 - 1 = 0$ |
+
+Sum: $0.0052 + 0.7183 + 0 = 0.7235$. Mean over 3 tokens: $0.7235 / 3 = 0.241$.
+
+**(d)** $3.004 > 2$, so the sequence is rejected. The geometric mean $e^{1.1/3} = 1.443$ would pass $[0.5, 2]$ but fail a tight band such as $[0.999, 1.001]$.
 Check: `truncated_is_weights`, `mismatch_metrics` and `ratio_rejection_mask` on these tensors.
 
 </details>
