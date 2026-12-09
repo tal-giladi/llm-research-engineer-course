@@ -274,9 +274,84 @@ Why is this a minimum? With positive constants, the model penalty grows without 
 
 ### 3.8 Where does "scale model and data together" come from?
 
-The boxed formula chooses a configuration at one budget. Now imagine comparing the best configurations at several increasing budgets, keeping the fitted constants fixed.
+Section 3.7 answers: **for one budget $C$, what are the best $N$ and $D$?** This section asks a different question: **if the budget grows, how should $N^{*}$ and $D^{*}$ grow?** Keep the fitted constants $A,B,\alpha,\beta$ fixed throughout. Only $C$ changes.
 
-The power of $C$ in $N^{*}$ is $\beta/(\alpha+\beta)$. Since $D^{*}=C/(6N^{*})$, its power is $1-\beta/(\alpha+\beta)=\alpha/(\alpha+\beta)$. Write:
+**The symbols in this section:**
+
+| Symbol | Name | What it is | Our value |
+|---|---|---|---|
+| $C$ | compute budget | training FLOPs we can afford | varies |
+| $N^{*}$ | optimal parameters | best model size for budget $C$ | output |
+| $D^{*}$ | optimal tokens | best number of training tokens for budget $C$ | output |
+| $\alpha$ | model exponent | how fast the model-size penalty $A/N^\alpha$ falls (fitted) | 0.3478 |
+| $\beta$ | data exponent | how fast the data penalty $B/D^\beta$ falls (fitted) | 0.3658 |
+| $K$ | size multiplier | a fixed number built from $A,B,\alpha,\beta$; it does not depend on $C$ | 0.04775 |
+| $a$ | model growth rate | the power of $C$ in $N^{*}$ | 0.513 |
+| $b$ | data growth rate | the power of $C$ in $D^{*}$ | 0.487 |
+
+#### Step 1: separate the part that depends on $C$
+
+Start from the boxed formula of section 3.7:
+
+$$
+N^{*}=
+\left[\frac{\alpha A}{\beta B}
+\left(\frac C6\right)^\beta\right]^{1/(\alpha+\beta)}.
+$$
+
+Write $(C/6)^\beta$ as $6^{-\beta}\,C^\beta$. Everything inside the bracket except $C^\beta$ is a fixed number:
+
+$$
+N^{*}=
+\Bigl[\underbrace{\tfrac{\alpha A}{\beta B}\,6^{-\beta}}_{\text{fixed number}}\;\cdot\;C^\beta\Bigr]^{1/(\alpha+\beta)}.
+$$
+
+A power of a product is the product of the powers: $(x\,y)^p=x^p\,y^p$. Apply it with $p=1/(\alpha+\beta)$:
+
+$$
+N^{*}=
+\underbrace{\Bigl[\tfrac{\alpha A}{\beta B}\,6^{-\beta}\Bigr]^{1/(\alpha+\beta)}}_{K}
+\;\cdot\;
+C^{\beta/(\alpha+\beta)}.
+$$
+
+So $N^{*}=K\,C^a$, with
+
+$$
+a=\frac{\beta}{\alpha+\beta}.
+$$
+
+**With our numbers:**
+- $\alpha+\beta=0.3478+0.3658=0.7136$.
+- $\dfrac{\alpha A}{\beta B}=\dfrac{0.3478\times482.01}{0.3658\times2085.43}=\dfrac{167.64}{762.85}=0.2198$ (the same prefactor as in section 4).
+- $6^{-\beta}=6^{-0.3658}=0.5192$.
+- The fixed number inside the bracket is $0.2198\times0.5192=0.1141$.
+- $K=0.1141^{1/0.7136}=0.1141^{1.4014}=0.04775$.
+- $a=0.3658/0.7136=0.513$.
+
+So $N^{*}=0.04775\times C^{0.513}$. Check at $C=10^{21}$: $C^{0.513}=10^{21\times0.5126}=10^{10.765}=5.82\times10^{10}$, and $0.04775\times5.82\times10^{10}=2.78\times10^{9}$. That is the 2.78B parameters of section 4.
+
+#### Step 2: the same for tokens
+
+From $D^{*}=C/(6N^{*})$ and $N^{*}=K\,C^a$:
+
+$$
+D^{*}=\frac{C}{6K\,C^a}=\frac{1}{6K}\,C^{1-a}.
+$$
+
+The power of $C$ is $1-a=1-\dfrac{\beta}{\alpha+\beta}=\dfrac{\alpha+\beta-\beta}{\alpha+\beta}=\dfrac{\alpha}{\alpha+\beta}$. Call it $b$:
+
+$$
+b=\frac{\alpha}{\alpha+\beta}=\frac{0.3478}{0.7136}=0.487,
+\qquad
+\frac{1}{6K}=\frac{1}{6\times0.04775}=3.49.
+$$
+
+So $D^{*}=3.49\times C^{0.487}$. Check at $C=10^{21}$: $10^{21\times0.4874}=10^{10.235}=1.72\times10^{10}$, and $3.49\times1.72\times10^{10}=6.0\times10^{10}$. That is the 60B tokens of section 4.
+
+#### Step 3: drop the fixed multipliers
+
+When we only ask "how does it **grow**", the fixed multipliers $K$ and $1/(6K)$ do not matter. We write:
 
 $$
 N^{*}\propto C^a,\qquad D^{*}\propto C^b,
@@ -285,15 +360,68 @@ a=\frac{\beta}{\alpha+\beta},\qquad
 b=\frac{\alpha}{\alpha+\beta}.
 $$
 
-Here $\propto$ means "is proportional to," leaving out a fixed multiplier. **$\alpha,\beta$ describe how penalties fall; $a,b$ describe how the optimal resource amounts grow with compute.** We calculate $a,b$ from the fitted exponents, rather than fitting five constants and then arbitrarily choosing two more.
+The symbol $\propto$ reads "is proportional to": equal up to a fixed multiplier that does not change with $C$.
 
-Using this lesson's revised fit gives $a=0.3658/0.7136\approx0.513$ and $b=0.3478/0.7136\approx0.487$. Both are near $1/2$. With exactly $a=b=1/2$, four times the compute means twice the model size and twice the training tokens: $4^{1/2}=2$, and $2\times2=4$.
+**Two pairs of exponents, two different meanings:**
+- $\alpha,\beta$ are **measured** (fitted). They say how fast each loss penalty falls as you add parameters or tokens.
+- $a,b$ are **calculated** from $\alpha,\beta$. They say how fast the best model size and the best token count grow as you add compute. Nothing new is fitted.
 
-The original paper's parametric approach reported $a\approx0.46$, $b\approx0.54$; these differ from the revised fit used here, while still suggesting approximately equal scaling. See [Hoffmann et al., equation 4 and Table 2](https://arxiv.org/html/2203.15556v1#S3.SS4).
+#### Step 4: how to read a growth rate
 
-The exponents must sum to one because $N^{*}D^{*}=C/6$. For the revised fit, $0.513+0.487=1$. That requirement alone would also permit $a=0.9,b=0.1$; the **measurements** are what put both exponents near one half.
+If the budget is multiplied by a factor $m$, then $N^{*}$ is multiplied by $m^a$ and $D^{*}$ by $m^b$, because $K(mC)^a=m^a\cdot KC^a$.
 
-At one fixed budget, a bigger model forces fewer tokens. Across growing budgets, both optimal quantities can grow. Keep those two comparisons separate.
+| Budget multiplied by $m$ | $N^{*}$ multiplied by $m^{0.513}$ | $D^{*}$ multiplied by $m^{0.487}$ | Check: product $=m$ |
+|---:|---:|---:|---:|
+| 2 | 1.43 | 1.40 | $1.43\times1.40\approx2$ |
+| 4 | 2.04 | 1.97 | $2.04\times1.97\approx4$ |
+| 10 | 3.26 | 3.07 | $3.26\times3.07\approx10$ |
+
+Both grow at almost the same rate, close to the square root of the budget. **That is what "scale model and data together" means:** with 4× more compute, make the model about 2× bigger **and** train it on about 2× more tokens. Do not spend the extra compute on only one of them.
+
+**Toy check, where the numbers are exact.** The toy fit has $\alpha=\beta=0.5$, so $a=b=0.5/1=0.5$. At $C=1536$, section 3.7 gave $N^{*}=8$ and $D^{*}=32$. Now multiply the budget by 4, to $C=6144$:
+
+$$
+N^{*}=\Bigl[\tfrac12\times\bigl(\tfrac{6144}{6}\bigr)^{0.5}\Bigr]^{1}=\tfrac12\times\sqrt{1024}=\tfrac12\times32=16,
+\qquad
+D^{*}=\frac{6144}{6\times16}=64.
+$$
+
+The model went from 8 to 16 and the tokens from 32 to 64: both doubled, because $4^{0.5}=2$.
+
+**Real fit, budget by budget** (computed with $N^{*}=0.04775\,C^{0.513}$ and $D^{*}=C/(6N^{*})$):
+
+| Budget $C$ (FLOPs) | $N^{*}$ (parameters) | $D^{*}$ (tokens) | Tokens per parameter $D^{*}/N^{*}$ |
+|---:|---:|---:|---:|
+| $10^{21}$ | 2.78B | 60B | 21.6 |
+| $10^{22}$ | 9.05B | 184B | 20.4 |
+| $10^{23}$ | 29.4B | 566B | 19.2 |
+| $10^{24}$ | 95.9B | 1.74T | 18.1 |
+
+Each row has 10× the budget of the row above. The model grows about 3.26× per row and the tokens about 3.07× per row.
+
+#### Step 5: why the ratio drifts slowly
+
+Divide the two growth laws:
+
+$$
+\frac{D^{*}}{N^{*}}\propto\frac{C^b}{C^a}=C^{\,b-a}=C^{\,0.487-0.513}=C^{-0.025}.
+$$
+
+The power is small and negative. Each 10× in compute multiplies the ratio by $10^{-0.025}=0.944$, about 6% fewer tokens per parameter. You can see it in the last column: $21.6\to20.4\to19.2\to18.1$. If $\alpha$ and $\beta$ were exactly equal, $a=b$ and the ratio would stay exactly constant. Section 3.9 explains what sets the ratio itself.
+
+#### Step 6: why $a+b=1$ always, and why that alone proves nothing
+
+$$
+a+b=\frac{\beta}{\alpha+\beta}+\frac{\alpha}{\alpha+\beta}=\frac{\alpha+\beta}{\alpha+\beta}=1.
+$$
+
+This follows from the budget rule $N^{*}D^{*}=C/6$: the two growth factors must multiply to the budget growth $m$, as the "Check" column of the table above shows. With our fit, $0.513+0.487=1$.
+
+But $a+b=1$ would also allow $a=0.9,\ b=0.1$: most extra compute goes into model size. The earlier advice of [Kaplan et al. (2020)](https://arxiv.org/abs/2001.08361) leaned that way, with $N^{*}\propto C^{0.73}$, so $a\approx0.73$ and $b\approx0.27$. **The measurements**, through $\alpha\approx\beta$, are what put both growth rates near one half.
+
+The original paper's parametric fit reported $a\approx0.46$, $b\approx0.54$. These differ from the revised fit used here, but also suggest roughly equal scaling. See [Hoffmann et al., equation 4 and Table 2](https://arxiv.org/html/2203.15556v1#S3.SS4).
+
+> **Do not mix up the two comparisons.** At **one fixed budget**, a bigger model forces fewer tokens ($D=C/6N$). Across **growing budgets**, the best model size and the best token count both grow. Section 3.7 is the first comparison; this section is the second.
 
 ### 3.9 Where does the specific ratio of about 20 come from?
 
