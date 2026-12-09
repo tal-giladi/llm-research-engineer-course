@@ -522,6 +522,48 @@ The core technical disagreement is the learning-rate-schedule methodology, which
 </table>
 <p>At $T = 10^{12}$, for example, the 1.09B model spends $1.63\times10^{21}$ FLOPs on training (63% more than the 20× model) but half as much on every served token, so its total is $3.8\times10^{21}$ against $6.6\times10^{21}$. The more a model will be used, the smaller and longer-trained it should be. That is why production models such as LLaMA sit at 100×–1,000×+ tokens per parameter: they are compute-optimal for <em>training plus serving</em>, not for training alone. This inference-aware version of the Chinchilla analysis is worked out in <a href="https://arxiv.org/abs/2401.00448">Sardana et al. 2023, "Beyond Chinchilla-Optimal"</a>. Two caveats: the cost model counts FLOPs only (real serving also pays for memory and latency, which also favour a smaller $N$), and the loss law is fitted near 20×, so the extreme rows are extrapolations.</p></div>
 
+### What recent open models actually do
+
+The table below lists open-weight models released between December 2025 and December 2026 whose papers or model cards state how many tokens they were pretrained on. Each ratio is just the published token count divided by the published parameter count. Checked on 2026-12-09.
+
+**Dense models.** Every parameter is used for every token, so $N$ means the same thing it does in the Chinchilla formula.
+
+| Model (release) | Parameters $N$ | Pretraining tokens $D$ | Tokens per parameter $D/N$ | Source |
+|---|---:|---:|---:|---|
+| Granite 4.1 30B (Apr 2026) | 30B | 15T | 500 | [IBM model card](https://huggingface.co/ibm-granite/granite-4.1-30b-base) |
+| Olmo Hybrid 7B (Mar 2026) | 7B | 6T | 860 | [Ai2 blog](https://allenai.org/blog/olmohybrid) |
+| Granite 4.1 8B (Apr 2026) | 8B | 15T | 1,875 | [IBM model card](https://huggingface.co/ibm-granite/granite-4.1-30b-base) |
+| Granite 4.1 3B (Apr 2026) | 3B | 15T | 5,000 | [IBM model card](https://huggingface.co/ibm-granite/granite-4.1-30b-base) |
+
+Worked example for the first row: $D/N=\dfrac{15\times10^{12}}{30\times10^{9}}=500$. That is 25 times the Chinchilla ratio of 20.
+
+**Mixture-of-experts (MoE) models.** An MoE model stores many "expert" blocks but runs only a few of them for each token ([lesson 12.4](lessons/module-12/lesson-04.md) covers this). It therefore has two parameter counts. **Total** parameters set the memory needed to hold the model. **Active** parameters set the compute per token, about $2N_{\text{active}}$ FLOPs per generated token. Both ratios are shown.
+
+| Model (release) | Total / active params | Tokens $D$ | $D$ / total | $D$ / active | Source |
+|---|---:|---:|---:|---:|---|
+| DeepSeek-V4-Pro (Apr 2026) | 1.6T / 49B | 33T | 21 | 670 | [DeepSeek-AI 2026](https://arxiv.org/abs/2606.19348) |
+| GLM-5 (Feb 2026) | 744B / 40B | 28.5T | 38 | 710 | [GLM-5 team 2026](https://arxiv.org/abs/2602.15763) |
+| Trinity Large (Feb 2026) | 400B / 13B | 17T | 43 | 1,300 | [Arcee 2026](https://arxiv.org/abs/2602.17004) |
+| MiMo-V2-Flash (Jan 2026) | 309B / 15B | 27T | 87 | 1,800 | [Xiaomi 2026](https://arxiv.org/abs/2601.02780) |
+| DeepSeek-V4-Flash (Apr 2026) | 284B / 13B | 32T | 113 | 2,460 | [DeepSeek-AI 2026](https://arxiv.org/abs/2606.19348) |
+| Nemotron 3 Super (Apr 2026) | 120B / 12B | 25T | 210 | 2,100 | [NVIDIA 2026](https://arxiv.org/abs/2604.12374) |
+| Solar Open (Jan 2026) | 102B / 12B | 20T | 200 | 1,700 | [Upstage 2026](https://arxiv.org/abs/2601.07022) |
+| Nemotron 3 Nano (Dec 2025) | 30B / 3B | 25T | 830 | 8,300 | [NVIDIA 2025](https://arxiv.org/abs/2512.20848) |
+| Mellum2 (May 2026) | 12B / 2.5B | 10.6T | 880 | 4,240 | [JetBrains 2026](https://arxiv.org/abs/2605.31268) |
+| Lara Mini Base (Nov 2026) | 7.2B / 0.6B | 6T | 830 | 10,000 | [Lara Mini 2026](https://arxiv.org/abs/2611.16956) |
+| Trinity Nano (Feb 2026) | 6B / 1B | 10T | 1,670 | 10,000 | [Arcee 2026](https://arxiv.org/abs/2602.17004) |
+
+Worked example for DeepSeek-V4-Pro: $\dfrac{33\times10^{12}}{1.6\times10^{12}}\approx21$ per total parameter, and $\dfrac{33\times10^{12}}{49\times10^{9}}\approx670$ per active parameter.
+
+**What the numbers show:**
+
+- **Nobody trains small models at 20×.** Every model in both tables is at or above 20 tokens per parameter, and most are far above it. Dense models from 3B to 30B sit between 500 and 5,000. This is the train-plus-serve trade-off above, carried much further than the $T=10^{13}$ row of our table.
+- **The smaller the model, the higher the ratio.** Granite 4.1 makes this clearest: IBM trained the 3B, 8B and 30B models on the same 15T tokens, so the ratio falls from 5,000 to 500 as the model grows. The data budget was fixed; only the model size changed.
+- **The largest models are closest to Chinchilla.** DeepSeek-V4-Pro (21) and GLM-5 (38) are near 20–40 per **total** parameter. The likely reason is that at 1T+ parameters, collecting even 20 tokens per parameter already needs about 30T tokens, close to the amount of good text a lab can gather. (**Inference**: the reports do not give this reason.)
+- **For MoE, the Chinchilla ratio has no single answer.** The formula in this lesson was fitted on dense models, where total and active parameters are the same. For MoE, the ratio per active parameter (670–10,000) reflects serving cost; the ratio per total parameter (21–1,670) reflects model capacity. Neither one alone is "the" Chinchilla ratio.
+
+**Publicly documented vs inference.** The parameter and token counts are publicly documented in the linked sources. The ratios are our own division. None of the reports we checked says that it chose its token count from a fitted scaling law, or that it deliberately over-trained. Solar Open's report says its 20T target came from a three-month, fixed-GPU training schedule. Several major 2026 releases (Gemma 4, Qwen3.5) do not publish a pretraining token count at all, so they are not in the table.
+
 ## Research connection
 
 <div class="callout paper"><p><strong>Training Compute-Optimal Large Language Models</strong> (Hoffmann et al., 2022) — <a href="#/papers/index">paper #4 in the reading list</a>, "Chinchilla". <strong>Read:</strong> the abstract, the IsoFLOP figure (loss-vs-model-size curves at fixed compute, whose minima trace the optimal frontier), and the parametric fit $L(N,D)=E+A/N^\alpha+B/D^\beta$. <strong>Understand:</strong> for fixed compute, $N$ and $D$ scale together (~20 tokens/param); prior models were oversized and underfed; three independent estimation approaches converge. <strong>Skip on a first pass:</strong> the per-approach uncertainty analysis and the downstream eval tables. Pair it with Kaplan (paper #3) and read them as a debate, not a contradiction.</p></div>
