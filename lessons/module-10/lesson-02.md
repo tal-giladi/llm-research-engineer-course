@@ -66,6 +66,8 @@ $$
 | $c > 0$ | Fitted coefficient | Sets the vertical level of the curve |
 | $\alpha_N > 0$ | Fitted scaling exponent, pronounced "alpha sub N" | Controls how quickly loss falls as size grows |
 
+Neither $c$ nor $\alpha_N$ comes from theory. Both are **fitted to measurements**: you train several models of different sizes, record each one's final loss, and plot the points on log-log axes, where they fall on a straight line. The line's slope is $-\alpha_N$ and its intercept is $\log_{10} c$ (section 3 does this step by step). Plugging in $N = 1$ gives $L(1) = c$, which is why $c$ sets the height of the whole curve. The lesson's toy example fits $\alpha_N \approx 0.06$. Kaplan et al. 2020 report $\alpha_N \approx 0.076$ for real language models.
+
 The parentheses in $L(N)$ mean "loss **as a function of** model size." They do not mean multiply $L$ by $N$.
 
 The negative exponent means **divide by a power of $N$**. For a simple numerical example, choose $c = 8$ and $\alpha_N = 0.5$. Since raising a number to $0.5$ takes its square root:
