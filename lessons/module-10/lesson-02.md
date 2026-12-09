@@ -272,6 +272,8 @@ $$
 
 Using the small-model anchor gives the same answer: $4.0\times 1000^{-0.06247} \approx 2.598$.
 
+Since you already know $c$ and $\alpha_N$, you can also plug the size straight into the fitted formula: $L(10^9) = 9.4815\times(10^9)^{-0.06247} = 9.4815\times 10^{-0.56223} \approx 9.4815\times 0.27406 \approx 2.598$. All three routes give the same number. The ×10 shortcut is just easier on a calculator. The arithmetic is not the point of this practice step. The point is the paragraph below: the size you are predicting is larger than any model you measured.
+
 </details>
 
 This is **extrapolation**: 1B lies beyond the largest measured model, 100M. The number is what the fitted formula predicts, not a guarantee of what a new training run will achieve. We must check that the training setup remains comparable and that the curve has not started flattening toward the data's irreducible loss, discussed in section 6.
