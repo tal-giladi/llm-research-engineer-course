@@ -459,7 +459,19 @@ Check: `truncated_is_weights`, `mismatch_metrics` and `ratio_rejection_mask` on 
 
 ## Implementation exercise
 
-The engine samples at temperature $\tau = 0.8$: it draws from $\operatorname{softmax}(z/\tau)$. The trainer computes `log_softmax(z)`. Using `toy_logprobs`-style code, (1) measure the mismatch this alone causes on random logits with `mismatch_metrics`, and (2) write `tempered_logprobs(logits, tokens, temperature)` so that the trainer scores the distribution the engine actually sampled from. Then show the mismatch is gone.
+**The situation.** Engines usually sample with a *temperature* $\tau$. At $\tau = 0.8$ the engine divides the logits $z$ by $0.8$ before the softmax, so it draws from $\operatorname{softmax}(z/0.8)$, a sharper distribution than the model's raw $\operatorname{softmax}(z)$. The engine reports each sampled token's log-probability under that sharper distribution. Suppose the trainer forgets the temperature and computes plain `log_softmax(z)`. Both programs use identical weights and identical fp32 arithmetic, yet the measurements from 2.4 will show a large mismatch. You will measure that mismatch, then fix the trainer so it disappears.
+
+**What you need.** `llmre.rl.mismatch.mismatch_metrics`, CPU only, under a minute.
+
+**Steps.**
+
+1. **Make fake model outputs.** Call `torch.manual_seed(0)`, then `logits = torch.randn(64, 32, 1000)`. That is $B = 64$ responses, $T = 32$ tokens each, and a vocabulary of $V = 1000$, in float32 on CPU.
+2. **Play the engine.** Compute `engine_logp = torch.log_softmax(logits / 0.8, dim=-1)`, shape $(64, 32, 1000)$. Sample one token per position with `torch.distributions.Categorical(logits=engine_logp).sample()`, giving `tokens` of shape $(64, 32)$, int64. Then pick out the engine's log-probability of each sampled token with `gather`. This gives `rollout_logp` ($\log\mu$), shape $(64, 32)$.
+3. **Play a trainer that forgets the temperature.** Compute `torch.log_softmax(logits, dim=-1)` (no division) and `gather` the same `tokens`. This gives `train_logp` ($\log\pi_{\text{old}}$), shape $(64, 32)$.
+4. **Measure.** Run `mismatch_metrics(train_logp, rollout_logp)` and write down `mean_abs_diff` and `k3_kl`.
+5. **Fix the trainer.** Write `tempered_logprobs(logits, tokens, temperature)`. It returns the log-probability of each token in `tokens` under $\operatorname{softmax}(\text{logits}/\text{temperature})$, computed in fp32, shape $(B, T)$. Recompute `train_logp = tempered_logprobs(logits, tokens, 0.8)` and run `mismatch_metrics` again.
+
+**How you know it worked.** Step 4 reports a mean $\lvert\log\rho\rvert$ of about $0.20$ and a K3 of about $0.03$. That is roughly 100,000 times larger than the $10^{-6}$ rounding effect from section 5.1. Step 5 reports exactly $0$ for every metric.
 
 <details><summary>Hint</summary>
 
