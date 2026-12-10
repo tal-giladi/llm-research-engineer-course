@@ -22,10 +22,7 @@ position is **individually** transformed. Alternating "mix across positions, the
 position" — that is the entire computational rhythm of a transformer. We already have `attn`;
 this lesson builds `mlp`, `ln`, and the residual `+`.
 
-<img src="/images/attention-mlp.gif"
-     alt="Attention mixes information between positions; the MLP transforms each position independently."
-     width="800" height="370"
-     style="max-width:100%;height:auto;">
+![Attention mixes information between positions; the MLP transforms each position independently.](../../assets/img/attention-mlp.gif)
 
 ## 2. The position-wise MLP
 
@@ -127,13 +124,7 @@ $f'(x) = 0.2$ (the toy $f(x) = 0.2x$ again):
 - learned branch: $g \cdot f'(x) = 1 \cdot 0.2 = 0.2$;
 - total: $\partial L/\partial x = 1 + 0.2 = 1.2$.
 
-<img
-  src="/assets/residual-connection.gif"
-  alt="Residual connection: forward addition and backward gradient contributions."
-  width="900"
-  height="470"
-  style="max-width:100%;height:auto;"
->
+![Residual connection: forward addition and backward gradient contributions.](../../assets/img/residual-connection.gif)
 
 *The function in the animation, $f(x) = 0.2x$ on a single number, is a teaching example chosen
 so the arithmetic is easy to follow. A real GPT sub-layer is attention or an MLP acting on
