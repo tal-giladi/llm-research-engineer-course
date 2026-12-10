@@ -86,7 +86,9 @@ $W_O$ lets the model mix information *across* heads. Without it, the head output
 
 ## 6. From scratch in PyTorch — the `CausalSelfAttention` module
 
-This is the module the rest of the course uses (`llmre/attention/attention.py`). It takes a `GPTConfig`, does the QKV projection, the split, per-head causal attention, the merge, and the output projection.
+This is the module the rest of the course uses (`llmre/attention/attention.py`). It takes a `GPTConfig`, does the QKV projection, the split, per-head causal attention, the merge, and the output projection. (The real file also has a dropout layer, left out here.)
+
+**Where is the MLP?** Not here. This class is only the attention part of a transformer layer. The MLP is a separate module, and the `Block` that runs attention first and then the MLP (`llmre/model/block.py`) is built in [05.4](#/lessons/module-05/lesson-04).
 
 ```python
 import torch
