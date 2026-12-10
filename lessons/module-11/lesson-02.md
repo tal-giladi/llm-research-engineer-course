@@ -180,6 +180,16 @@ means a tighter estimate. A signature of a few hundred integers replaces a set o
 thousands of shingles, and comparing two documents is now $m$ integer
 comparisons.
 
+<div class="callout key"><p><strong>MinHash in short steps (per document):</strong></p>
+<ol>
+<li>Cut the document into its set of k-shingles (e.g. 3 consecutive words each).</li>
+<li>Pick $m$ hash functions, the same $m$ for every document. Each one stands in for one random shuffle of all possible shingles.</li>
+<li>Pass every shingle through every one of the $m$ functions: that is (number of shingles) × $m$ hash values.</li>
+<li>For each function $i$, keep only the smallest hash value it produced (the number, not the shingle).</li>
+<li>The document's signature is those $m$ minimums.</li>
+<li>To compare two documents, count how many of the $m$ positions match and divide by $m$: that is the estimated Jaccard similarity.</li>
+</ol></div>
+
 ## 7. Tiny MinHash example, worked entirely by hand
 
 Let us make the whole mechanism concrete with numbers small enough to check in
