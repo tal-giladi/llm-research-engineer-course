@@ -152,7 +152,7 @@ We use four signals (from `code/src/llmre/data/quality.py`):
 
 1. **Word count** — too short (a nav stub, a title) teaches nothing; absurdly
    long is usually a log dump or concatenation artifact.
-2. **Mean word length** — real English prose averages ~4–6 characters per word.
+2. **Mean word length** — real English prose averages about 4–6 characters per word.
    Far below signals space-spam or tokenized junk; far above signals hash-like
    or URL-like garbage.
 3. **Symbol ratio** — the fraction of non-whitespace characters that are neither
@@ -385,7 +385,7 @@ words; there is one comma per word; and cities repeat rarely in a 500-item list.
 </details>
 
 <details><summary>Stronger hint</summary>
-Word count: ~500, comfortably in range. Mean word length: city names are ~5–7
+Word count: about 500, comfortably in range. Mean word length: city names are about 5–7
 chars, in range. Repetition: a list of distinct cities is <em>low</em>
 repetition. That leaves one metric — count the punctuation.
 </details>
@@ -393,9 +393,9 @@ repetition. That leaves one metric — count the punctuation.
 <details><summary>Solution</summary>
 
 It most likely fails on **symbol ratio**, and passes the other three. With one
-comma (and often a space) per word, roughly one non-whitespace symbol per ~6
+comma (and often a space) per word, roughly one non-whitespace symbol per about 6
 letters gives a symbol ratio around $1/7 \approx 0.14$, above the $0.10$ ceiling.
-Word count (~500) is fine, mean word length (~6) is fine, and repetition is
+Word count (about 500) is fine, mean word length (about 6) is fine, and repetition is
 *low* because the cities are mostly distinct. This is a good example of why the
 symbol-ratio gate exists: list-spam looks fine on every metric except its
 punctuation density. (Real Gopher filters add a dedicated "fraction of lines
