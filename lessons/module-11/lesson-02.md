@@ -353,6 +353,18 @@ band of $r$ MinHash values. The intuition: two very similar documents (high $J$)
 agree on most signature slots, so they are very likely to agree on all $r$ rows
 of at least one band; two dissimilar documents almost never do.
 
+<div class="callout key"><p><strong>LSH banding in short steps:</strong></p>
+<ol>
+<li>Start from each document's MinHash signature: a list of $m$ numbers (not joined into one long number).</li>
+<li>Split the list into $b$ bands of $r$ numbers each ($b \cdot r = m$). Band 1 = values 1 to $r$, band 2 = the next $r$, and so on.</li>
+<li>Hash each band's $r$ numbers together into one key, so one key per band.</li>
+<li>Keep $b$ separate tables, one per band number. Store the document's ID under its key in that band's table (band 1 goes into table 1, band 2 into table 2, and so on).</li>
+<li>Repeat for every document in the corpus. Each key now holds a list of document IDs. That list is a bucket.</li>
+<li>In each table, any key holding two or more IDs makes every pair of those documents a candidate pair. One shared key in any one table is enough.</li>
+<li>Compare only the candidate pairs: count matching positions in their full signatures, divide by $m$, and drop one document of each pair whose estimate is above the threshold.</li>
+</ol>
+<p>Band vs. bucket: a band is a slice of one document's signature; a bucket is a shared bin (one key in one table) that bands from all documents land in. Bands are only matched against the band in the same position, never across positions.</p></div>
+
 The probability that a pair with Jaccard $J$ shares at least one band is
 
 $$
