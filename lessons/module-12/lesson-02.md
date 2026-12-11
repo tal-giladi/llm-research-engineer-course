@@ -152,7 +152,32 @@ They match exactly: $3\cdot\tfrac{8}{3} = 8 = 2\cdot 4$. That is where the odd-l
 
 Notice Swish dips slightly negative for small negative $z$ (a ReLU would be flat zero there) and tracks $z$ for large positive $z$.
 
-**Width identity at $C = 768$** (GPT-2 small's width). GELU MLP weights: $2\cdot 768\cdot(4\cdot 768) = 2\cdot 768\cdot 3072 = 4{,}718{,}592$. SwiGLU hidden $h = \lfloor \tfrac{8}{3}\cdot 768\rfloor = 2048$; weights: $3\cdot 768\cdot 2048 = 4{,}718{,}592$. Identical — the two FFNs have exactly the same parameter budget.
+**Width identity at $C = 768$** (GPT-2 small's width).
+
+**GELU MLP.** Hidden width is $4C$, and there are 2 matrices (up and down):
+
+$$
+\begin{aligned}
+\text{hidden} &= 4 \cdot 768 = 3072 \\
+W_{\text{up}} &: 768 \times 3072 = 2{,}359{,}296 \\
+W_{\text{down}} &: 3072 \times 768 = 2{,}359{,}296 \\
+\text{total} &= 2 \cdot 2{,}359{,}296 = 4{,}718{,}592
+\end{aligned}
+$$
+
+**SwiGLU.** Hidden width is $\tfrac{8}{3}C$, and there are 3 matrices (gate, up and down):
+
+$$
+\begin{aligned}
+h &= \left\lfloor \tfrac{8}{3} \cdot 768 \right\rfloor = \left\lfloor 2048.0 \right\rfloor = 2048 \\
+W_{\text{gate}} &: 768 \times 2048 = 1{,}572{,}864 \\
+W_{\text{up}} &: 768 \times 2048 = 1{,}572{,}864 \\
+W_{\text{down}} &: 2048 \times 768 = 1{,}572{,}864 \\
+\text{total} &= 3 \cdot 1{,}572{,}864 = 4{,}718{,}592
+\end{aligned}
+$$
+
+**Compare.** $4{,}718{,}592 = 4{,}718{,}592$. Identical: the two FFNs have exactly the same parameter budget. SwiGLU spends it on 3 narrower matrices ($h = 2048$) instead of 2 wider ones ($4C = 3072$), because $3 \cdot \tfrac{8}{3} = 2 \cdot 4 = 8$.
 
 ## 10. Tensor shapes &amp; from-scratch PyTorch
 
