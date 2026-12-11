@@ -39,6 +39,19 @@ $$
 \operatorname{Var}(x_L) \approx \operatorname{Var}(x_0) + L \cdot v.
 $$
 
+**"But the adds average out to 0 — why does anything grow?"** Each add has mean 0, so the stream's *mean* stays 0. Variance is not the average distance from the mean; it is the average **squared** distance. A push of $+0.2$ and a push of $-0.2$ cancel in the mean, but squared they are both $0.04$, so nothing cancels in the variance. (Also, a variance of $0.2$ means a typical distance of $\sqrt{0.2} \approx 0.45$, not $0.2$.)
+
+Tiny example: let $x$ be $+1$ or $-1$ with equal chance ($\operatorname{Var} = 1$), and let one layer add an independent $y$ that is also $\pm 1$ ($\operatorname{Var} = 1$). The four equally likely sums are:
+
+| $x$ | $y$ | $x + y$ | $(x+y)^2$ |
+|---|---|---|---|
+| $+1$ | $+1$ | $+2$ | $4$ |
+| $+1$ | $-1$ | $0$ | $0$ |
+| $-1$ | $+1$ | $0$ | $0$ |
+| $-1$ | $-1$ | $-2$ | $4$ |
+
+Mean of $x+y$: $(2+0+0-2)/4 = 0$. Variance: $(4+0+0+4)/4 = 2 = 1 + 1$. Half the time the pushes cancel, half the time they stack, and the stacking cases dominate once you square. So every add leaves the average at 0 but spreads the values wider.
+
 It **grows linearly with depth**. By layer 12 (or 96, in a big model) the stream is far larger than it started, which destabilizes the LayerNorms and the final logits.
 
 ### The fix
