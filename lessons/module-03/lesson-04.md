@@ -36,7 +36,7 @@ $$
 \mathbb{E}\big[\lVert G_B\rVert^2\big] = \lVert G\rVert^2 + \frac{\operatorname{tr}(\Sigma)}{B}.
 $$
 
-The batch size at which the noise term equals the signal term is the **(simple) gradient noise scale**:
+The batch size at which the noise term ($\operatorname{tr}(\Sigma)/B$) equals the signal term ($\lVert G\rVert^2$) is the **(simple) gradient noise scale**:
 
 $$
 B_{\text{simple}} = \frac{\operatorname{tr}(\Sigma)}{\lVert G\rVert^2}.
