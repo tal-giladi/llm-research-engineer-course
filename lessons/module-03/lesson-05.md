@@ -75,7 +75,24 @@ Read it as: $G$ takes the input direction $v_i$, stretches it by $\sigma_i$ and 
 
 For a full-rank matrix, the **orthogonal (polar) factor** of $G$ is $\operatorname{orth}(G) = U V^\top$: same $u_i, v_i$, every $\sigma_i$ replaced by $1$.
 
-Tiny example. $G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$ has $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$ with $\sigma_1 = 3$ (since $G(1,1)^\top = 3(1,1)^\top$) and $v_2 = u_2 = \tfrac{1}{\sqrt2}(1,-1)$ with $\sigma_2 = 1$. So $\lVert G\rVert_{\mathrm{op}} = 3$, $\lVert G\rVert_F = \sqrt{4+1+1+4} = \sqrt{10} \approx 3.162 = \sqrt{3^2 + 1^2}$, $\lVert G\rVert_* = 4$, and $\operatorname{orth}(G) = u_1u_1^\top + u_2u_2^\top = I$.
+**Tiny example.** Take
+
+$$G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$$
+
+Its two directions and stretches:
+
+- **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
+- **Second pair ("opposite"):** $v_2 = u_2 = \tfrac{1}{\sqrt2}(1,-1)$, with $\sigma_2 = 1$, because $G(1,-1)^\top = (2-1,\ 1-2)^\top = 1\cdot(1,-1)^\top$.
+
+The three norms:
+
+- Spectral: $\lVert G\rVert_{\mathrm{op}} = \sigma_1 = 3$
+- Frobenius: $\lVert G\rVert_F = \sqrt{4+1+1+4} = \sqrt{10} \approx 3.162$, which matches $\sqrt{\sigma_1^2 + \sigma_2^2} = \sqrt{3^2 + 1^2}$
+- Nuclear: $\lVert G\rVert_* = \sigma_1 + \sigma_2 = 3 + 1 = 4$
+
+The orthogonal factor (both stretches set to 1):
+
+$$\operatorname{orth}(G) = u_1u_1^\top + u_2u_2^\top = I$$
 
 ### 2.2 Steepest descent depends on how you measure the step
 
@@ -93,7 +110,25 @@ The third row is the one that fits a linear layer. For any input $x$, the output
 
 The step $-G/3$ chooses $(a,b)=(1,1/3)$ and earns $3+1/3$. Exact orthogonalization chooses $(1,1)$ and earns $3+1$. **The extra $2/3$ comes entirely from the second direction.** These are predictions from the local slope. With a budget of $0.01$, the predicted decreases become $0.0333$ and $0.0400$. Curvature determines how closely the actual losses follow them.
 
-**Why the reasoning works in any dimension.** The scalar $u_i^\top\Delta W v_i$ measures one part of the output change: feed the layer the unit input $v_i$, then take the dot product of its change with the output direction $u_i$. Its magnitude can never exceed the length of the whole change.  Write $\langle G, \Delta W\rangle = \sum_i \sigma_i\, u_i^\top \Delta W\, v_i$. Each $\lvert u_i^\top \Delta W v_i\rvert \le \lVert\Delta W\rVert_{\mathrm{op}} \le \eta$, so $\langle G, \Delta W\rangle \ge -\eta \sum_i \sigma_i = -\eta \lVert G\rVert_*$. The choice $\Delta W = -\eta UV^\top$ gives $u_i^\top \Delta W v_i = -\eta$ for every $i$, so it reaches the bound.
+**Why the reasoning works in any dimension.** The scalar $u_i^\top\Delta W v_i$ measures one part of the output change: feed the layer the unit input $v_i$, then take the dot product of its change with the output direction $u_i$. Its magnitude can never exceed the length of the whole change.
+
+Step 1. Write the predicted loss change in the SVD directions:
+
+$$\langle G, \Delta W\rangle = \sum_i \sigma_i\, u_i^\top \Delta W\, v_i$$
+
+Step 2. Bound each term by the step size:
+
+$$\lvert u_i^\top \Delta W v_i\rvert \le \lVert\Delta W\rVert_{\mathrm{op}} \le \eta$$
+
+Step 3. So no step can lower the loss by more than $\eta$ times the nuclear norm:
+
+$$\langle G, \Delta W\rangle \ge -\eta \sum_i \sigma_i = -\eta \lVert G\rVert_*$$
+
+Step 4. The Muon step $\Delta W = -\eta UV^\top$ gives
+
+$$u_i^\top \Delta W v_i = -\eta \quad \text{for every } i$$
+
+so every term hits its limit and the step reaches the bound.
 
 **Numbers.** Take $G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$ and allow spectral size $1$:
 
