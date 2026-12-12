@@ -178,7 +178,23 @@ $$\operatorname{orth}(G) = 1\cdot u_1 v_1^\top + 1\cdot u_2 v_2^\top = \tfrac12\
 
 *9e. What it means.* $\operatorname{orth}(G)$ points the same ways as $G$ but stretches every direction by exactly 1, so its spectral norm is 1. $G$ pushed the "together" direction 3 times harder than the "opposite" one; $\operatorname{orth}(G)$ pushes both equally. Here that leaves the identity, because $G$'s directions coincide ($u_i = v_i$); when $u_i \ne v_i$ it is not $I$. This is the matrix Muon steps with (section 2.2).
 
+**Step 10. Update the weights.** Subtract $\operatorname{orth}(G)$, scaled by a small learning rate $\eta$:
+
+$$W_{\text{new}} = W - \eta\, \operatorname{orth}(G)$$
+
+Take $W = I$ and $\eta = 0.01$. Since $\operatorname{orth}(G) = I$:
+
+$$W_{\text{new}} = \begin{pmatrix}1&0\\0&1\end{pmatrix} - 0.01\begin{pmatrix}1&0\\0&1\end{pmatrix} = \begin{pmatrix}0.99&0\\0&0.99\end{pmatrix}$$
+
+Compare plain gradient descent, which subtracts $G$ itself:
+
+$$W - 0.01\,G = \begin{pmatrix}1&0\\0&1\end{pmatrix} - \begin{pmatrix}0.02&0.01\\0.01&0.02\end{pmatrix} = \begin{pmatrix}0.98&-0.01\\-0.01&0.98\end{pmatrix}$$
+
+Gradient descent moves the "together" direction 3 times more than the "opposite" one ($0.03$ vs $0.01$ along $v_1$ and $v_2$); Muon moves both by exactly $0.01$. Then the next batch gives a new $G$, and Steps 1–10 repeat.
+
 ### 2.2 Steepest descent depends on how you measure the step
+
+*This section explains why stepping with $\operatorname{orth}(G)$ (Step 10 of 2.1) instead of $G$ is the best step, not just a different one: under a limit on how much a step may change any output, it lowers the loss the most.*
 
 For a small change $\Delta W$, the loss changes by about $\langle G, \Delta W\rangle = \sum_{jk} G_{jk}\,\Delta W_{jk}$, where $G = \nabla_W L$. "Steepest descent" means: among all steps of size at most $\eta$, take the one that lowers this most. The answer depends on how "size" is measured:
 
@@ -224,6 +240,8 @@ The sign step turned a full-rank gradient into a **rank-1** update. It changes n
 
 ### 2.3 The Muon update
 
+*This section is 2.1's Steps 9–10 as the real optimizer runs them.* Two things change. First, Muon does not orthogonalize this batch's gradient alone; it orthogonalizes a smoothed average of recent gradients. Second, the step gets a size correction and weight decay. The orthogonalization itself is exactly Step 9.
+
 For each 2-D parameter $W \in \mathbb{R}^{A \times B}$ ($A$ = fan-out, $B$ = fan-in, the `nn.Linear` weight layout) with gradient $G_t$:
 
 $$
@@ -235,8 +253,24 @@ W_t &= W_{t-1}(1 - \eta\lambda) - \eta\, s(A,B)\, O_t && \text{decoupled decay, 
 \end{aligned}
 $$
 
-- $\mu$ — momentum, $0.95$ by default; $\eta$ — learning rate; $\lambda$ — weight decay (the same decoupled decay as AdamW).
+The symbols:
+
+- $t$ — the step number. $G_t$ is the gradient of batch $t$, the $G$ of 2.1.
+- $W_t$ — the weight matrix after step $t$, the $W$ of Step 10.
+- $\mu$ — momentum, a number between 0 and 1, $0.95$ by default. It says how much of the past to keep.
+- $M_t$ — the momentum buffer: a running average of past gradients, same shape as $W$. It starts at zero.
+- $\tilde M_t$ — the matrix that actually gets orthogonalized. It plays the role of $G$ in Step 9.
+- $O_t$ — the orthogonalized matrix, the $\operatorname{orth}(G)$ of Step 9. $\mathrm{NS}_5$ is a fast approximation of it (section 3), used because an exact SVD is too slow on a GPU.
+- $\eta$ — learning rate, as in Step 10.
+- $\lambda$ — weight decay (the same decoupled decay as AdamW).
 - $s(A, B)$ — a shape-dependent scale. Keller Jordan's original choice is $\sqrt{\max(1, A/B)}$. Moonlight's choice ([arXiv 2502.16982](https://arxiv.org/abs/2502.16982)) is $0.2\sqrt{\max(A, B)}$, explained next.
+
+The four lines, one at a time:
+
+1. **Momentum.** $M_t = \mu M_{t-1} + (1-\mu) G_t$: keep $\mu$ of the old average and mix in $1-\mu$ of the new gradient. With $\mu = 0.9$ and $M_0 = 0$, the first step stores $0.1\,G_1$. This smooths out batch-to-batch noise. 2.1 skipped it by using one $G$.
+2. **Nesterov look-ahead.** $\tilde M_t = (1-\mu) G_t + \mu M_t$: lean a bit more toward the newest gradient than $M_t$ does. Some versions skip this and use $\tilde M_t = M_t$.
+3. **Orthogonalize.** $O_t = \operatorname{orth}(\tilde M_t)$: Steps 1–9 of 2.1, applied to $\tilde M_t$ instead of $G$. Keep the directions, set every stretch to 1.
+4. **Update.** $W_t = W_{t-1}(1-\eta\lambda) - \eta\, s\, O_t$: Step 10 of 2.1, plus two extras. First shrink the weights slightly ($1-\eta\lambda$, weight decay). Then subtract the step, multiplied by $s$ so its size suits the matrix shape. With $\lambda = 0$ and $s = 1$ this is exactly Step 10: $W_t = W_{t-1} - \eta\, O_t$.
 
 **Follow one update into the weights.** Start with $W_0=I$, an empty momentum buffer, and the same $G$ as above. Choose $\mu=0.9$, $\eta=0.01$, no decay and the original square-matrix scale $s=1$. The buffer stores $0.1G$. The Nesterov blend gives $0.1G+0.9(0.1G)=0.19G$. Its stretches are $0.57$ and $0.19$, still in the ratio $3:1$. Exact orthogonalization changes both to one, giving $O=I$. Subtract $0.01I$ and the new weight is $0.99I$. The buffer still holds $0.1G$ for the next batch. Section 3 replaces only the calculation of $O$ with an approximation.
 
