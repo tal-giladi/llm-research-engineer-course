@@ -105,6 +105,12 @@ $$G v_1 = \tfrac{1}{\sqrt2}(3,3) \approx (2.12,\ 2.12), \qquad \lVert G v_1\rVer
 
 So $\sigma_1 = 3$ (the ratio of output length to input length, which normalizing does not change), and the output direction at length 1 is $u_1 = \tfrac{1}{\sqrt2}(1,1)$, the same as $v_1$ because $G$ is symmetric. For $H$, $(0,1)$ and $(1,0)$ already have length 1, so nothing changes.
 
+**Step 4. Find the direction perpendicular to $v_1$ and apply $G$ to it.** The SVD's directions are perpendicular to each other, so the second input direction must be perpendicular to $v_1$. In 2D that leaves only $(1,-1)$; check with the dot product: $(1,1)\cdot(1,-1) = 1\cdot1 + 1\cdot(-1) = 0$. Apply $G$:
+
+$$G\begin{pmatrix}1\\-1\end{pmatrix} = \begin{pmatrix}2\cdot1 + 1\cdot(-1)\\ 1\cdot1 + 2\cdot(-1)\end{pmatrix} = \begin{pmatrix}2-1\\1-2\end{pmatrix} = \begin{pmatrix}1\\-1\end{pmatrix}$$
+
+*Sanity check:* for a symmetric $G$ the output must point along the perpendicular direction, i.e. be a multiple of $(1,-1)$. If it pointed anywhere else, an arithmetic mistake was made. Here the multiple is exactly 1: the output is the input itself, so $G$ leaves this direction untouched and $\sigma_2 = 1$.
+
 Its two directions and stretches:
 
 - **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
