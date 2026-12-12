@@ -176,7 +176,7 @@ If this does not give back $G$, a direction or a $\sigma$ is wrong.
 
 $$\operatorname{orth}(G) = 1\cdot u_1 v_1^\top + 1\cdot u_2 v_2^\top = \tfrac12\begin{pmatrix}1&1\\1&1\end{pmatrix} + \tfrac12\begin{pmatrix}1&-1\\-1&1\end{pmatrix} = \begin{pmatrix}1&0\\0&1\end{pmatrix} = I$$
 
-*9e. What it means.* $\operatorname{orth}(G)$ points the same ways as $G$ but stretches every direction by exactly 1, so its spectral norm is 1. $G$ pushed the "together" direction 3 times harder than the "opposite" one; $\operatorname{orth}(G)$ pushes both equally. Here that leaves the identity, because $G$'s directions coincide ($u_i = v_i$); for a non-symmetric matrix like $H$ it is not $I$. This is the matrix Muon steps with (section 2.2).
+*9e. What it means.* $\operatorname{orth}(G)$ points the same ways as $G$ but stretches every direction by exactly 1, so its spectral norm is 1. $G$ pushed the "together" direction 3 times harder than the "opposite" one; $\operatorname{orth}(G)$ pushes both equally. Here that leaves the identity, because $G$'s directions coincide ($u_i = v_i$); when $u_i \ne v_i$ it is not $I$. This is the matrix Muon steps with (section 2.2).
 
 Its two directions and stretches:
 
