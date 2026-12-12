@@ -85,6 +85,16 @@ $$G\begin{pmatrix}1\\1\end{pmatrix} = \begin{pmatrix}2\cdot1 + 1\cdot1\\ 1\cdot1
 
 The output points the same way as the input, 3 times longer. Only the direction matters, not the exact values: $(2,2)$, $(5,5)$ or $(0.3,0.3)$ point the same way, and $G$ stretches each of them by 3 too, e.g. $G(2,2)^\top = (4+2,\ 2+4)^\top = (6,6)^\top = 3(2,2)^\top$. We pick $(1,1)$ because the arithmetic is easiest.
 
+**Step 2. Step 1 does not always work: in general the output points somewhere else.** Our $G$ is symmetric ($G = G^\top$), and only then is a stretch-without-turning direction guaranteed. Most matrices also turn the input. Take
+
+$$H = \begin{pmatrix}0&2\\0&0\end{pmatrix}, \qquad H\begin{pmatrix}0\\1\end{pmatrix} = \begin{pmatrix}2\\0\end{pmatrix} = 2\begin{pmatrix}1\\0\end{pmatrix}$$
+
+The input points up, the output points right. No input direction of $H$ comes out pointing the same way, so Step 1 fails. That is why the SVD keeps two directions per pair, an input direction $v_i$ and an output direction $u_i$:
+
+$$G v_i = \sigma_i\, u_i$$
+
+For $H$: $v_1 = (0,1)$, $u_1 = (1,0)$, $\sigma_1 = 2$. For our symmetric $G$ the output happens to point along the input, so $u_i = v_i$. You do not find $v_i, u_i$ by guessing in general; `torch.linalg.svd` computes them (they are the eigenvectors of $G^\top G$ and $G G^\top$).
+
 Its two directions and stretches:
 
 - **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
