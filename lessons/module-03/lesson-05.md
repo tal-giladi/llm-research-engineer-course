@@ -178,21 +178,6 @@ $$\operatorname{orth}(G) = 1\cdot u_1 v_1^\top + 1\cdot u_2 v_2^\top = \tfrac12\
 
 *9e. What it means.* $\operatorname{orth}(G)$ points the same ways as $G$ but stretches every direction by exactly 1, so its spectral norm is 1. $G$ pushed the "together" direction 3 times harder than the "opposite" one; $\operatorname{orth}(G)$ pushes both equally. Here that leaves the identity, because $G$'s directions coincide ($u_i = v_i$); when $u_i \ne v_i$ it is not $I$. This is the matrix Muon steps with (section 2.2).
 
-Its two directions and stretches:
-
-- **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
-- **Second pair ("opposite"):** $v_2 = u_2 = \tfrac{1}{\sqrt2}(1,-1)$, with $\sigma_2 = 1$, because $G(1,-1)^\top = (2-1,\ 1-2)^\top = 1\cdot(1,-1)^\top$.
-
-The three norms:
-
-- Spectral: $\lVert G\rVert_{\mathrm{op}} = \sigma_1 = 3$
-- Frobenius: $\lVert G\rVert_F = \sqrt{4+1+1+4} = \sqrt{10} \approx 3.162$, which matches $\sqrt{\sigma_1^2 + \sigma_2^2} = \sqrt{3^2 + 1^2}$
-- Nuclear: $\lVert G\rVert_* = \sigma_1 + \sigma_2 = 3 + 1 = 4$
-
-The orthogonal factor (both stretches set to 1):
-
-$$\operatorname{orth}(G) = u_1u_1^\top + u_2u_2^\top = I$$
-
 ### 2.2 Steepest descent depends on how you measure the step
 
 For a small change $\Delta W$, the loss changes by about $\langle G, \Delta W\rangle = \sum_{jk} G_{jk}\,\Delta W_{jk}$, where $G = \nabla_W L$. "Steepest descent" means: among all steps of size at most $\eta$, take the one that lowers this most. The answer depends on how "size" is measured:
