@@ -136,6 +136,16 @@ $$\lVert G\rVert_{\mathrm{op}} = \max(\sigma_1, \sigma_2) = \max(3, 1) = 3$$
 
 It answers "what is the most $G$ can lengthen a unit input?". Every unit input is a mix of $v_1$ (stretched by 3) and $v_2$ (stretched by 1), so its output length lands between 1 and 3, and only $v_1$ itself reaches 3. Check with an input that is neither: $(1,0)$ has length 1, and $G(1,0)^\top = (2,1)^\top$ has length $\sqrt{2^2+1^2} = \sqrt5 \approx 2.236$, which is between 1 and 3.
 
+**Step 7. Frobenius norm: square every entry, add, take the root.**
+
+$$\lVert G\rVert_F = \sqrt{2^2 + 1^2 + 1^2 + 2^2} = \sqrt{4+1+1+4} = \sqrt{10} \approx 3.162$$
+
+*Sanity check:* the same number must come out of the stretches, $\lVert G\rVert_F = \sqrt{\sigma_1^2 + \sigma_2^2}$, because turning the input and output directions (what $U$ and $V$ do) does not change the total sum of squares; only the stretches are left.
+
+$$\sqrt{\sigma_1^2 + \sigma_2^2} = \sqrt{3^2 + 1^2} = \sqrt{9+1} = \sqrt{10} \;\checkmark$$
+
+If the two routes disagree, a $\sigma$ is wrong. Also $\sqrt{10} \approx 3.162 \ge 3 = \lVert G\rVert_{\mathrm{op}}$, as it must be: Frobenius counts every stretch, spectral only the biggest.
+
 Its two directions and stretches:
 
 - **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
