@@ -154,6 +154,30 @@ Unlike the Frobenius norm, there is no shortcut from the entries: you need the $
 
 $$\lVert G\rVert_{\mathrm{op}} \le \lVert G\rVert_F \le \lVert G\rVert_* \qquad 3 \le 3.162 \le 4 \;\checkmark$$
 
+**Step 9. Orthogonal factor: keep the directions, set every stretch to 1.**
+
+*9a. Write $G$ as a sum of its pairs.* Each pair contributes "stretch × output direction × input direction":
+
+$$G = \sigma_1\, u_1 v_1^\top + \sigma_2\, u_2 v_2^\top$$
+
+*9b. Build each pair's matrix.* $u_i v_i^\top$ is a column times a row (an outer product), which gives a $2\times2$ matrix. The two $\tfrac{1}{\sqrt2}$ factors multiply to $\tfrac12$:
+
+$$u_1 v_1^\top = \tfrac{1}{\sqrt2}\begin{pmatrix}1\\1\end{pmatrix}\tfrac{1}{\sqrt2}\begin{pmatrix}1&1\end{pmatrix} = \tfrac12\begin{pmatrix}1&1\\1&1\end{pmatrix}$$
+
+$$u_2 v_2^\top = \tfrac{1}{\sqrt2}\begin{pmatrix}1\\-1\end{pmatrix}\tfrac{1}{\sqrt2}\begin{pmatrix}1&-1\end{pmatrix} = \tfrac12\begin{pmatrix}1&-1\\-1&1\end{pmatrix}$$
+
+*9c. Sanity check: rebuild $G$ with the real stretches.* Use $\sigma_1 = 3$ and $\sigma_2 = 1$:
+
+$$3\cdot\tfrac12\begin{pmatrix}1&1\\1&1\end{pmatrix} + 1\cdot\tfrac12\begin{pmatrix}1&-1\\-1&1\end{pmatrix} = \begin{pmatrix}1.5+0.5 & 1.5-0.5\\ 1.5-0.5 & 1.5+0.5\end{pmatrix} = \begin{pmatrix}2&1\\1&2\end{pmatrix} = G \;\checkmark$$
+
+If this does not give back $G$, a direction or a $\sigma$ is wrong.
+
+*9d. Replace both stretches with 1 and add.*
+
+$$\operatorname{orth}(G) = 1\cdot u_1 v_1^\top + 1\cdot u_2 v_2^\top = \tfrac12\begin{pmatrix}1&1\\1&1\end{pmatrix} + \tfrac12\begin{pmatrix}1&-1\\-1&1\end{pmatrix} = \begin{pmatrix}1&0\\0&1\end{pmatrix} = I$$
+
+*9e. What it means.* $\operatorname{orth}(G)$ points the same ways as $G$ but stretches every direction by exactly 1, so its spectral norm is 1. $G$ pushed the "together" direction 3 times harder than the "opposite" one; $\operatorname{orth}(G)$ pushes both equally. Here that leaves the identity, because $G$'s directions coincide ($u_i = v_i$); for a non-symmetric matrix like $H$ it is not $I$. This is the matrix Muon steps with (section 2.2).
+
 Its two directions and stretches:
 
 - **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
