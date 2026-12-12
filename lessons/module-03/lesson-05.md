@@ -79,6 +79,12 @@ For a full-rank matrix, the **orthogonal (polar) factor** of $G$ is $\operatorna
 
 $$G = \begin{pmatrix}2&1\\1&2\end{pmatrix}$$
 
+**Step 1. Find an input direction that $G$ only stretches (it does not turn it).** Try $x = (1,1)$:
+
+$$G\begin{pmatrix}1\\1\end{pmatrix} = \begin{pmatrix}2\cdot1 + 1\cdot1\\ 1\cdot1 + 2\cdot1\end{pmatrix} = \begin{pmatrix}3\\3\end{pmatrix} = 3\begin{pmatrix}1\\1\end{pmatrix}$$
+
+The output points the same way as the input, 3 times longer. Only the direction matters, not the exact values: $(2,2)$, $(5,5)$ or $(0.3,0.3)$ point the same way, and $G$ stretches each of them by 3 too, e.g. $G(2,2)^\top = (4+2,\ 2+4)^\top = (6,6)^\top = 3(2,2)^\top$. We pick $(1,1)$ because the arithmetic is easiest.
+
 Its two directions and stretches:
 
 - **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
