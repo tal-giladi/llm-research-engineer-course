@@ -146,6 +146,14 @@ $$\sqrt{\sigma_1^2 + \sigma_2^2} = \sqrt{3^2 + 1^2} = \sqrt{9+1} = \sqrt{10} \;\
 
 If the two routes disagree, a $\sigma$ is wrong. Also $\sqrt{10} \approx 3.162 \ge 3 = \lVert G\rVert_{\mathrm{op}}$, as it must be: Frobenius counts every stretch, spectral only the biggest.
 
+**Step 8. Nuclear norm: add up the stretches.**
+
+$$\lVert G\rVert_* = \sigma_1 + \sigma_2 = 3 + 1 = 4$$
+
+Unlike the Frobenius norm, there is no shortcut from the entries: you need the $\sigma$'s first. This is the number that matters for Muon: in 2.2 it is the largest predicted loss decrease a step of spectral size 1 can buy. *Sanity check:* the three norms always come in this order, and here they do:
+
+$$\lVert G\rVert_{\mathrm{op}} \le \lVert G\rVert_F \le \lVert G\rVert_* \qquad 3 \le 3.162 \le 4 \;\checkmark$$
+
 Its two directions and stretches:
 
 - **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
