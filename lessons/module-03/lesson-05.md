@@ -130,6 +130,12 @@ $G v_2 = 1\cdot v_2$, so $u_2 = v_2$ and $\sigma_2 = 1$.
 | $u_2$ | 2nd output direction | $\tfrac{1}{\sqrt2}(1,-1)$ (equals $v_2$, $G$ symmetric) |
 | $\sigma_2$ | 2nd stretch | $1$ |
 
+**Step 6. Spectral norm: the bigger of the two stretches.**
+
+$$\lVert G\rVert_{\mathrm{op}} = \max(\sigma_1, \sigma_2) = \max(3, 1) = 3$$
+
+It answers "what is the most $G$ can lengthen a unit input?". Every unit input is a mix of $v_1$ (stretched by 3) and $v_2$ (stretched by 1), so its output length lands between 1 and 3, and only $v_1$ itself reaches 3. Check with an input that is neither: $(1,0)$ has length 1, and $G(1,0)^\top = (2,1)^\top$ has length $\sqrt{2^2+1^2} = \sqrt5 \approx 2.236$, which is between 1 and 3.
+
 Its two directions and stretches:
 
 - **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
