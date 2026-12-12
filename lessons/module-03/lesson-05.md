@@ -430,7 +430,7 @@ Read the two halves together: **Muon achieved lower loss at equal data in these 
 
 **When to still use plain AdamW.** Small models with small batches, where Newton-Schulz is a large share of the step; fine-tuning a model that was pretrained with AdamW, where its existing recipe is known to work; a tight tuning budget, where AdamW's known defaults are safer; and everything that is not a hidden matrix, in every setup.
 
-**Documented vs inferred.** *Publicly documented:* the Muon algorithm and coefficients (the Muon repository, `torch.optim.Muon`); Moonlight's scaling changes and reported efficiency; Kimi K2's MuonClip and QK-Clip formula; NVIDIA's throughput table; the benchmark paper's numbers and caveats. *Reasonable industry practice:* the Muon/AdamW parameter split; bf16 Newton-Schulz; distributing Newton-Schulz across data-parallel ranks at scale. *Inference:* that Muon's data-efficiency advantage persists at every frontier scale for every architecture. Each lab reports its own runs, and no independent large-scale replication exists yet.
+**Documented vs inferred.** *Publicly documented:* the Muon algorithm and coefficients (the Muon repository, `torch.optim.Muon`); Moonlight's scaling changes and reported efficiency; Kimi K2's MuonClip and QK-Clip formula; NVIDIA's throughput table; the benchmark paper's numbers and caveats. *Reasonable industry practice:* the Muon/AdamW parameter split; bf16 Newton-Schulz; distributing Newton-Schulz across data-parallel ranks at scale. *Inferred (not proven):* that Muon's data-efficiency advantage persists at every frontier scale for every architecture. Each lab reports its own runs, and no independent large-scale replication exists yet.
 
 ## Exercise
 
