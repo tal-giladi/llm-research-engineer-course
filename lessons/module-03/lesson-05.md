@@ -105,11 +105,30 @@ $$G v_1 = \tfrac{1}{\sqrt2}(3,3) \approx (2.12,\ 2.12), \qquad \lVert G v_1\rVer
 
 So $\sigma_1 = 3$ (the ratio of output length to input length, which normalizing does not change), and the output direction at length 1 is $u_1 = \tfrac{1}{\sqrt2}(1,1)$, the same as $v_1$ because $G$ is symmetric. For $H$, $(0,1)$ and $(1,0)$ already have length 1, so nothing changes.
 
-**Step 4. Find the direction perpendicular to $v_1$ and apply $G$ to it.** The SVD's directions are perpendicular to each other, so the second input direction must be perpendicular to $v_1$. In 2D that leaves only $(1,-1)$; check with the dot product: $(1,1)\cdot(1,-1) = 1\cdot1 + 1\cdot(-1) = 0$. Apply $G$:
+**Step 4. Find the direction perpendicular to $v_1$ and apply $G$ to it.** The SVD's directions are perpendicular to each other, so the second input direction must be perpendicular to $v_1$. In 2D that leaves only $y = (1,-1)$; check with the dot product: $x\cdot y = (1,1)\cdot(1,-1) = 1\cdot1 + 1\cdot(-1) = 0$. Apply $G$ to $y$:
 
 $$G\begin{pmatrix}1\\-1\end{pmatrix} = \begin{pmatrix}2\cdot1 + 1\cdot(-1)\\ 1\cdot1 + 2\cdot(-1)\end{pmatrix} = \begin{pmatrix}2-1\\1-2\end{pmatrix} = \begin{pmatrix}1\\-1\end{pmatrix}$$
 
 *Sanity check:* for a symmetric $G$ the output must point along the perpendicular direction, i.e. be a multiple of $(1,-1)$. If it pointed anywhere else, an arithmetic mistake was made. Here the multiple is exactly 1: the output is the input itself, so $G$ leaves this direction untouched and $\sigma_2 = 1$.
+
+**Step 5. Shrink the second pair to length 1.** Same as Step 3. $y = (1,-1)$ has length $\sqrt{1^2 + (-1)^2} = \sqrt2$, so
+
+$$v_2 = \tfrac{1}{\sqrt2}(1,-1) \approx (0.707,\ -0.707), \qquad \lVert v_2\rVert = 1$$
+
+$G v_2 = 1\cdot v_2$, so $u_2 = v_2$ and $\sigma_2 = 1$.
+
+**Name tags**, because the numbers look alike:
+
+| Name | Role | Value |
+|---|---|---|
+| $x$ | first guess, not normalized | $(1,1)$ |
+| $y$ | perpendicular guess, not normalized | $(1,-1)$ |
+| $v_1$ | 1st input direction ("together") | $\tfrac{1}{\sqrt2}(1,1)$ |
+| $u_1$ | 1st output direction | $\tfrac{1}{\sqrt2}(1,1)$ (equals $v_1$, $G$ symmetric) |
+| $\sigma_1$ | 1st stretch | $3$ |
+| $v_2$ | 2nd input direction ("opposite") | $\tfrac{1}{\sqrt2}(1,-1)$ |
+| $u_2$ | 2nd output direction | $\tfrac{1}{\sqrt2}(1,-1)$ (equals $v_2$, $G$ symmetric) |
+| $\sigma_2$ | 2nd stretch | $1$ |
 
 Its two directions and stretches:
 
