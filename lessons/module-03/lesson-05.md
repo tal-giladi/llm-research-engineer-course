@@ -95,6 +95,16 @@ $$G v_i = \sigma_i\, u_i$$
 
 For $H$: $v_1 = (0,1)$, $u_1 = (1,0)$, $\sigma_1 = 2$. For our symmetric $G$ the output happens to point along the input, so $u_i = v_i$. You do not find $v_i, u_i$ by guessing in general; `torch.linalg.svd` computes them (they are the eigenvectors of $G^\top G$ and $G G^\top$).
 
+**Step 3. Shrink both vectors to length 1; all the size goes into $\sigma$.** $u_i$ and $v_i$ only say *which way*; $\sigma_i$ says *how much*. The input $(1,1)$ has length $\sqrt{1^2+1^2} = \sqrt2$, so
+
+$$v_1 = \tfrac{1}{\sqrt2}(1,1) \approx (0.707,\ 0.707), \qquad \lVert v_1\rVert = 1$$
+
+Its output is
+
+$$G v_1 = \tfrac{1}{\sqrt2}(3,3) \approx (2.12,\ 2.12), \qquad \lVert G v_1\rVert = \tfrac{3\sqrt2}{\sqrt2} = 3$$
+
+So $\sigma_1 = 3$ (the ratio of output length to input length, which normalizing does not change), and the output direction at length 1 is $u_1 = \tfrac{1}{\sqrt2}(1,1)$, the same as $v_1$ because $G$ is symmetric. For $H$, $(0,1)$ and $(1,0)$ already have length 1, so nothing changes.
+
 Its two directions and stretches:
 
 - **First pair ("together"):** $v_1 = u_1 = \tfrac{1}{\sqrt2}(1,1)$, with $\sigma_1 = 3$, because $G(1,1)^\top = (2+1,\ 1+2)^\top = 3(1,1)^\top$.
