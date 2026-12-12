@@ -89,7 +89,7 @@ The output points the same way as the input, 3 times longer. Only the direction 
 
 $$H = \begin{pmatrix}0&2\\0&0\end{pmatrix}, \qquad H\begin{pmatrix}0\\1\end{pmatrix} = \begin{pmatrix}2\\0\end{pmatrix} = 2\begin{pmatrix}1\\0\end{pmatrix}$$
 
-The input points up, the output points right. No input direction of $H$ comes out pointing the same way, so Step 1 fails. That is why the SVD keeps two directions per pair, an input direction $v_i$ and an output direction $u_i$:
+The input points up, the output points right. The only input $H$ does not turn is $(1,0)$, and that one it crushes to zero ($H(1,0)^\top = (0,0)^\top$), so Step 1 finds no useful stretch. That is why the SVD keeps two directions per pair, an input direction $v_i$ and an output direction $u_i$:
 
 $$G v_i = \sigma_i\, u_i$$
 
