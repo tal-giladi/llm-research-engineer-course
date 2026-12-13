@@ -78,7 +78,21 @@ $$
 
 So this token's output is $\mathbf{y} = 0.7311\,E_0(\mathbf{x}) + 0.2689\,E_1(\mathbf{x})$ — experts 2 and 3 are never evaluated. The token used exactly $k = 2$ experts, weighted $73\%$/$27\%$.
 
-**Aux loss at the extremes.** With $N = 4$: a perfectly balanced batch ($f_i = P_i = 0.25$ for all $i$) gives $\mathcal{L}_{\text{aux}} = 4\sum_i 0.25\cdot 0.25 = 4\cdot 4\cdot 0.0625 = 1.0$. A fully collapsed batch ($f_0 = P_0 = 1$, rest $0$) gives $\mathcal{L}_{\text{aux}} = 4\cdot(1\cdot 1) = 4.0 = N$. Both verified in §7.
+**Aux loss at the extremes.** With $N = 4$:
+
+- **Perfectly balanced** batch: $f_i = P_i = 0.25$ for all $i$.
+
+$$
+\mathcal{L}_{\text{aux}} = 4\sum_{i=1}^{4} 0.25 \cdot 0.25 = 4 \cdot 4 \cdot 0.0625 = 1.0
+$$
+
+- **Fully collapsed** batch: $f_0 = P_0 = 1$, all other experts $0$.
+
+$$
+\mathcal{L}_{\text{aux}} = 4 \cdot (1 \cdot 1) = 4.0 = N
+$$
+
+Both verified in §7.
 
 ## 6. Tensor shapes &amp; from-scratch PyTorch
 
