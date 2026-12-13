@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 4582,
+  "count": 4581,
   "questions": [
     {
       "id": "00.1-001",
@@ -8623,24 +8623,6 @@
       ],
       "answer_index": 0,
       "explanation": "Subtracting the row max makes all entries non-positive, so the exponentials lie in $(0, 1]$. There is no clipping or division."
-    },
-    {
-      "id": "01.4-082",
-      "chapter": "01.4",
-      "chapter_name": "The language-modeling objective & perplexity",
-      "module": "1",
-      "module_name": "Probability & language modeling",
-      "source": "lessons/module-01/lesson-04.md",
-      "section": "6.3 Verify the by-hand loss against PyTorch",
-      "question": "The by-hand loss $-\\ln 0.6439$, `llmre`'s `cross_entropy` and `F.cross_entropy` are compared on logits $(2, 1, 0, -1)$, target 0. What is found?",
-      "options": [
-        "The by-hand value is larger because it skips the shift",
-        "All three agree at about 0.4402 nats",
-        "The from-scratch code differs because it subtracts the max",
-        "PyTorch's value is in bits and differs by $\\ln 2$"
-      ],
-      "answer_index": 1,
-      "explanation": "All are in nats and all compute the same mathematical quantity; the max shift does not change the result. They agree to the shown precision."
     },
     {
       "id": "01.4-083",
