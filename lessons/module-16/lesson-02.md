@@ -71,10 +71,9 @@ def arithmetic_verifier(problem: str, answer) -> float:
 
 - It accepts `+ - * x` (with `x` as multiply), optional whitespace, and an optional trailing `=`, so `"3+4"`, `" 12 * 11 "`, and `"5 - 2 ="` all parse.
 - Given *only* the problem string and the model's answer, it regenerates the correct answer and grades it. **No labels, no learned reward model** — this is the essence of a verifiable reward.
-
 - It raises `ValueError` on anything it cannot parse, which the unit test checks (a verifier that silently returns 0 for malformed input would hide bugs).
 
-This "generate the problem, so you already know the answer" trick is not only a toy. It is one of the three ways real RLVR gets its truth without humans; [section 4](#/lessons/module-16/lesson-02?id=_4-where-real-rlvr-data-comes-from) covers all three, with the real datasets.
+This "generate the problem, so you already know the answer" trick is not only a toy. It is one of the three ways real RLVR gets its truth without humans; section 4 below covers all three, with the real datasets.
 
 ```python
 from llmre.reasoning.verifiers import arithmetic_verifier
@@ -248,13 +247,61 @@ Generator suites you can use:
 
 **The answer format is part of the task.** The prompt tells the model where the final answer goes (`\boxed{}`, `<answer>...</answer>`, a code block). Many recipes also give a small reward for following the format, as DeepSeek-R1 did. If the model writes the right answer in the wrong place, the checker scores it 0, so format errors look like reasoning errors in your curves.
 
-**Checkers can be fooled, and the policy will find out how.** Weak tests let a program that only handles the tested inputs pass; a loose parser can accept `"58 or 59"`. A checker that is too strict throws away correct answers. Lesson [16.3](#/lessons/module-16/lesson-03) is about these false positives and false negatives; the short version is: test the checker before you trust its rewards.
+**Checkers can be fooled, and the policy will find out how.** Weak tests let a program that only handles the tested inputs pass; a loose parser can accept `"58 or 59"`. A checker that is too strict throws away correct answers. Lesson [16.3](lessons/module-16/lesson-03.md) is about these false positives and false negatives; the short version is: test the checker before you trust its rewards.
 
 **Keep the test sets out of the training data.** Because the math and code pools are scraped from public sources, they often contain the same problems as the benchmarks you will report on (AIME, MATH test split). Datasets like Big-Math and DeepScaleR remove those overlaps; if you build your own mix, you must do the same, or your evaluation measures memorization.
 
 **What labs do beyond this (REASONABLE INDUSTRY PRACTICE / INFERENCE).** Mixing all three patterns in one run; using a small model to judge whether two answers mean the same thing when a rule-based compare is too brittle; writing new generators and environments for each skill they want to teach. The exact mixtures and checker code of frontier labs are not public.
 
-## 5. Why verifiable domains, and the honest caveats
+## 5. The full production algorithm, step by step
+
+The toy loop in section 3.2 has four steps. A real RLVR run has the same core, plus a few extra details at certain steps. Here is the whole thing in order, for one training iteration on a real language model. Each step lists the sections that explain it.
+
+**Step 1 · Pick a batch of prompts.**
+Take $B$ problems from the training data, for example 512. The data was built ahead of time so a program can check every answer, and it was filtered so the current model solves each problem *sometimes*, not always and not never.
+*Covered in:* section 4.1–4.3 (where the problems and their truth come from) and section 4.4 (difficulty filtering, keeping test sets out).
+
+**Step 2 · Generate $G$ answers per prompt.**
+For each prompt, the current model writes $G$ full answers (for example $G = 16$), token by token, including its reasoning, and puts the final answer inside the marker the prompt asked for (`\boxed{}`, `<answer>...</answer>`). While generating, **save the log-probability of every generated token**: these are the "old" log-probs, needed in step 6. Generation stops at the end token or at a maximum length. In practice this step runs on a fast inference engine (such as vLLM), separate from the training code.
+*Covered in:* section 3.1 (sampling becomes generating), section 3.2 step 1, and [16.1](lessons/module-16/lesson-01.md) section 4 (the old policy that sampled the group).
+
+**Step 3 · Score each answer with the checker.**
+Turn each generated text into a string, pull out what is inside the marker, and compare it to the truth: reward 1.0 if right, 0.0 if wrong. No marker, or the answer was cut off at the maximum length, means reward 0.0. Some recipes add a small extra reward just for using the right format. The checker reads only the final answer, never the reasoning.
+*Covered in:* section 2 (a verifier is a tiny function), section 2.1 (`exact_match`), section 2.2 (`arithmetic_verifier`), section 4.1–4.3 (the three kinds of real checkers), section 4.4 (answer format), and [16.3](lessons/module-16/lesson-03.md) (checkers that make mistakes).
+
+**Step 4 · Turn rewards into advantages, within each group.**
+For each prompt, compare each of its $G$ rewards to the group's mean, and divide by the group's standard deviation: answers better than their group get a positive advantage, worse ones a negative advantage. Each answer gets **one** advantage number.
+*Covered in:* [16.1](lessons/module-16/lesson-01.md) section 3 (from a reward to an advantage) and section 3.2 step 3 here.
+
+**Step 5 · Drop the groups that teach nothing.**
+If all $G$ answers to a prompt got the same reward (all right or all wrong), every advantage in that group is 0, so the group contributes no gradient. Drop it, and optionally generate more prompts to fill the batch (DAPO's "dynamic sampling").
+*Covered in:* section 4.4 (difficulty filtering, dynamic sampling) and the last paragraph of [16.1](lessons/module-16/lesson-01.md) section 5.1.
+
+**Step 6 · Update the model.**
+For every generated token of every remaining answer (reasoning, marker and final answer, but not the prompt or padding):
+
+1. Compute the token's log-prob under the current model, on the same text.
+2. Compute the ratio of current to old probability, using the old log-prob saved in step 2.
+3. Multiply the ratio by the answer's advantage from step 4, clipped so the ratio cannot move the token too far (the clipped objective).
+
+Average over each answer's tokens, then over all answers. Subtract a small KL penalty that keeps the model close to a frozen reference copy. Negate the result to get the loss, and take an optimizer step. Usually the same batch is reused for a few optimizer steps; the old log-probs stay fixed, so after the first step the ratios move away from 1 and clipping starts to matter. The effect: every token of an answer that beat its group becomes more likely, and every token of an answer that fell below becomes less likely, reasoning included.
+*Covered in:* [16.1](lessons/module-16/lesson-01.md) section 5 (ratio, clipped objective, KL penalty) and section 5.1 (per token, same advantage for every token, the mask), and section 3.1 and section 3.2 step 4 here (sum of token log-probs, `gather`, the toy has no KL).
+
+**Step 7 · Repeat.**
+Take the next batch and go back to step 1. The updated model now does the generating, so it becomes the new "old" policy. The reference copy for the KL penalty stays frozen for the whole run.
+*Covered in:* section 3.3 (watching the correct rate climb over many iterations) and [16.1](lessons/module-16/lesson-01.md) section 4 (old vs reference policy).
+
+| Step | Toy in this lesson | Production |
+|---|---|---|
+| 1. Prompts | 4 fixed additions | Large filtered dataset, batches of hundreds |
+| 2. Generate | One draw from a table row | Token-by-token generation, old log-probs saved, length limit |
+| 3. Score | `arithmetic_verifier` | Answer extracted from marker, real checker, 0 if no marker |
+| 4. Advantage | `grpo_advantages` | Same |
+| 5. Drop useless groups | Not done | Done (dynamic sampling or prefiltering) |
+| 6. Update | One step, ratio exactly 1, no KL | Per-token clipped ratio, averaged, KL penalty, a few steps per batch |
+| 7. Repeat | 150 iterations on CPU | Many iterations on many GPUs |
+
+## 6. Why verifiable domains, and the honest caveats
 
 Math and code led reasoning RL for one reason: **correctness is checkable by a program**, cheaply and exactly. That gives a reward with no proxy to hack and no human in the loop per sample. Where you *cannot* automatically verify — essay quality, open-ended helpfulness — RLVR does not directly apply, and you are back to a learned reward model or preference methods (Module 15).
 
