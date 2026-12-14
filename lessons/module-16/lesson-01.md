@@ -27,7 +27,7 @@ last_verified: "2026-11-27"
 
 Imagine training a model to answer “3 + 4”. You choose what earns a reward. The model tries several answers, a checker scores each one, and you use those scores to make successful answers more likely. This example uses both **reinforcement learning with verifiable rewards (RLVR)** and **Group Relative Policy Optimization (GRPO)**. RLVR describes where the scores come from (the arithmetic checker). GRPO describes how the policy uses those scores (compare attempts at the same prompt and update their probabilities). Follow one group through the loop and you can account for every number the optimizer uses.
 
-## GRPO: the overall process
+## 1. GRPO: the overall process
 
 Before any math, here is the whole loop in plain language. The rest of the lesson zooms in on each step.
 
@@ -43,7 +43,7 @@ Before any math, here is the whole loop in plain language. The rest of the lesso
 
 The toy below uses 4 answers per group instead of 8, and it leaves out the reference penalty, so you can follow every number by hand.
 
-## Who decides what earns a reward?
+## 2. Who decides what earns a reward?
 
 As the engineer setting up the run, you choose the task and its **reward function**. For arithmetic, suppose your rule is “award one point if the final answer equals the correct result, zero otherwise.” You can implement that rule as a **verifier**. The course verifier computes the correct result from the problem and compares it with the submitted answer. A human decides the rule once. The verifier applies it automatically to every sample.
 
@@ -60,7 +60,7 @@ Even if all four draws had been 9, each would earn zero. Agreement among samples
 
 For a task such as writing a helpful explanation, the team might collect human rankings and train a **reward model** to predict those preferences. That scorer can supply one number per completion through the same interface. GRPO needs scores from a source you specify. The choice of scorer determines what behavior earns them. [15.1 · Training a reward model](lessons/module-15/lesson-01.md)
 
-## From a reward to an advantage
+## 3. From a reward to an advantage
 
 A reward measures the outcome. An **advantage** measures how much better or worse that outcome was than expected. In the simple PPO example, the **critic** estimates the return from the state before an action. If the observed return is 1 and the critic predicted 0.6, the advantage estimate is $1 - 0.6 = +0.4$. Training a separate transformer critic takes memory for its weights, gradients and optimizer state, as well as compute to fit its predictions. [15.2 · Policy gradient and PPO](lessons/module-15/lesson-02.md)
 
@@ -76,7 +76,7 @@ For our four draws the mean is $2/4=0.5$. Each reward is half a point from that 
 
 Two edge cases help when inspecting training logs. With partial-credit rewards of [2, 0, 1, 1], the mean is 1 and the standard deviation is $\sqrt{0.5}$, giving advantages of roughly [1.414, −1.414, 0, 0]. With four identical rewards, every deviation is zero. The small constant $\varepsilon$ (here $10^{-8}$) makes the division well-defined, so every advantage is zero. That group supplies no reward gradient. A separately enabled regularizer can still supply a gradient.
 
-## One trainable policy, seen at two times
+## 4. One trainable policy, seen at two times
 
 A **rollout** is the sampling phase that produced our four answers. “Old” means *at rollout time for this group*. “Current” means *at the moment we calculate the training loss*. The two labels let you ask a concrete question about the first 7. How likely was this exact answer when we drew it, and how likely is it under the weights we have now?
 
@@ -91,7 +91,7 @@ A **rollout** is the sampling phase that produced our four answers. “Old” me
 
 There is one more name in the original GRPO objective. The **reference policy** is a frozen checkpoint, often the supervised fine-tuned starting model. It anchors a KL divergence penalty that discourages drift. The rollout policy refreshes with each new group of samples. The reference can stay fixed across many groups. The course toy omits the KL term, so it needs no reference forward pass.
 
-## What the optimizer computes
+## 5. What the optimizer computes
 
 Write $q$ for the prompt, $o_i$ for a sampled answer, $\pi_{\rm old}$ for its sampling policy and $\pi_\theta$ for the policy with trainable weights $\theta$. The **probability ratio** compares the very same choice under both versions. Log-probabilities let us compute it by subtraction followed by exponentiation.
 
@@ -114,7 +114,7 @@ On the first pass, $J_i$ has the **value** $\hat A_i$ because the ratio equals 1
 
 With reference regularization, subtract $\beta D_{\mathrm{KL}}(\pi_\theta\|\pi_{\rm ref})$ from the policy objective. $D_{\mathrm{KL}}$ measures distributional drift and $\beta$ sets its cost. A mean clipped objective of 0.12, KL of 0.04 and weight of 0.1 give $0.12-0.1(0.04)=0.116$. Negate the resulting objective to obtain a loss an optimizer can minimize.
 
-### Moving from one answer to many tokens
+### 5.1 Moving from one answer to many tokens
 
 So far, our toy model made **one choice per answer**: it picked the whole number “7” in a single draw. That kept the arithmetic simple.
 
@@ -149,13 +149,13 @@ Keep the mask, the log-probabilities, and the advantages on the same device as t
 
 GRPO saves the critic’s training cost. Generation still costs time and memory as $G$ and answer length grow, and a learned scorer or KL reference adds forward passes when used. In practice, log both the fraction of correct samples and the fraction of groups with mixed rewards. A run where every answer is wrong and one where every answer is correct both produce zero group advantages, but they call for different decisions about prompt difficulty.
 
-## Interactive lab · Play with one GRPO group
+## 6. Interactive lab · Play with one GRPO group
 
 The lab below uses the same four answers to “3 + 4” (7, 9, 7, 6 with rewards 1, 0, 1, 0), now split into tokens. Click through its seven chapters: change the rewards and watch the advantages move, inspect each token's old, current and reference probabilities, drag the ratio across the clip band, take one gradient step, and compare loss reductions. Symbols match this lesson: $\epsilon$ is the clip half-width, $\varepsilon$ the tiny division guard, $\beta$ the KL weight.
 
 <iframe src="assets/interactive/grpo-lab.html" title="Interactive GRPO lab" loading="lazy" style="width:100%;height:1400px;border:0;border-radius:14px" onload="try{var f=this,w=f.contentWindow,d=f.contentDocument,s=function(){f.style.height=(d.getElementById('grpo-lab').offsetHeight+40)+'px'};s();w.addEventListener('resize',s);['click','input','change','toggle'].forEach(function(e){d.addEventListener(e,function(){setTimeout(s,50)},true)})}catch(e){}"></iframe>
 
-## Practice · Trace an update on CPU
+## 7. Practice · Trace an update on CPU
 
 Allow ten minutes with the course Python environment and PyTorch installed. This exercise uses a handful of CPU tensors, takes seconds to run and requires zero GPU-hours. Run the block in Python. It recreates our four recorded draws and performs one real optimizer step. Before running it, predict the initial ratio for 7 and the direction its probability will move.
 
