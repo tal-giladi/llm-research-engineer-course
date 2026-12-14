@@ -316,7 +316,37 @@ Mean $\mu = 6/4 = 1.5$. Deviations are $+1.5, -0.5, -0.5, -0.5$. Population vari
 
 <details><summary>A wrong answer has advantage −1 and its ratio has fallen to 0.7, with ε = 0.2. What does the clipped objective do to it?</summary>
 
-The two terms are $0.7 \times (-1) = -0.7$ and $\operatorname{clip}(0.7) \times (-1) = 0.8 \times (-1) = -0.8$. The minimum is $-0.8$, the clipped term, which is a constant. The answer gets no gradient. It is already 30% less likely than when it was sampled, so clipping stops pushing it down further on this group.
+Start from the objective for one answer:
+
+$$
+J = \min\big(\rho\hat A,\ \operatorname{clip}(\rho, 1-\epsilon, 1+\epsilon)\,\hat A\big)
+$$
+
+with $\rho = 0.7$, $\hat A = -1$, $\epsilon = 0.2$, so the clip range is $[0.8,\ 1.2]$.
+
+**Step 1 — the unclipped term.** Use the ratio as it is:
+
+$$
+\rho\hat A = 0.7 \times (-1) = -0.7
+$$
+
+**Step 2 — the clipped term.** $0.7$ is below the floor $0.8$, so clip raises it to $0.8$:
+
+$$
+\operatorname{clip}(0.7,\ 0.8,\ 1.2)\,\hat A = 0.8 \times (-1) = -0.8
+$$
+
+**Step 3 — take the minimum.**
+
+$$
+J = \min(-0.7,\ -0.8) = -0.8
+$$
+
+The clipped term wins.
+
+**Step 4 — what that means for the gradient.** The clipped term is $0.8 \times (-1)$. The $0.8$ is a fixed number, not a function of $\theta$, so $J$ does not change when the weights change: $\partial J / \partial \theta = 0$. This answer gets **no gradient** in this update.
+
+**Why that is the right behaviour.** The advantage is negative, so training wants to make this answer less likely, which means pushing $\rho$ down. It has already been pushed: $\rho = 0.7$ means the answer is 30% less likely than when it was sampled. The floor $1-\epsilon = 0.8$ allows only a 20% drop per group, and the answer has gone past it. Clipping says "enough for this group" and stops pushing it down. If the ratio were still inside the range, say $\rho = 0.9$, the unclipped term $-0.9$ would be the minimum and the answer would keep its gradient.
 
 </details>
 
