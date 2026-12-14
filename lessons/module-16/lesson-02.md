@@ -55,7 +55,7 @@ print(exact_match("8", "9"))     # 0.0
 
 ### 2.2 `arithmetic_verifier` — a self-contained verifiable reward
 
-For the toy loop we need a verifier that recomputes the ground truth *from the problem itself*, so there are no labels at all (real model: math RLVR datasets usually store a gold answer next to each problem and compare with `exact_match`; recomputing the truth from the problem works only for toy tasks like this). `arithmetic_verifier(problem, answer)` parses a two-operand integer expression, computes the true result, and defers to `exact_match`:
+For the toy loop we need a verifier that recomputes the ground truth *from the problem itself*, so there are no labels at all. `arithmetic_verifier(problem, answer)` parses a two-operand integer expression, computes the true result, and defers to `exact_match`:
 
 ```python
 _ARITH_RE = re.compile(r"^\s*(-?\d+)\s*([+\-*x])\s*(-?\d+)\s*=?\s*$")
@@ -71,6 +71,14 @@ def arithmetic_verifier(problem: str, answer) -> float:
 
 - It accepts `+ - * x` (with `x` as multiply), optional whitespace, and an optional trailing `=`, so `"3+4"`, `" 12 * 11 "`, and `"5 - 2 ="` all parse.
 - Given *only* the problem string and the model's answer, it regenerates the correct answer and grades it. **No labels, no learned reward model** — this is the essence of a verifiable reward.
+
+<div class="callout"><p><strong>How production checkers avoid humans.</strong> No human ever grades a rollout in RLVR. The checker is always a program; what differs is where the program gets the truth from. Three patterns cover most real setups:</p>
+<ul>
+<li><strong>Stored answer key (most math data).</strong> Competition and textbook problems already come with a final answer, written once by the problem's author. The dataset stores it next to the problem, and the checker extracts the model's final answer and calls <code>exact_match</code> (or a symbolic-equality check). The key was collected once, in bulk; after that, millions of rollouts are graded with zero human work.</li>
+<li><strong>Run the output (code, proofs).</strong> The checker needs no answer at all: it executes the model's program against unit tests, or sends the model's proof to a proof checker such as Lean, which either accepts it or does not.</li>
+<li><strong>Generate the problem, recompute the truth (synthetic tasks).</strong> Exactly what <code>arithmetic_verifier</code> does. Production pipelines generate puzzles, logic grids, equation systems or graph problems from a program, so the same program knows the answer. This scales to any number of fresh problems, which is why procedurally generated reasoning tasks are widely used for RLVR (REASONABLE INDUSTRY PRACTICE).</li>
+</ul>
+<p>So the toy here is not a special case: it is the third pattern at its smallest size.</p></div>
 - It raises `ValueError` on anything it cannot parse, which the unit test checks (a verifier that silently returns 0 for malformed input would hide bugs).
 
 ```python
