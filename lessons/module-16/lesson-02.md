@@ -72,14 +72,9 @@ def arithmetic_verifier(problem: str, answer) -> float:
 - It accepts `+ - * x` (with `x` as multiply), optional whitespace, and an optional trailing `=`, so `"3+4"`, `" 12 * 11 "`, and `"5 - 2 ="` all parse.
 - Given *only* the problem string and the model's answer, it regenerates the correct answer and grades it. **No labels, no learned reward model** — this is the essence of a verifiable reward.
 
-<div class="callout"><p><strong>How production checkers avoid humans.</strong> No human ever grades a rollout in RLVR. The checker is always a program; what differs is where the program gets the truth from. Three patterns cover most real setups:</p>
-<ul>
-<li><strong>Stored answer key (most math data).</strong> Competition and textbook problems already come with a final answer, written once by the problem's author. The dataset stores it next to the problem, and the checker extracts the model's final answer and calls <code>exact_match</code> (or a symbolic-equality check). The key was collected once, in bulk; after that, millions of rollouts are graded with zero human work.</li>
-<li><strong>Run the output (code, proofs).</strong> The checker needs no answer at all: it executes the model's program against unit tests, or sends the model's proof to a proof checker such as Lean, which either accepts it or does not.</li>
-<li><strong>Generate the problem, recompute the truth (synthetic tasks).</strong> Exactly what <code>arithmetic_verifier</code> does. Production pipelines generate puzzles, logic grids, equation systems or graph problems from a program, so the same program knows the answer. This scales to any number of fresh problems, which is why procedurally generated reasoning tasks are widely used for RLVR (REASONABLE INDUSTRY PRACTICE).</li>
-</ul>
-<p>So the toy here is not a special case: it is the third pattern at its smallest size.</p></div>
 - It raises `ValueError` on anything it cannot parse, which the unit test checks (a verifier that silently returns 0 for malformed input would hide bugs).
+
+This "generate the problem, so you already know the answer" trick is not only a toy. It is one of the three ways real RLVR gets its truth without humans; [section 4](#/lessons/module-16/lesson-02?id=_4-where-real-rlvr-data-comes-from) covers all three, with the real datasets.
 
 ```python
 from llmre.reasoning.verifiers import arithmetic_verifier
@@ -177,7 +172,89 @@ This is exactly what the unit test in `code/tests/test_reasoning_rl.py` asserts:
 <p><strong>Real reasoning RLVR (context, not a task here):</strong> the same algorithm on a real policy needs <em>many</em> GPUs. You sample a group of $G$ long completions per prompt (generation-bound), run policy forward/backward plus a frozen reference forward for the KL term, and repeat over large batches. Published reasoning-RL runs (DeepSeekMath, DeepSeek-R1) use large multi-GPU clusters and long wall-clock; the exact compute is lab-scale. The point of the toy is that the <em>algorithm</em> is identical — only the policy and the scale change.</p>
 </div>
 
-## 4. Why verifiable domains, and the honest caveats
+## 4. Where real RLVR data comes from
+
+The toy needed no labels because the problem string *is* the answer key. Real RLVR keeps the same promise, **no human grades any rollout**, but gets the truth in one of three ways. In all three the checker is a program, so it can grade millions of answers for the cost of CPU time.
+
+| Pattern | Where the truth comes from | What the checker does | Typical domains |
+|---|---|---|---|
+| **A. Stored answer key** | Written once, by the person who set the problem (a competition, a textbook, an exam) | Pull the final answer out of the model's text and compare it to the key | Math word problems, competition math, science Q&A |
+| **B. Run the output** | No answer stored at all; the tests or the proof checker define "correct" | Execute the code against tests, or ask Lean whether the proof is valid | Code, software-engineering agents, formal proofs |
+| **C. Generate the problem** | The program that wrote the problem also computed its answer | Recompute (or check a constraint) and compare | Puzzles, logic, arithmetic, graph and search tasks |
+
+### 4.1 Pattern A: a stored answer key (math)
+
+A math RLVR dataset is a table with (at least) two columns, `problem` and `answer`. The answer was produced *once*, by whoever set the problem. For a competition problem that is the official answer sheet; for GSM8K it was the person who wrote the problem. Nobody looks at the model's outputs during training.
+
+A row looks like this (shape of the data, not a quote from any one dataset):
+
+```text
+problem: "Let x and y be positive reals with x + y = 10 and xy = 21. Find x^2 + y^2."
+answer:  "58"
+```
+
+The model is prompted to put its final answer in a fixed place, usually `\boxed{...}`. The checker extracts what is in the box, normalizes it, and compares to `answer`. For this problem $x^2 + y^2 = (x+y)^2 - 2xy = 100 - 42 = 58$, so a rollout ending in `\boxed{58}` gets 1.0 and anything else gets 0.0. That compare step is our `exact_match`; production versions also accept `\frac{1}{2}` vs `0.5` vs `1/2` by parsing both sides into a symbolic form (the open-source [Math-Verify](https://github.com/huggingface/Math-Verify) library does this with SymPy).
+
+Real datasets you can download and open:
+
+- **GSM8K** ([paper](https://arxiv.org/abs/2110.14168), [data](https://huggingface.co/datasets/openai/gsm8k)): about 8.5K grade-school word problems written by human problem writers. Each solution ends with `#### <number>`, so the key is trivial to extract. Small and easy; mostly used for small models and debugging an RL pipeline.
+- **MATH** ([paper](https://arxiv.org/abs/2103.03874), [data](https://huggingface.co/datasets/EleutherAI/hendrycks_math)): 12.5K competition problems (AMC, AIME and similar) with step-by-step solutions whose final answer is in `\boxed{}`. The standard medium-difficulty source.
+- **NuminaMath-1.5** ([data](https://huggingface.co/datasets/project-numina/NuminaMath-1.5)): hundreds of thousands of competition-style problems collected from many sources, with solutions and answers. A large pool you filter down from.
+- **Big-Math** ([paper](https://arxiv.org/abs/2502.17387), [data](https://huggingface.co/datasets/SynthLabsAI/Big-Math-RL-Verified)): built *specifically for RL*. The authors started from many sources and threw out every problem whose answer a program cannot check: proofs, multiple choice, yes/no, multi-part answers. Read it to see what "RL-ready" means for math data.
+- **DeepScaleR dataset** ([data](https://huggingface.co/datasets/agentica-org/DeepScaleR-Preview-Dataset)): about 40K problem–answer pairs from AIME (1984–2023), AMC, Omni-MATH and STILL. Used to RL-train a small (1.5B) reasoning model.
+- **DAPO-Math-17k** ([paper](https://arxiv.org/abs/2503.14476), [data](https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k)): 17K problems where the authors *rewrote each problem so the answer is an integer*. Integer answers make the checker almost impossible to fool: no LaTeX, no fractions, no "equivalent forms".
+
+<div class="callout key"><p><strong>Where the human work actually went.</strong> Humans wrote the problems and the answer keys, years ago, for competitions and textbooks. Dataset builders then spent their effort on <em>filtering</em>: deduplicating, removing problems with no checkable answer, removing problems that also appear in test benchmarks. That is one-off work per dataset. The RL run itself grades every rollout automatically.</p></div>
+
+### 4.2 Pattern B: run the output (code, agents, proofs)
+
+Here no answer is stored. "Correct" is defined by something you can run.
+
+**Code.** Each problem comes with test cases: inputs and expected outputs. The checker runs the model's program on each input in a sandbox (an isolated container with a time and memory limit, because the code is untrusted) and returns 1.0 only if every test passes. Datasets:
+
+- **APPS** ([paper](https://arxiv.org/abs/2105.09938), [data](https://huggingface.co/datasets/codeparrot/apps)): 10K programming problems from open competitive-programming sites, with test cases.
+- **CodeContests** ([AlphaCode paper](https://arxiv.org/abs/2203.07814), [data](https://huggingface.co/datasets/deepmind/code_contests)): competition problems with the original tests plus extra generated tests, added because the original few tests let wrong programs pass.
+- **TACO** ([paper](https://arxiv.org/abs/2312.14852), [data](https://huggingface.co/datasets/BAAI/TACO)): about 25K algorithmic problems with tests, tagged by topic and difficulty.
+- **DeepCoder dataset** ([data](https://huggingface.co/datasets/agentica-org/DeepCoder-Preview-Dataset)): 24K problems with test cases, collected from TACO and other sources and filtered so every problem has enough tests to be trusted as a reward.
+- **LiveCodeBench** ([paper](https://arxiv.org/abs/2403.07974)): collects *new* contest problems over time, so you can evaluate on problems published after the model's training data was collected.
+
+**Software-engineering agents.** The same idea at repository scale. A task is a real GitHub issue plus the repository at that commit; the check is "after the model's patch, do the repository's tests that the real fix made pass now pass, without breaking the others?" See **SWE-bench** ([paper](https://arxiv.org/abs/2310.06770), [data](https://huggingface.co/datasets/princeton-nlp/SWE-bench)) for evaluation and **SWE-Gym** ([paper](https://arxiv.org/abs/2412.21139), [data](https://huggingface.co/datasets/SWE-Gym/SWE-Gym)), which packages real Python repositories with runnable environments so agents can be trained against them.
+
+**Formal proofs.** The model writes a proof in Lean, a language in which a program (the Lean kernel) checks every step. If Lean accepts the proof, the theorem is proved: reward 1.0. The checker cannot be argued with and needs no answer key. **Lean Workbook** ([paper](https://arxiv.org/abs/2406.03847), [data](https://huggingface.co/datasets/internlm/Lean-Workbook)) supplies about 57K competition problems translated into Lean statements; **miniF2F** ([paper](https://arxiv.org/abs/2109.00110)) is the standard test set; **DeepSeek-Prover-V1.5** ([paper](https://arxiv.org/abs/2408.08152)) is a worked example of RL from the proof checker's verdict.
+
+**Checkable instructions.** A smaller but useful case: prompts with constraints a program can test, like "answer in under 100 words", "use no commas", "include the word *river* three times". **IFEval** ([paper](https://arxiv.org/abs/2311.07911)) defined such constraints for evaluation, and **Tülu 3** ([paper](https://arxiv.org/abs/2411.15124), [data](https://huggingface.co/datasets/allenai/RLVR-GSM-MATH-IF-Mixed-Constraints)) trained with RLVR on a mix of GSM8K, MATH and these constraint prompts. This is how verifiable rewards reach beyond math and code.
+
+### 4.3 Pattern C: generate the problem, so you know the answer
+
+This is `arithmetic_verifier` grown up. You write a **generator**: a program that builds a random problem and, while building it, also knows the answer (or can check any proposed answer). Each generator has a difficulty knob. You never run out of data, you never pay for labels, and, since every problem is brand new, the model cannot have memorized it.
+
+Worked example, the "Countdown" game used by **TinyZero** ([repo](https://github.com/Jiayi-Pan/TinyZero)), a small reproduction of DeepSeek-R1-Zero's pure-RL training:
+
+1. The generator picks numbers, e.g. `[3, 7, 25, 50]`, and a target, e.g. `75`.
+2. The prompt says: "Using each number at most once with + − × ÷, make 75."
+3. The model answers, e.g. `50 + 25`.
+4. The checker does *not* need a stored answer. It checks two things: the expression uses only the given numbers (each at most once), and it evaluates to 75. Here $50 + 25 = 75$, so the reward is 1.0. `3 * 25` also scores 1.0: any valid answer counts, which is exactly why a checker is better than an answer key here.
+
+Generator suites you can use:
+
+- **Reasoning Gym** ([paper](https://arxiv.org/abs/2505.24760), [repo](https://github.com/open-thought/reasoning-gym)): 100+ generators (algebra, arithmetic, logic, graph problems, games, ciphers, ...), each with its own verifier and difficulty settings. The simplest place to start.
+- **Logic-RL** ([paper](https://arxiv.org/abs/2502.14768), [repo](https://github.com/Unakar/Logic-RL)): RL on "Knights and Knaves" puzzles (knights always tell the truth, knaves always lie; find who is which). The generator creates the puzzle from a hidden assignment, so it knows the answer. The paper reports that the reasoning learned on these puzzles carried over to math benchmarks.
+- **SynLogic** ([paper](https://arxiv.org/abs/2505.19641)) and **Enigmata** ([paper](https://arxiv.org/abs/2505.19914)): dozens of puzzle types (Sudoku-like grids, cryptarithms, mazes, ...) each paired with a generator and a verifier, built to scale synthetic RLVR data.
+- **Absolute Zero** ([paper](https://arxiv.org/abs/2505.03335)): the model itself *proposes* coding tasks and then solves them, and a Python interpreter checks both. The generator is the model, the checker is still a program.
+
+### 4.4 What else you need to know
+
+**The data is filtered by difficulty, using the model itself.** Recall from 16.1: if all $G$ answers in a group are right, or all are wrong, every advantage is 0 and the group teaches nothing. So before (and during) training, teams sample each problem several times with the current model and keep the problems it solves *sometimes*. DAPO does this during training and calls it "dynamic sampling": it drops groups whose rewards are all 1 or all 0 and samples more problems to fill the batch (PUBLICLY DOCUMENTED in the DAPO paper). Pattern C makes this easy: turn the difficulty knob until the pass rate is in the useful middle.
+
+**The answer format is part of the task.** The prompt tells the model where the final answer goes (`\boxed{}`, `<answer>...</answer>`, a code block). Many recipes also give a small reward for following the format, as DeepSeek-R1 did. If the model writes the right answer in the wrong place, the checker scores it 0, so format errors look like reasoning errors in your curves.
+
+**Checkers can be fooled, and the policy will find out how.** Weak tests let a program that only handles the tested inputs pass; a loose parser can accept `"58 or 59"`. A checker that is too strict throws away correct answers. Lesson [16.3](#/lessons/module-16/lesson-03) is about these false positives and false negatives; the short version is: test the checker before you trust its rewards.
+
+**Keep the test sets out of the training data.** Because the math and code pools are scraped from public sources, they often contain the same problems as the benchmarks you will report on (AIME, MATH test split). Datasets like Big-Math and DeepScaleR remove those overlaps; if you build your own mix, you must do the same, or your evaluation measures memorization.
+
+**What labs do beyond this (REASONABLE INDUSTRY PRACTICE / INFERENCE).** Mixing all three patterns in one run; using a small model to judge whether two answers mean the same thing when a rule-based compare is too brittle; writing new generators and environments for each skill they want to teach. The exact mixtures and checker code of frontier labs are not public.
+
+## 5. Why verifiable domains, and the honest caveats
 
 Math and code led reasoning RL for one reason: **correctness is checkable by a program**, cheaply and exactly. That gives a reward with no proxy to hack and no human in the loop per sample. Where you *cannot* automatically verify — essay quality, open-ended helpfulness — RLVR does not directly apply, and you are back to a learned reward model or preference methods (Module 15).
 
