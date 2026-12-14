@@ -81,3 +81,5 @@ GitHub → repo Settings → Pages → Source: "Deploy from a branch", branch `m
 - Pass n+1 is due 1 / 7 / 30 days after pass n (counted from the previous pass, so a late repeat does not make the next one due immediately).
 - Lessons done before this change were migrated as pass 1 (completed → exercises done) but kept OFF the schedule, otherwise ~60 old lessons would all be due today. Running `pass <id>` on one puts it back on the schedule.
 - `read` / `complete` still work and record pass 1 if the lesson has none.
+
+- 2026-12-14: Lesson 16.1 got Exercise, Debugging exercise and Check yourself sections at your request. Note: tals-academy new-course-instructions.md (section 1) forbids open <details> Q&A in markdown; Check yourself is ungraded self-check, kept as in other lessons since you asked in chat.

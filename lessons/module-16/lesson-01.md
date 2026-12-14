@@ -212,6 +212,126 @@ The verifier returns four zeros. Each advantage is zero, so this reward-only ste
 
 Compare your reductions with the two functions in the [course GRPO implementation](code/src/llmre/rl/grpo.py). The [arithmetic training loop](code/src/llmre/reasoning/rlvr.py) samples fresh answers for every update. It can therefore use the current log-probabilities detached from autograd as its rollout values on that single step. With multiple steps per group, save the rollout values once before the first update. The population-standard-deviation API used above was checked against [PyTorch 2.15](https://docs.pytorch.org/docs/2.15/generated/torch.std.html) on November 27, 2026.
 
+## Exercise
+
+Section 5.1 says GRPO clips **each token** separately instead of clipping one ratio for the whole answer. This exercise shows why that choice matters.
+
+A correct answer has three tokens and advantage $\hat A=+1$. When it was sampled, the old policy gave its tokens probabilities 0.50, 0.40 and 0.20. After a few updates, the current policy gives them 0.55, 0.44 and 0.22, so every token's ratio is $1.1$. Use $\epsilon=0.2$.
+
+Compute two objectives by hand, then in PyTorch:
+
+1. **Per token (GRPO):** clip each token's ratio, take the minimum with the unclipped term, and average over the three tokens.
+2. **Per answer:** multiply the three ratios into one answer ratio, then clip that.
+
+For each one, predict whether the current log-probabilities still receive a gradient. Allow five minutes on CPU.
+
+<details><summary>Hint</summary>
+
+Is 1.1 inside the interval $[0.8, 1.2]$? Now work out $1.1^3$. Is that inside the interval?
+
+</details>
+
+<details><summary>Stronger hint</summary>
+
+When the clipped term is the smaller one, the objective is the constant $1.2\hat A$. A constant has zero gradient with respect to the weights.
+
+</details>
+
+<details><summary>Solution</summary>
+
+**Per token.** Each ratio is 1.1, inside $[0.8, 1.2]$, so each token's objective is $\min(1.1, 1.1)=1.1$ and the average is $1.1$. All three tokens keep a gradient.
+
+**Per answer.** The answer ratio is $1.1^3=1.331$. It is clipped to 1.2, and $\min(1.331, 1.2)=1.2$. The objective is a constant, so no token gets a gradient. Each token moved only 10%, but the product moved 33%, so clipping stopped the whole answer. Longer answers make this worse: 20 tokens at ratio 1.1 give a product of about 6.7.
+
+```python
+import torch
+
+old = torch.log(torch.tensor([0.50, 0.40, 0.20]))               # (3,), float32, CPU
+current = torch.log(torch.tensor([0.55, 0.44, 0.22])).requires_grad_()
+advantage = 1.0
+
+ratio = (current - old).exp()                                     # (3,)
+per_token = torch.minimum(ratio * advantage, ratio.clamp(0.8, 1.2) * advantage).mean()
+per_token.backward()
+print(per_token.item(), current.grad.tolist())   # 1.1, [0.3667, 0.3667, 0.3667]
+
+current.grad = None
+answer_ratio = (current - old).sum().exp()                        # scalar, 1.331
+per_answer = torch.minimum(answer_ratio * advantage, answer_ratio.clamp(0.8, 1.2) * advantage)
+per_answer.backward()
+print(per_answer.item(), current.grad.tolist())  # 1.2, [0.0, 0.0, 0.0]
+```
+
+Each per-token gradient is $\rho/3 = 1.1/3 \approx 0.3667$: the derivative of $\exp(\log\pi_\theta - \log\pi_{\rm old})$ is the ratio itself, and the mean divides it by three tokens.
+
+</details>
+
+## Debugging exercise
+
+A colleague runs the practice update in a loop for 100 steps. The loss prints `-0.0` every step, `logits.grad` is all zeros, and the probability of 7 stays at one third. The advantages are correct: [+1, −1, +1, −1]. This is their loop body:
+
+```python
+current = logits.log_softmax(dim=-1).gather(1, draws)
+old = current
+ratio = (current - old).exp()
+objective = torch.minimum(ratio * advantages, ratio.clamp(0.8, 1.2) * advantages)
+loss = -objective.mean()
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()
+```
+
+What is wrong, and how do you fix it?
+
+<details><summary>Solution</summary>
+
+`old = current` makes both names point to the same tensor, still attached to the graph. So `current - old` is exactly zero for any weights, the ratio is the constant 1, and its gradient is zero. This is the case from section 5: differentiating through the same log-probability on both sides makes the derivatives cancel. The loss value is not the clue: it prints zero in a correct first step too, because the advantages average to zero.
+
+Fix: compute the old log-probabilities once, at sampling time, with no gradient, and keep them fixed for every update pass on that group:
+
+```python
+with torch.no_grad():
+    old = logits.log_softmax(dim=-1).gather(1, draws)   # once per group
+# then, inside each update step:
+current = logits.log_softmax(dim=-1).gather(1, draws)
+```
+
+If you sample a fresh group every step, `old = current.detach()` is also correct. Check it by printing `logits.grad` after the first `backward()`: it must be nonzero for a group with mixed rewards.
+
+</details>
+
+## Check yourself
+
+<details><summary>PPO uses a critic to get an advantage. What does GRPO use instead, and what does that save?</summary>
+
+The other answers to the same prompt. Their mean reward is the baseline and their standard deviation sets the scale. GRPO needs no critic network, so it saves the critic's weights, gradients, optimizer state and training compute. It pays with more generation, because it samples $G$ answers per prompt.
+
+</details>
+
+<details><summary>A group earns rewards [3, 1, 1, 1]. What are the advantages?</summary>
+
+Mean $\mu = 6/4 = 1.5$. Deviations are $+1.5, -0.5, -0.5, -0.5$. Population variance is $(2.25 + 3 \times 0.25)/4 = 0.75$, so $\sigma \approx 0.866$. Advantages are about $[+1.732, -0.577, -0.577, -0.577]$. They sum to zero: the one strong answer is pushed up as much as the three weaker ones together are pushed down.
+
+</details>
+
+<details><summary>A wrong answer has advantage −1 and its ratio has fallen to 0.7, with ε = 0.2. What does the clipped objective do to it?</summary>
+
+The two terms are $0.7 \times (-1) = -0.7$ and $\operatorname{clip}(0.7) \times (-1) = 0.8 \times (-1) = -0.8$. The minimum is $-0.8$, the clipped term, which is a constant. The answer gets no gradient. It is already 30% less likely than when it was sampled, so clipping stops pushing it down further on this group.
+
+</details>
+
+<details><summary>Why save the old log-probabilities at sampling time instead of computing them again at the start of each update pass?</summary>
+
+The ratio measures how far the policy has moved since the group was sampled. If you recompute the denominator with the current weights before every pass, the ratio is 1 at every pass, clipping never acts, and the safety limit on how far one group can move the policy is gone.
+
+</details>
+
+<details><summary>What is the difference between the old policy and the reference policy?</summary>
+
+The old policy is the policy that sampled this group. It changes with every new group, and it is the denominator of the ratio. The reference policy is a frozen checkpoint, usually the SFT model, that does not change during the run. It is only used for the KL penalty that keeps the policy from drifting too far.
+
+</details>
+
 ## Next
 
 Keep the same verifier and GRPO update, train the arithmetic policy over many fresh groups and track whether verifier-accepted answers become more frequent. [16.2 · RLVR and verifiable rewards](lessons/module-16/lesson-02.md)
