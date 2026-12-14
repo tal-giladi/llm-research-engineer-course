@@ -95,6 +95,27 @@ equivalently $S_t = \alpha_t S_{t-1} + \beta_t\,(v_t - \alpha_t S_{t-1}k_t)\,k_t
 
 We run the same three tokens through all three update rules and watch the state change. The sizes are as small as possible so every number fits in your head.
 
+### 3.0 Reminder: what every symbol means
+
+| Symbol | Name | What it is | Size in this example |
+|:---:|---|---|---|
+| $t$ | step | position of the current token in the sequence ($t = 1, 2, 3$) | a counter |
+| $d_k$ | key dimension | how many numbers are in each key and each query vector | $d_k = 2$ |
+| $d_v$ | value dimension | how many numbers are in each value vector (and each output) | $d_v = 1$ |
+| $k_t$ | key | the "address" token $t$ writes to, a column vector of length $d_k$ | $2 \times 1$ |
+| $v_t$ | value | the content token $t$ wants to store at that address, length $d_v$ | a single number |
+| $q_t$ | query | the address token $t$ reads from, length $d_k$ | $2 \times 1$ |
+| $o_t$ | output | what the read returns, $o_t = S_t\,q_t$, length $d_v$ | a single number |
+| $S_t$ | state | the memory after step $t$, a $d_v \times d_k$ matrix that replaces the whole KV cache | $1 \times 2$ (a row of two numbers) |
+| $S_0$ | initial state | the memory before any token, all zeros | $[\,0,\ 0\,]$ |
+| $k_t^\top$ | transpose | the key turned from a column into a row | $1 \times 2$ |
+| $v_t k_t^\top$ | outer product | column times row: the $d_v \times d_k$ matrix that "stores $v_t$ under $k_t$" | $1 \times 2$ |
+| $e_1,\ e_2$ | unit vectors | $e_1 = (1, 0)$ and $e_2 = (0, 1)$: keys that point at exactly one slot | $2 \times 1$ |
+| $\hat v_t$ | prediction | what the memory currently returns for key $k_t$, $\hat v_t = S_{t-1} k_t$ (the hat means "estimate") | a single number |
+| $\delta_t$ | error ("delta") | target minus prediction, $\delta_t = v_t - \hat v_t$; the delta rule is named after it | a single number |
+| $\alpha_t$ | decay gate | how much of the old state to keep, between 0 and 1 (1 = keep all, 0.5 = keep half) | a single number |
+| $\beta_t$ | write strength | how much of the error to write, between 0 and 1 (1 = full write, 0 = no write) | a single number |
+
 ### 3.1 The setup: a memory with two slots
 
 One head with $d_k = 2$ and $d_v = 1$. Values are single numbers, so the state $S_t$ is a $1 \times 2$ matrix, a row of two numbers:
