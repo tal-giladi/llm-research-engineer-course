@@ -96,7 +96,21 @@ $$
 \nabla \mathcal{L}_{\text{full}} = \sum_{g=1}^{G} \nabla\!\left(\frac{S_g}{N}\right).
 $$
 
-Check: $S_1 = 12$, $S_2 = 0$, $N = 4$, so $\tfrac{12}{4} + \tfrac{0}{4} = 3.0$. ✓ When every $N_g$ is equal to $n$, $N = G\,n$ and $S_g/N = (S_g/n)/G = \mathcal{L}_g / G$ — the plain recipe is just the special case.
+**Check** with the worked example:
+
+$$
+S_1 = 2 + 4 + 6 = 12, \qquad S_2 = 0, \qquad N = 3 + 1 = 4
+$$
+
+$$
+\frac{S_1}{N} + \frac{S_2}{N} = \frac{12}{4} + \frac{0}{4} = 3.0 \quad \checkmark
+$$
+
+**The plain recipe is a special case.** When every micro-batch has the same count $N_g = n$, then $N = G\,n$ and
+
+$$
+\frac{S_g}{N} = \frac{S_g}{G\,n} = \frac{1}{G}\cdot\frac{S_g}{n} = \frac{\mathcal{L}_g}{G}.
+$$
 
 Because $N$ must be known before the first `backward()`, fetch all $G$ micro-batches first and count:
 
