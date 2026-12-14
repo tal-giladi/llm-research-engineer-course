@@ -93,23 +93,103 @@ equivalently $S_t = \alpha_t S_{t-1} + \beta_t\,(v_t - \alpha_t S_{t-1}k_t)\,k_t
 
 ## 3. Numerical example by hand
 
-One head, $d_k = 2$, $d_v = 1$ (values are scalars, so $S_t$ is a $1\times 2$ row). Three tokens:
+We run the same three tokens through all three update rules and watch the state change. The sizes are as small as possible so every number fits in your head.
 
-| $t$ | $k_t$ | $v_t$ | meaning |
-|---|---|---|---|
-| 1 | $(1, 0)$ | 3 | store 3 under address $e_1$ |
-| 2 | $(1, 0)$ | 5 | *update* address $e_1$ to 5 |
-| 3 | $(0, 1)$ | 2 | store 2 under address $e_2$ |
+### 3.1 The setup: a memory with two slots
 
-Read every step with $q_t = (1,0)$, i.e. "what is at $e_1$?". The right answer after step 2 is 5.
+One head with $d_k = 2$ and $d_v = 1$. Values are single numbers, so the state $S_t$ is a $1 \times 2$ matrix, a row of two numbers:
 
-**Linear attention.** $S_1 = 3\,(1,0) = (3, 0)$, $o_1 = 3$. $S_2 = (3,0) + 5\,(1,0) = (8,0)$, $o_2 = 8$. $S_3 = (8,0) + 2\,(0,1) = (8,2)$, $o_3 = 8$. The two writes to the same address **collide** and sum to 8 — neither the old nor the new value.
+$$
+S_t = \begin{bmatrix} a & b \end{bmatrix}
+$$
 
-**Delta rule ($\alpha = \beta = 1$).** $S_1 = 0 + (3 - 0)(1,0) = (3,0)$, $o_1 = 3$.
-Step 2: prediction $S_1 k_2 = 3$, error $5 - 3 = 2$, $S_2 = (3,0) + 2\,(1,0) = (5,0)$, $o_2 = 5$.
-Step 3: prediction $S_2 k_3 = 0$, error $2$, $S_3 = (5,0) + 2\,(0,1) = (5,2)$, $o_3 = 5$. The address was **overwritten**, and the orthogonal write did not disturb it. Reading $q=(0,1)$ from $S_3$ gives 2.
+Think of $a$ and $b$ as two memory **slots**. The keys we use are the two unit vectors $e_1 = \begin{bmatrix} 1 & 0 \end{bmatrix}^\top$ and $e_2 = \begin{bmatrix} 0 & 1 \end{bmatrix}^\top$, so each key points at exactly one slot:
 
-**Gated delta rule** with $\alpha_2 = 0.5$, $\beta_2 = 0.5$ at step 2 (others 1). Forget: $0.5\,(3,0) = (1.5, 0)$. Prediction $1.5$, error $5 - 1.5 = 3.5$, correction $0.5 \times 3.5 = 1.75$. $S_2 = (3.25, 0)$, $o_2 = 3.25$: half-forgotten old value plus a half-strength write. The gates are *learned*, so the model chooses per token how much to forget and how hard to write.
+- **Writing** $v$ under key $e_1$ adds the outer product $v\,e_1^\top = \begin{bmatrix} v & 0 \end{bmatrix}$, which changes only slot $a$. Under $e_2$ it adds $\begin{bmatrix} 0 & v \end{bmatrix}$, which changes only slot $b$.
+- **Reading** with query $q = e_1$ gives $S\,q = a \cdot 1 + b \cdot 0 = a$: the content of slot $a$. Reading with $e_2$ gives $b$.
+
+The three tokens:
+
+| Step $t$ | Key $k_t$ | Value $v_t$ | What the token means |
+|:---:|:---:|:---:|---|
+| 1 | $e_1$ | $3$ | store $3$ in slot $a$ |
+| 2 | $e_1$ | $5$ | *change* slot $a$ to $5$ |
+| 3 | $e_2$ | $2$ | store $2$ in slot $b$ |
+
+After every step we read with $q_t = e_1$, which asks "what is in slot $a$?". The correct answer is $3$ after step 1 and $5$ after steps 2 and 3. Everything starts empty: $S_0 = \begin{bmatrix} 0 & 0 \end{bmatrix}$.
+
+### 3.2 Linear attention: writes add up
+
+The rule is $S_t = S_{t-1} + v_t k_t^\top$: add the new value to its slot, never remove anything.
+
+$$
+\begin{aligned}
+S_1 &= \begin{bmatrix} 0 & 0 \end{bmatrix} + 3 \begin{bmatrix} 1 & 0 \end{bmatrix} = \begin{bmatrix} 3 & 0 \end{bmatrix}, & o_1 &= 3 \\[4pt]
+S_2 &= \begin{bmatrix} 3 & 0 \end{bmatrix} + 5 \begin{bmatrix} 1 & 0 \end{bmatrix} = \begin{bmatrix} 8 & 0 \end{bmatrix}, & o_2 &= 8 \\[4pt]
+S_3 &= \begin{bmatrix} 8 & 0 \end{bmatrix} + 2 \begin{bmatrix} 0 & 1 \end{bmatrix} = \begin{bmatrix} 8 & 2 \end{bmatrix}, & o_3 &= 8
+\end{aligned}
+$$
+
+Step 2 is the problem. The old value $3$ was not replaced; the new value $5$ was added on top of it, so slot $a$ holds $3 + 5 = 8$. The two writes to the same key **collide**, and the read returns $8$, which is neither the old value nor the new one. Linear attention has no way to update a fact, only to pile more on.
+
+### 3.3 Delta rule ($\alpha_t = \beta_t = 1$): write only the difference
+
+The delta rule does three things each step:
+
+1. **Predict**: ask the memory what key $k_t$ currently returns, $\hat v_t = S_{t-1} k_t$.
+2. **Error**: compare with the value we want to store, $\delta_t = v_t - \hat v_t$.
+3. **Correct**: write only the error, $S_t = S_{t-1} + \beta_t\,\delta_t\,k_t^\top$.
+
+With $\beta_t = 1$ the slot ends up holding exactly $v_t$, whatever it held before.
+
+| Step $t$ | Old state $S_{t-1}$ | Prediction $\hat v_t$ | Error $\delta_t$ | Write $\delta_t k_t^\top$ | New state $S_t$ | Read $o_t$ |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 1 | $[\,0,\ 0\,]$ | $0$ | $3 - 0 = 3$ | $[\,3,\ 0\,]$ | $[\,3,\ 0\,]$ | $3$ |
+| 2 | $[\,3,\ 0\,]$ | $3$ | $5 - 3 = 2$ | $[\,2,\ 0\,]$ | $[\,5,\ 0\,]$ | $\mathbf{5}$ |
+| 3 | $[\,5,\ 0\,]$ | $0$ | $2 - 0 = 2$ | $[\,0,\ 2\,]$ | $[\,5,\ 2\,]$ | $5$ |
+
+Step 2 written out:
+
+$$
+\begin{aligned}
+\hat v_2 &= S_1 k_2 = \begin{bmatrix} 3 & 0 \end{bmatrix} \begin{bmatrix} 1 \\ 0 \end{bmatrix} = 3 && \text{(the memory says slot } a \text{ holds 3)} \\[4pt]
+\delta_2 &= v_2 - \hat v_2 = 5 - 3 = 2 && \text{(it should hold 5: off by 2)} \\[4pt]
+S_2 &= S_1 + \delta_2\, k_2^\top = \begin{bmatrix} 3 & 0 \end{bmatrix} + 2 \begin{bmatrix} 1 & 0 \end{bmatrix} = \begin{bmatrix} 5 & 0 \end{bmatrix} && \text{(slot } a \text{ now holds 5)}
+\end{aligned}
+$$
+
+The memory added $2$, not $5$, so the old value was **overwritten** instead of summed. At step 3 the key $e_2$ points at the other slot, the prediction there is $0$, and the write touches only slot $b$: slot $a$ still reads $5$. Reading with $q = e_2$ from $S_3$ gives $2$, so both facts are stored correctly.
+
+### 3.4 Gated delta rule: forget a little, then write a little
+
+Now let the gates take values other than 1 at step 2: $\alpha_2 = 0.5$ (forget half of the old state) and $\beta_2 = 0.5$ (write at half strength). Steps 1 and 3 keep $\alpha_t = \beta_t = 1$, so step 1 is the same as before and $S_1 = \begin{bmatrix} 3 & 0 \end{bmatrix}$.
+
+Step 2 follows the order in the formula $S_t = \alpha_t S_{t-1} + \beta_t\,(v_t - \alpha_t S_{t-1}k_t)\,k_t^\top$: forget first, then predict from the forgotten state, then write.
+
+$$
+\begin{aligned}
+\text{forget:} \quad & \alpha_2 S_1 = 0.5 \begin{bmatrix} 3 & 0 \end{bmatrix} = \begin{bmatrix} 1.5 & 0 \end{bmatrix} \\[4pt]
+\text{predict:} \quad & \hat v_2 = \begin{bmatrix} 1.5 & 0 \end{bmatrix} \begin{bmatrix} 1 \\ 0 \end{bmatrix} = 1.5 \\[4pt]
+\text{error:} \quad & \delta_2 = 5 - 1.5 = 3.5 \\[4pt]
+\text{scaled write:} \quad & \beta_2\,\delta_2 = 0.5 \times 3.5 = 1.75 \\[4pt]
+\text{new state:} \quad & S_2 = \begin{bmatrix} 1.5 & 0 \end{bmatrix} + 1.75 \begin{bmatrix} 1 & 0 \end{bmatrix} = \begin{bmatrix} 3.25 & 0 \end{bmatrix}, \qquad o_2 = 3.25
+\end{aligned}
+$$
+
+Slot $a$ holds $3.25$: the half-forgotten old value $1.5$ plus a half-strength step toward the new value. With $\beta_2 = 0.5$ the memory moves only halfway from what it predicted ($1.5$) to the target ($5$): $1.5 + 0.5 \times (5 - 1.5) = 3.25$. Step 3 ($\alpha_3 = \beta_3 = 1$) predicts $0$ for slot $b$, writes $2$ there, and gives $S_3 = \begin{bmatrix} 3.25 & 2 \end{bmatrix}$, $o_3 = 3.25$.
+
+In a trained model the gates are not fixed numbers: small linear layers compute $\alpha_t$ and $\beta_t$ from each token, so the model decides per token how much to forget and how hard to write.
+
+### 3.5 The three rules side by side
+
+What each rule returns when asked "what is in slot $a$?":
+
+| Rule | $o_1$ | $o_2$ | $o_3$ | What happened at step 2 |
+|---|:---:|:---:|:---:|---|
+| Correct answer | $3$ | $5$ | $5$ | |
+| Linear attention | $3$ | $8$ | $8$ | old and new value added together |
+| Delta rule ($\alpha = \beta = 1$) | $3$ | $5$ | $5$ | old value replaced by the new one |
+| Gated delta rule ($\alpha_2 = \beta_2 = 0.5$) | $3$ | $3.25$ | $3.25$ | half forgotten, then half written |
 
 These exact numbers are asserted in `test_gated_deltanet.py::test_hand_worked_example_from_lesson`.
 
@@ -235,7 +315,7 @@ Output on CPU (PyTorch 2.x; the digits may differ slightly by version):
 | 64 | 3.61 | 1.39 | 3.85 | 0.19 |
 | 256 | 15.59 | 1.98 | 15.43 | 0.25 |
 
-**Expected observations.** Linear attention's error grows roughly like $N/d$: every stored pair adds cross-talk to every read, and nothing is ever removed, so after 256 writes a read is far worse than guessing 0 (MSE 1). The delta rule's error over *all* pairs stays bounded (old pairs are gradually overwritten — this is the fixed-memory limit of a $1	imes 16$ state), while the *most recent* writes stay readable (≈0.2) no matter how many came before. That recency is what the learned gates $\alpha_t,\beta_t$ then shape, and what the full-attention layers of a hybrid compensate for.
+**Expected observations.** Linear attention's error grows roughly like $N/d$: every stored pair adds cross-talk to every read, and nothing is ever removed, so after 256 writes a read is far worse than guessing 0 (MSE 1). The delta rule's error over *all* pairs stays bounded (old pairs are gradually overwritten — this is the fixed-memory limit of a $1 \times 16$ state), while the *most recent* writes stay readable (≈0.2) no matter how many came before. That recency is what the learned gates $\alpha_t,\beta_t$ then shape, and what the full-attention layers of a hybrid compensate for.
 
 ## Common mistakes
 
