@@ -364,7 +364,44 @@ Count the layers of each type first, then write both memories with the formulas 
 
 <details><summary>Solution</summary>
 
-KV $= 65{,}536\,T$ bytes. States $= 48 \cdot 16 \cdot 16{,}384 \cdot 4 = 50{,}331{,}648$ bytes (≈ 50 MB). Equal at $T = 50{,}331{,}648 / 65{,}536 = 768$ tokens. Beyond a few thousand tokens the full layers dominate. Check: `hybrid_decode_cache_bytes(hybrid_layer_pattern(64, 3), 768, 8, 128, 16, 128, 128)` is exactly twice `kv_cache_bytes(16, 8, 128, 768)`.
+The idea: one kind of memory grows with every token, the other is a fixed size. We compute both and find the $T$ where the growing one catches up.
+
+**Step 1: count the layers.** A 3:1 pattern repeats a block of 4 layers: 3 linear, then 1 full. 64 layers make $64 / 4 = 16$ blocks, so there are $16 \times 3 = 48$ linear layers and $16 \times 1 = 16$ full layers.
+
+**Step 2: memory of the full layers (grows with $T$).** For every token, each full layer stores one key and one value for each KV head. bf16 takes 2 bytes per number.
+
+| Factor | Value | Why |
+|---|---|---|
+| key and value | 2 | both are cached |
+| full layers | 16 | from step 1 |
+| KV heads $g$ | 8 | per layer |
+| head size $d_h$ | 128 | numbers in one key or one value |
+| bytes per number | 2 | bf16 |
+
+$$2 \cdot 16 \cdot 8 \cdot 128 \cdot 2 = 65{,}536 \text{ bytes per token}$$
+
+So after $T$ tokens the KV cache is $65{,}536\,T$ bytes: each new token adds 64 KiB.
+
+**Step 3: memory of the linear layers (fixed).** Each head keeps one state matrix $S$ of size $d_v \times d_k = 128 \times 128 = 16{,}384$ numbers. Every new token updates this matrix in place, so $T$ does not appear. fp32 takes 4 bytes per number.
+
+$$48 \text{ layers} \cdot 16 \text{ heads} \cdot 16{,}384 \text{ numbers} \cdot 4 \text{ bytes} = 50{,}331{,}648 \text{ bytes} \approx 50.3 \text{ MB}$$
+
+**Step 4: set them equal and solve for $T$.**
+
+$$65{,}536\,T = 50{,}331{,}648 \quad\Rightarrow\quad T = \frac{50{,}331{,}648}{65{,}536} = 768 \text{ tokens}$$
+
+**What the answer means.** Below 768 tokens, most of the memory is the fixed states. Above it, most is the KV cache, even though only 16 of the 64 layers have one. The last two columns compare with a model where all 64 layers are full attention (a KV cache 4 times larger than that of the 16 full layers):
+
+| $T$ | KV cache, 16 full layers | States, 48 linear layers | Hybrid total | All 64 layers full | Saving |
+|---|---|---|---|---|---|
+| 256 | 16.8 MB | 50.3 MB | 67.1 MB | 67.1 MB | 1.0× |
+| **768** | **50.3 MB** | **50.3 MB** | **100.7 MB** | **201.3 MB** | **2.0×** |
+| 4,096 | 268.4 MB | 50.3 MB | 318.8 MB | 1,073.7 MB | 3.4× |
+| 262,144 | 17,179.9 MB | 50.3 MB | 17,230.2 MB | 68,719.5 MB | 4.0× |
+
+At 256 tokens the hybrid saves no memory at all. At long context the states become negligible and the saving approaches 4×, because only one layer in four still has a cache.
+
+**Check it in code.** At $T = 768$ the two parts are equal, so the hybrid total must be exactly twice the KV cache alone: `hybrid_decode_cache_bytes(hybrid_layer_pattern(64, 3), 768, 8, 128, 16, 128, 128)` returns 100,663,296, and `kv_cache_bytes(16, 8, 128, 768)` returns 50,331,648.
 
 </details>
 
