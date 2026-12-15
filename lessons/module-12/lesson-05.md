@@ -258,7 +258,20 @@ y = layer(x)                                   # (B, T, C) -> (B, T, C), like Gr
 y_t, state = layer.forward_with_state(x_t, state)  # decode: feed one token, carry a (B, H, d, d) state
 ```
 
-`hybrid_layer_pattern(n_layer, 3)` returns the layer types of a 3:1 stack, and `hybrid_decode_cache_bytes` adds the KV cache of the `'full'` layers to the states of the `'linear'` ones.
+**How the two layer types are mixed.** The mixing is over **layers**, not over heads: three layers in a row use linear attention, the fourth uses full attention, and inside one layer all heads are the same type and run in parallel. Simplified forward pass (norms left out):
+
+```python
+for i, layer in enumerate(layers):           # x: (B, T, C) all the way through
+    if (i + 1) % 4 == 0:
+        x = x + layer.full_attention(x)      # every 4th layer: all its heads are full attention
+    else:
+        x = x + layer.gated_deltanet(x)      # the other three: all their heads are linear
+    x = x + layer.mlp(x)
+```
+
+Does the full layer receive data that the three linear layers already lost? No: what is lossy is each linear layer's *state* $S$, its summary of the past. The token vectors themselves are kept, because every layer only adds to `x` (the residual connection). So the fourth layer still computes a key and a value for every past token's own vector, and token 1,000 can look directly at token 5.
+
+In the module's code, `hybrid_layer_pattern(n_layer, 3)` returns the layer types of a 3:1 stack, and `hybrid_decode_cache_bytes` adds the KV cache of the `'full'` layers to the states of the `'linear'` ones.
 
 **Unit tests** (`code/tests/test_gated_deltanet.py`): recurrent linear attention equals the quadratic form with and without decay (float64, `1e-10`); the hand example above; write-then-read returns $v$ exactly; $\beta=0$ never writes; running on a split sequence with the carried state equals running on the whole sequence; the layer is causal; token-by-token decode reproduces the full forward; and the memory arithmetic below.
 
