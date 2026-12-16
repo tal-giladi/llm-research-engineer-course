@@ -95,7 +95,7 @@ Cost works against you. One outside estimate puts a full pass over the 66 tasks 
 ## Lab
 
 > [!NOTE]
-> Needs Docker, about 10 GB of free disk and the model server from [21.2](lesson-02.md). Step 1 was run on 2026-12-16 with Harbor 0.28.0.
+> Needs Docker, about 10 GB of free disk and the model server from [21.2](lesson-02.md). Checked on 2026-12-16 with Harbor 0.28.0.
 
 ### 1. Install Harbor and check one task with its reference solution
 
@@ -130,8 +130,12 @@ Write down your prediction first. Then look at the result and the log:
 harbor view jobs
 ```
 
-> [!NOTE]
-> We didn't finish a model run for this step: on a laptop CPU it took too long. Expect a 2B model to score 0 here, because these tasks defeat most large models too. The log is the interesting part. With a GPU or a hosted open model, use the same command with another `api_base` and model name.
+<details><summary>Our result</summary>
+
+With `max_turns=5`, on a rented CPU machine, the attempt took about 4 minutes. Result: 1 trial, 0 exceptions, mean **0.000**.
+
+A 0 is the expected result for a 2B model, because these tasks defeat most large models too. "0 exceptions" matters: the agent ran and failed the tests, and the setup didn't crash. Now the log is the interesting part.
+</details>
 
 ### 3. Name the failure
 

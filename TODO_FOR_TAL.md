@@ -83,3 +83,11 @@ GitHub → repo Settings → Pages → Source: "Deploy from a branch", branch `m
 - `read` / `complete` still work and record pass 1 if the lesson has none.
 
 - 2026-12-14: Lesson 16.1 got Exercise, Debugging exercise and Check yourself sections at your request. Note: tals-academy new-course-instructions.md (section 1) forbids open <details> Q&A in markdown; Check yourself is ungraded self-check, kept as in other lessons since you asked in chat.
+
+## Module 21 · final evaluation (2026-12-16)
+
+- All labs ran end to end on an online Linux machine (GitHub Actions, CPU): `.github/workflows/module-21-labs.yml`, started by hand. It uses small limits, so it checks the commands, not the scores.
+- Not run: the GPU path of `code/scripts/serve_model.sh`, the vLLM command in 21.2, and the optional AutomationBench (21.5) and IFBench (21.3) steps. The GPU path needs one run on a rented GPU machine.
+- HLE and HLE-Diamond need your own Hugging Face login and acceptance of their terms. The lessons explain them and do not run them.
+- The parallelism simulations moved from 21.x to 22.x, so the Academy import will see renamed lesson ids.
+- `progress/progress.json` was left alone. If it holds progress on the old 21.x simulation lessons, it now points at the new 21.x lessons.

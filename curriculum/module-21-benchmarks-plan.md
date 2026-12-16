@@ -1,6 +1,6 @@
 # Plan: new module 21, "Final evaluation: the benchmarks that still matter"
 
-Status: **waiting for Tal's OK**. Nothing has been moved or written yet. Researched 2026-12-16.
+**Status:** done on 2026-12-16.
 
 ## The result
 
