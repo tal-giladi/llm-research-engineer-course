@@ -1,0 +1,10 @@
+{
+  "model": "qwen3.5-2b",
+  "passed": 0,
+  "attempts": 10,
+  "partial": 0.6,
+  "missed": {
+    "lamp refunded once, in full": 10,
+    "chair not refunded": 2
+  }
+}

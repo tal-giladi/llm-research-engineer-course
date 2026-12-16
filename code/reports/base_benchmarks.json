@@ -1,0 +1,52 @@
+{
+  "capstone": [
+    {
+      "task": "hellaswag",
+      "metric": "acc_norm",
+      "score": 0.26,
+      "low": 0.20413736892786316,
+      "high": 0.32490871391293097,
+      "n": 200,
+      "n_total": 10042,
+      "chance": 0.25,
+      "harness": "lm-eval 0.4.13",
+      "truncated": 0.9993746091307066
+    },
+    {
+      "task": "arc_easy",
+      "metric": "acc_norm",
+      "score": 0.225,
+      "low": 0.17262283786915622,
+      "high": 0.28774246538592035,
+      "n": 200,
+      "n_total": 2376,
+      "chance": 0.25,
+      "harness": "lm-eval 0.4.13",
+      "truncated": 0.9993746091307066
+    }
+  ],
+  "HuggingFaceTB/SmolLM2-135M": [
+    {
+      "task": "hellaswag",
+      "metric": "acc_norm",
+      "score": 0.47,
+      "low": 0.4020463337087108,
+      "high": 0.5390844266463886,
+      "n": 200,
+      "n_total": 10042,
+      "chance": 0.25,
+      "harness": "lm-eval 0.4.13"
+    },
+    {
+      "task": "arc_easy",
+      "metric": "acc_norm",
+      "score": 0.565,
+      "low": 0.4957060908195922,
+      "high": 0.631843928411026,
+      "n": 200,
+      "n_total": 2376,
+      "chance": 0.25,
+      "harness": "lm-eval 0.4.13"
+    }
+  ]
+}

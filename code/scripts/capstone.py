@@ -33,6 +33,7 @@ any of them.
 
 from __future__ import annotations
 
+import argparse
 import time
 from dataclasses import dataclass, field
 from datetime import date
@@ -57,6 +58,7 @@ from llmre.training.loop import TrainConfig, evaluate, train
 _CODE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_PATH = _CODE_DIR / "configs" / "capstone.yaml"
 DEFAULT_REPORT_PATH = _CODE_DIR / "reports" / "capstone_report.md"
+DEFAULT_MODEL_PATH = _CODE_DIR / "checkpoints" / "capstone.pt"
 
 
 # --------------------------------------------------------------------------- #
@@ -478,6 +480,7 @@ def run_capstone(
     cfg: CapstoneConfig | None = None,
     verbose: bool = True,
     write_report_to: str | Path | None = None,
+    save_model_to: str | Path | None = None,
 ) -> dict:
     """Run the whole tiny pipeline and return a dict of every stage's metrics.
 
@@ -485,6 +488,8 @@ def run_capstone(
         cfg: a :class:`CapstoneConfig`; defaults to the built-in defaults.
         verbose: print the one-line-per-stage report to stdout.
         write_report_to: if given, write the filled-in experiment report there.
+        save_model_to: if given, save the trained GPT and its tokenizer there, so
+            module 21 can evaluate it.
 
     Returns:
         A results dict with keys ``vocab_size``, ``n_params``, ``pretrain``,
@@ -523,12 +528,29 @@ def run_capstone(
         write_report(cfg, results, write_report_to)
         _log(verbose, f"[report] wrote experiment report to {write_report_to}")
 
+    if save_model_to is not None:
+        from llmre.evaluation.lm_eval_adapter import save_model
+
+        save_model(save_model_to, model, tok)
+        _log(verbose, f"[save] wrote model and tokenizer to {save_model_to}")
+
     _log(verbose, f"[done] full pipeline ran in {runtime:.1f} s on CPU")
     return results
 
 
 def main() -> None:
     """CLI entry point: load the yaml config, run, and write the report."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--save",
+        nargs="?",
+        const=DEFAULT_MODEL_PATH,
+        default=None,
+        metavar="PATH",
+        help=f"save the trained model for module 21 (default path: {DEFAULT_MODEL_PATH})",
+    )
+    args = parser.parse_args()
+
     if DEFAULT_CONFIG_PATH.exists():
         cfg = CapstoneConfig.from_yaml(DEFAULT_CONFIG_PATH)
         print(f"[config] loaded {DEFAULT_CONFIG_PATH}")
@@ -539,7 +561,8 @@ def main() -> None:
     print("=" * 70)
     print("Mini Frontier LLM - capstone end-to-end pipeline (CPU)")
     print("=" * 70)
-    run_capstone(cfg, verbose=True, write_report_to=DEFAULT_REPORT_PATH)
+    run_capstone(cfg, verbose=True, write_report_to=DEFAULT_REPORT_PATH,
+                 save_model_to=args.save)
 
 
 if __name__ == "__main__":

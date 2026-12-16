@@ -28,6 +28,14 @@ extras = [
     "matplotlib",
 ]
 
+# Module 21 only: the public benchmark tools. Versions are the ones the lessons were run with.
+eval = [
+    "lm-eval[hf]==0.4.13",
+    "inspect-ai==0.3.297",
+    "inspect-evals==0.30.0",
+    "openai>=3.0",
+]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
