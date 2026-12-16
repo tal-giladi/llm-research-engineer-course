@@ -72,7 +72,7 @@ Run both on the **same tasks** and subtract task by task. Both models find the h
 | Chance level | 26% sounds better than "guessing" |
 | Cost | Others need to know what the score costs |
 
-Cost is not a detail. ARC Prize lists $26,098 for the standard-harness run of GPT-6 Astra on ARC-AGI-3. Plan the subset and the number of attempts before you start.
+Cost is not a detail. ARC Prize lists 26,098 dollars for the standard-harness run of GPT-6 Astra on ARC-AGI-3. Plan the subset and the number of attempts before you start.
 
 ### Decide before you look
 

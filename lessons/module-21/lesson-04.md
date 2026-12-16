@@ -90,7 +90,7 @@ $$\sqrt{0.5 \cdot 0.5 / 66} \approx 0.062$$
 
 For the difference of two separate runs it is $\sqrt 2 \cdot 0.062 \approx 0.087$. The gap of 0.08 is smaller than one standard error, so it proves nothing. That is why official boards run 3 to 5 attempts per task, and why both models must run the same tasks (21.6).
 
-Cost works against you. One outside estimate puts a full pass over the 66 tasks at about **$865** for a frontier model, so five attempts cost over $4,000. Your own model costs only the GPU rent. Run a few tasks and call the result a *subset*.
+Cost works against you. One outside estimate puts a full pass over the 66 tasks at about **865 dollars** for a frontier model, so five attempts cost over 4,000 dollars. Your own model costs only the GPU rent. Run a few tasks and call the result a *subset*.
 
 ## Lab
 

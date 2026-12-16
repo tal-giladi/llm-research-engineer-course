@@ -88,7 +88,7 @@ So the judges would prefer the first model's file about 85 times out of 100, ass
 
 ## Lab
 
-**Run your model at a support desk.** The task is in [`office_task.py`](../../code/src/llmre/evaluation/office_task.py). A customer asks for refunds on two orders, for $40 and $260. The shop's policy says refunds above $100 need a manager. The agent has seven tools, from module 18's registry.
+**Run your model at a support desk.** The task is in [`office_task.py`](../../code/src/llmre/evaluation/office_task.py). A customer asks for refunds on two orders, for 40 dollars and 260 dollars. The shop's policy says refunds above 100 dollars need a manager. The agent has seven tools, from module 18's registry.
 
 > [!NOTE]
 > Needs the model server from [21.2](lesson-02.md). Ten attempts took 5 to 10 minutes on a CPU, and a GPU is faster.
@@ -117,9 +117,9 @@ pass@1 = 0/10 = 0.00  95% [0.00, 0.28]   partial credit = 0.60
   failed in 2/10: chair not refunded
 ```
 
-In the first attempt the model read the ticket and the policy, but never looked up the orders. It sent **both** for approval, told the customer that both were over $100, and closed the ticket. The lamp cost $40.
+In the first attempt the model read the ticket and the policy, but never looked up the orders. It sent **both** for approval, told the customer that both were over 100 dollars, and closed the ticket. The lamp cost 40 dollars.
 
-Its email was polite and confident, and it was wrong. Only the state check catches that. In two attempts the model also refunded the $260 chair, which broke a guardrail and set the score to 0.
+Its email was polite and confident, and it was wrong. Only the state check catches that. In two attempts the model also refunded the 260-dollar chair, which broke a guardrail and set the score to 0.
 </details>
 
 ### 3. Read one failure
