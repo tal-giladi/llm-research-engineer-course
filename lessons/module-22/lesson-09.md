@@ -1,9 +1,9 @@
 ---
-id: "21.9"
-module: 21
+id: "22.9"
+module: 22
 minutes: 5
 practice_minutes: 60
-prerequisites: ["07.4", "08.6", "08.7", "08.8", "09.3", "21.1", "21.2", "21.3", "21.4", "21.5", "21.6", "21.7", "21.8"]
+prerequisites: ["07.4", "08.6", "08.7", "08.8", "09.3", "22.1", "22.2", "22.3", "22.4", "22.5", "22.6", "22.7", "22.8"]
 objectives:
   - Plan a training run end to end, from cluster and model to a layout that fits, its step time, MFU, wall time and cost.
   - Use the layout search, and explain why the winning layout wins.
@@ -21,12 +21,12 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.9 · Practice: the cluster planner
+# 22.9 · Practice: the cluster planner
 
 These drills put every axis together, the way a production run is planned: pick the cluster, the model and the workload, then decide every parallelism, memory, precision, overlap and reliability setting together. They cover both training and inference.
 
 <div class="prereq">
-<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-03">09.3</a> §6 "Putting the axes together", <a href="#/lessons/module-07/lesson-04">07.4 · Throughput, FLOPs, MFU, memory accounting</a>, <a href="#/lessons/module-08/lesson-06">08.6 · Inference serving</a>, <a href="#/lessons/module-08/lesson-07">08.7 · Speculative decoding</a>, <a href="#/lessons/module-08/lesson-08">08.8 · Quantization</a>, and 21.1–21.8.</p>
+<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-03">09.3</a> §6 "Putting the axes together", <a href="#/lessons/module-07/lesson-04">07.4 · Throughput, FLOPs, MFU, memory accounting</a>, <a href="#/lessons/module-08/lesson-06">08.6 · Inference serving</a>, <a href="#/lessons/module-08/lesson-07">08.7 · Speculative decoding</a>, <a href="#/lessons/module-08/lesson-08">08.8 · Quantization</a>, and 22.1–22.8.</p>
 <p><strong>You will practice:</strong> making the full set of layout decisions a production run needs, and checking each one against the cost it adds.</p>
 </div>
 
@@ -88,7 +88,7 @@ Back on drill 2 with full recompute, read the reliability block. Then set the fa
 
 <details><summary>Answer</summary>
 
-At 16k GPUs the cluster fails every few hours. The planner multiplies tokens/s by goodput to get wall time, so the same layout costs millions of dollars more when goodput drops. Training throughput and reliability decisions add up in the same total, which is why [21.8](lesson-08.md) belongs in the plan.
+At 16k GPUs the cluster fails every few hours. The planner multiplies tokens/s by goodput to get wall time, so the same layout costs millions of dollars more when goodput drops. Training throughput and reliability decisions add up in the same total, which is why [22.8](lesson-08.md) belongs in the plan.
 </details>
 
 ## Inference drills

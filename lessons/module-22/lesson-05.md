@@ -1,9 +1,9 @@
 ---
-id: "21.5"
-module: 21
+id: "22.5"
+module: 22
 minutes: 5
 practice_minutes: 25
-prerequisites: ["08.4", "09.3", "21.3"]
+prerequisites: ["08.4", "09.3", "22.3"]
 objectives:
   - Show with numbers why causal context parallelism needs zigzag chunks.
   - Decide whether the K/V ring hides under attention compute, and when it stops hiding.
@@ -19,12 +19,12 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.5 · Practice: context parallelism
+# 22.5 · Practice: context parallelism
 
 These drills cover ring attention across GPUs: load balance under a causal mask, the ring against the attention compute, and when Ulysses is the alternative.
 
 <div class="prereq">
-<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-03">09.3 · Tensor / pipeline / expert parallelism</a> §4 (ring attention, online-softmax merge, zigzag), <a href="#/lessons/module-08/lesson-04">08.4 · FlashAttention</a>, <a href="#/lessons/module-21/lesson-03">21.3</a>.</p>
+<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-03">09.3 · Tensor / pipeline / expert parallelism</a> §4 (ring attention, online-softmax merge, zigzag), <a href="#/lessons/module-08/lesson-04">08.4 · FlashAttention</a>, <a href="#/lessons/module-22/lesson-03">22.3</a>.</p>
 <p><strong>You will practice:</strong> the 09.3 mistakes "splitting a causal sequence into plain contiguous chunks" and "confusing sequence and context parallelism".</p>
 </div>
 
@@ -81,4 +81,4 @@ Sequence parallelism, already on inside TP here, only splits norms and dropout a
 
 ## Next
 
-[21.6 · Practice: expert parallelism](lesson-06.md)
+[22.6 · Practice: expert parallelism](lesson-06.md)

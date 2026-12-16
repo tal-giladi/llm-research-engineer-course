@@ -1,4 +1,4 @@
-// Hardware and model presets for the module-21 simulations.
+// Hardware and model presets for the module-22 simulations.
 // Every number is DENSE (no 2:4 sparsity). Bandwidths are per GPU, per direction.
 // Sources and the date they were checked are in SOURCES at the bottom.
 

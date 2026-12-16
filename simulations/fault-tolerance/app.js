@@ -1,4 +1,4 @@
-// 21.8 Failures and checkpointing: MTBF at scale, Young/Daly interval, and a Monte Carlo run.
+// 22.8 Failures and checkpointing: MTBF at scale, Young/Daly interval, and a Monte Carlo run.
 import { el, fmt, controls, stats, lineChart, gantt, section, shell, messages } from '../common/ui.js';
 import { MODEL_DEFAULTS, modelFields, modelFromState, presetAware, initState } from '../common/fields.js';
 import { reliability, modelStats, LLAMA3_FAILURES_PER_GPU_HOUR, GB } from '../common/engine.js';

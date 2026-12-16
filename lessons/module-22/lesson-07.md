@@ -1,9 +1,9 @@
 ---
-id: "21.7"
-module: 21
+id: "22.7"
+module: 22
 minutes: 5
 practice_minutes: 30
-prerequisites: ["09.1", "09.2", "09.4", "21.2"]
+prerequisites: ["09.1", "09.2", "09.4", "22.2"]
 objectives:
   - Read a compute/communication timeline and find exposed communication.
   - Predict which overlap (DDP buckets, FSDP prefetch, TP GEMM overlap) removes which stall.
@@ -19,12 +19,12 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.7 · Practice: overlap
+# 22.7 · Practice: overlap
 
 These drills show one training step on one GPU as three lanes: compute, NVLink, network. Red on the compute lane is time the GPU stands still waiting for a collective.
 
 <div class="prereq">
-<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-01">09.1 · DDP buckets</a>, <a href="#/lessons/module-09/lesson-02">09.2 · FSDP all-gather and reduce-scatter</a>, <a href="#/lessons/module-09/lesson-04">09.4 · no_sync</a>, <a href="#/lessons/module-21/lesson-02">21.2</a>.</p>
+<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-01">09.1 · DDP buckets</a>, <a href="#/lessons/module-09/lesson-02">09.2 · FSDP all-gather and reduce-scatter</a>, <a href="#/lessons/module-09/lesson-04">09.4 · no_sync</a>, <a href="#/lessons/module-22/lesson-02">22.2</a>.</p>
 <p><strong>You will practice:</strong> the 09.3 §6 rule "overlap every transfer with compute", and seeing when overlap cannot help.</p>
 </div>
 
@@ -85,4 +85,4 @@ Without it, every layer pass stops for its all-reduce, and the NVLink lane shows
 
 ## Next
 
-[21.8 · Practice: failures and checkpointing](lesson-08.md)
+[22.8 · Practice: failures and checkpointing](lesson-08.md)

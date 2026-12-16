@@ -1,6 +1,6 @@
 ---
-id: "21.1"
-module: 21
+id: "22.1"
+module: 22
 minutes: 5
 practice_minutes: 30
 prerequisites: ["09.1", "09.2", "09.3"]
@@ -17,14 +17,14 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.1 · Practice: collectives
+# 22.1 · Practice: collectives
 
 This page only gives you hands-on drills for material you already learned. It does not teach the material again. Each drill sets up a scenario in the simulation and asks you to predict the result before you look, then shows the answer.
 
 <div class="prereq">
 <p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-01">09.1 · Data parallelism, all-reduce, DDP</a> (ring all-reduce), <a href="#/lessons/module-09/lesson-02">09.2 · ZeRO & FSDP</a> (all-gather, reduce-scatter), <a href="#/lessons/module-09/lesson-03">09.3 · Tensor / pipeline / expert parallelism</a> §5 (all-to-all).</p>
 <p><strong>You will practice:</strong> estimating collective time from the α–β model and the NCCL bus-bandwidth factors, and deciding which link a group runs over.</p>
-<p><strong>About module 21:</strong> every simulation is an <em>educational model</em>: first-order formulas with editable inputs (GPU specs, link efficiency, latency). Hardware presets were checked against vendor pages on 2026-12-06; replace them with your cluster's measured numbers when you have them.</p>
+<p><strong>About module 22:</strong> every simulation is an <em>educational model</em>: first-order formulas with editable inputs (GPU specs, link efficiency, latency). Hardware presets were checked against vendor pages on 2026-12-06; replace them with your cluster's measured numbers when you have them.</p>
 </div>
 
 [Simulation: Collectives — ring, tree and hierarchical cost](../../simulations/collectives/index.html)
@@ -63,7 +63,7 @@ Read the "latency share" stat, then pick "All-reduce (tree)".
 
 <details><summary>Answer</summary>
 
-The ring needs $2(n-1) = 2046$ latency steps, so its time is almost all $\alpha$: about **4 ms** for 64 KB. A tree needs only $2\log_2 n = 20$ steps, which brings it down to about **0.05 ms**. The log–log chart shows the crossover: tree wins for small messages and ring wins for large ones. NCCL picks between them per message size. This is also why very small DDP buckets are slow (see drill 4 in [21.7](lesson-07.md)).
+The ring needs $2(n-1) = 2046$ latency steps, so its time is almost all $\alpha$: about **4 ms** for 64 KB. A tree needs only $2\log_2 n = 20$ steps, which brings it down to about **0.05 ms**. The log–log chart shows the crossover: tree wins for small messages and ring wins for large ones. NCCL picks between them per message size. This is also why very small DDP buckets are slow (see drill 4 in [22.7](lesson-07.md)).
 </details>
 
 ### 4. All-to-all has no shortcut
@@ -74,7 +74,7 @@ Compare the time with the same collective on 8 GPUs.
 
 <details><summary>Answer</summary>
 
-On 64 GPUs it takes about **6.3 ms**, against about **0.7 ms** on 8 GPUs. Every GPU must send a distinct piece to every other GPU, so there is no reduce step that shrinks the data inside a node before it crosses the network. This is why expert-parallel groups are kept inside the NVLink domain, or tokens are limited to a few nodes ([21.6](lesson-06.md)).
+On 64 GPUs it takes about **6.3 ms**, against about **0.7 ms** on 8 GPUs. Every GPU must send a distinct piece to every other GPU, so there is no reduce step that shrinks the data inside a node before it crosses the network. This is why expert-parallel groups are kept inside the NVLink domain, or tokens are limited to a few nodes ([22.6](lesson-06.md)).
 </details>
 
 ### 5. Step through the ring
@@ -89,9 +89,9 @@ After the 3 reduce-scatter steps, every GPU holds exactly one chunk summed over 
 ## What production decides here
 
 - Which collective each axis uses: DP all-reduce or reduce-scatter, TP all-reduce or reduce-scatter/all-gather, EP all-to-all, PP point-to-point sends.
-- Whether each group fits inside the NVLink domain. This is the main reason for the rank order in [21.9](lesson-09.md).
+- Whether each group fits inside the NVLink domain. This is the main reason for the rank order in [22.9](lesson-09.md).
 - Bucket and message sizes that stay out of the latency-bound region.
 
 ## Next
 
-[21.2 · Practice: data parallelism and ZeRO](lesson-02.md)
+[22.2 · Practice: data parallelism and ZeRO](lesson-02.md)

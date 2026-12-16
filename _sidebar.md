@@ -108,16 +108,16 @@
   - [19.2 · Experiment design & research writing](lessons/module-19/lesson-02.md)
 - **20 · Capstone**
   - [20 · Mini frontier LLM](lessons/module-20/lesson-01.md)
-- **21 · Parallelism at scale: simulations (practice)**
-  - [21.1 · Practice: collectives](lessons/module-21/lesson-01.md)
-  - [21.2 · Practice: data parallelism and ZeRO](lessons/module-21/lesson-02.md)
-  - [21.3 · Practice: tensor and sequence parallelism](lessons/module-21/lesson-03.md)
-  - [21.4 · Practice: pipeline schedules](lessons/module-21/lesson-04.md)
-  - [21.5 · Practice: context parallelism](lessons/module-21/lesson-05.md)
-  - [21.6 · Practice: expert parallelism](lessons/module-21/lesson-06.md)
-  - [21.7 · Practice: overlap](lessons/module-21/lesson-07.md)
-  - [21.8 · Practice: failures and checkpointing](lessons/module-21/lesson-08.md)
-  - [21.9 · Practice: the cluster planner](lessons/module-21/lesson-09.md)
+- **22 · Parallelism at scale: simulations (practice)**
+  - [22.1 · Practice: collectives](lessons/module-22/lesson-01.md)
+  - [22.2 · Practice: data parallelism and ZeRO](lessons/module-22/lesson-02.md)
+  - [22.3 · Practice: tensor and sequence parallelism](lessons/module-22/lesson-03.md)
+  - [22.4 · Practice: pipeline schedules](lessons/module-22/lesson-04.md)
+  - [22.5 · Practice: context parallelism](lessons/module-22/lesson-05.md)
+  - [22.6 · Practice: expert parallelism](lessons/module-22/lesson-06.md)
+  - [22.7 · Practice: overlap](lessons/module-22/lesson-07.md)
+  - [22.8 · Practice: failures and checkpointing](lessons/module-22/lesson-08.md)
+  - [22.9 · Practice: the cluster planner](lessons/module-22/lesson-09.md)
 
 - **Reference**
   - [Paper curriculum](papers/index.md)

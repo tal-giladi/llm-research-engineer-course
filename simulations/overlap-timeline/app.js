@@ -1,4 +1,4 @@
-// 21.7 Overlap: one GPU's step as three streams (compute, NVLink, network). Toggle each overlap and watch exposed time.
+// 22.7 Overlap: one GPU's step as three streams (compute, NVLink, network). Toggle each overlap and watch exposed time.
 import { el, fmt, controls, stats, gantt, section, shell, messages } from '../common/ui.js';
 import { MODEL_DEFAULTS, GPU_DEFAULTS, NET_DEFAULTS, modelFields, gpuFields, netFields, modelFromState, gpuFromState, netFromState, presetAware, initState } from '../common/fields.js';
 import { modelStats, attnFlopsPerTokenFwd, collectiveTime, groupLink, TB } from '../common/engine.js';

@@ -1,4 +1,4 @@
-// 21.4 Pipeline schedules: an event simulation of GPipe, 1F1B, interleaved 1F1B and zero-bubble (ZB-H1).
+// 22.4 Pipeline schedules: an event simulation of GPipe, 1F1B, interleaved 1F1B and zero-bubble (ZB-H1).
 import { el, fmt, controls, stats, table, gantt, section, shell, messages } from '../common/ui.js';
 import { initState } from '../common/fields.js';
 

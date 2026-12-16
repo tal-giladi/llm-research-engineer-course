@@ -1,9 +1,9 @@
 ---
-id: "21.2"
-module: 21
+id: "22.2"
+module: 22
 minutes: 5
 practice_minutes: 35
-prerequisites: ["09.1", "09.2", "09.4", "21.1"]
+prerequisites: ["09.1", "09.2", "09.4", "22.1"]
 objectives:
   - Pick the lowest ZeRO stage that fits a model, and explain the cost of going higher.
   - Find activation memory as the limit that ZeRO cannot fix, and fix it with recompute.
@@ -19,12 +19,12 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.2 · Practice: data parallelism and ZeRO
+# 22.2 · Practice: data parallelism and ZeRO
 
 These are hands-on drills for choosing a sharding stage. You already know what each stage shards. Here you see what each one costs on a real cluster shape.
 
 <div class="prereq">
-<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-01">09.1 · DDP and buckets</a>, <a href="#/lessons/module-09/lesson-02">09.2 · ZeRO & FSDP</a>, <a href="#/lessons/module-09/lesson-04">09.4 · Accumulation and no_sync</a>, <a href="#/lessons/module-21/lesson-01">21.1</a>.</p>
+<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-01">09.1 · DDP and buckets</a>, <a href="#/lessons/module-09/lesson-02">09.2 · ZeRO & FSDP</a>, <a href="#/lessons/module-09/lesson-04">09.4 · Accumulation and no_sync</a>, <a href="#/lessons/module-22/lesson-01">22.1</a>.</p>
 <p><strong>You will practice:</strong> reading the per-GPU memory stack for DDP and ZeRO 1/2/3 side by side, and seeing where the gradient sync shows up in step time.</p>
 </div>
 
@@ -62,7 +62,7 @@ At ZeRO-3, model state is down to a few GB. Does it fit?
 
 <details><summary>Answer</summary>
 
-It does not fit: the total is about **107 GB**, and about **99 GB** of that is activations. ZeRO shards weights, gradients and optimizer state. It never touches activations, which grow with sequence length × micro-batch. Set "Activation recompute" to **Full** and the total drops to about **21 GB**, at the cost of roughly one extra forward pass (a third more compute). For long sequences, context parallelism ([21.5](lesson-05.md)) is the other fix.
+It does not fit: the total is about **107 GB**, and about **99 GB** of that is activations. ZeRO shards weights, gradients and optimizer state. It never touches activations, which grow with sequence length × micro-batch. Set "Activation recompute" to **Full** and the total drops to about **21 GB**, at the cost of roughly one extra forward pass (a third more compute). For long sequences, context parallelism ([22.5](lesson-05.md)) is the other fix.
 </details>
 
 ### 4. A model that only ZeRO-3 can hold
@@ -73,7 +73,7 @@ Which stage is the lowest that fits?
 
 <details><summary>Answer</summary>
 
-Only ZeRO-3 fits. DDP needs about 1.28 TB per GPU, ZeRO-1 about 448 GB, ZeRO-2 about 170 GB and ZeRO-3 about **35 GB**. Now ZeRO-3's traffic is the price of running at all: about **52 s** per step at 14% MFU, because 140 GB of weights are gathered twice per micro-batch over the network. In practice a 70B model is trained with tensor and pipeline parallelism inside the node plus a lower ZeRO stage outside it. [21.9](lesson-09.md) compares the two.
+Only ZeRO-3 fits. DDP needs about 1.28 TB per GPU, ZeRO-1 about 448 GB, ZeRO-2 about 170 GB and ZeRO-3 about **35 GB**. Now ZeRO-3's traffic is the price of running at all: about **52 s** per step at 14% MFU, because 140 GB of weights are gathered twice per micro-batch over the network. In practice a 70B model is trained with tensor and pipeline parallelism inside the node plus a lower ZeRO stage outside it. [22.9](lesson-09.md) compares the two.
 </details>
 
 ### 5. Accumulation and the bucket timeline
@@ -94,4 +94,4 @@ With ZeRO-1, DDP-style no_sync means the gradient all-reduce runs once per optim
 
 ## Next
 
-[21.3 · Practice: tensor and sequence parallelism](lesson-03.md)
+[22.3 · Practice: tensor and sequence parallelism](lesson-03.md)

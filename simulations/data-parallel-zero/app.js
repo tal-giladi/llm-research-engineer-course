@@ -1,4 +1,4 @@
-// 21.2 Data parallelism and ZeRO / FSDP: memory and communication of the four stages side by side.
+// 22.2 Data parallelism and ZeRO / FSDP: memory and communication of the four stages side by side.
 import { el, fmt, controls, stats, table, stackBar, section, shell, messages, gantt } from '../common/ui.js';
 import { MODEL_DEFAULTS, GPU_DEFAULTS, NET_DEFAULTS, modelFields, gpuFields, netFields, modelFromState, gpuFromState, netFromState, presetAware, initState } from '../common/fields.js';
 import { trainStep, modelStats, DEFAULT_TRAIN, GB, collectiveTime, groupLink } from '../common/engine.js';

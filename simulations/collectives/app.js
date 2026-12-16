@@ -1,4 +1,4 @@
-// 21.1 Collectives: ring / tree / hierarchical cost, NCCL bus bandwidth, and a step-by-step ring all-reduce.
+// 22.1 Collectives: ring / tree / hierarchical cost, NCCL bus bandwidth, and a step-by-step ring all-reduce.
 import { el, fmt, controls, stats, table, lineChart, section, shell, messages } from '../common/ui.js';
 import { GPU_DEFAULTS, NET_DEFAULTS, gpuFields, netFields, gpuFromState, netFromState, presetAware, initState } from '../common/fields.js';
 import { collectiveTime, GB } from '../common/engine.js';

@@ -1,4 +1,4 @@
-// Small DOM helpers shared by the module-21 simulations. No framework, no network.
+// Small DOM helpers shared by the module-22 simulations. No framework, no network.
 
 export function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);

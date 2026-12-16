@@ -1,4 +1,4 @@
-// 21.6 Expert parallelism: simulated routing, load imbalance, capacity drops, node-limited routing, all-to-all cost.
+// 22.6 Expert parallelism: simulated routing, load imbalance, capacity drops, node-limited routing, all-to-all cost.
 import { el, fmt, controls, stats, lineChart, section, shell, messages, PALETTE } from '../common/ui.js';
 import { GPU_DEFAULTS, NET_DEFAULTS, gpuFields, netFields, gpuFromState, netFromState, presetAware, initState } from '../common/fields.js';
 import { TB } from '../common/engine.js';

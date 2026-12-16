@@ -1,4 +1,4 @@
-// Cost model for the module-21 simulations (educational model).
+// Cost model for the module-22 simulations (educational model).
 // Pure functions, no DOM. Units: bytes, seconds, FLOPs. Tested by engine.test.mjs.
 //
 // What it is: first-order analytic formulas from the papers each lesson links to

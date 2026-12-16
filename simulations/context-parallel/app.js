@@ -1,4 +1,4 @@
-// 21.5 Context parallelism: ring attention steps, contiguous vs zigzag load balance, ring vs Ulysses.
+// 22.5 Context parallelism: ring attention steps, contiguous vs zigzag load balance, ring vs Ulysses.
 import { el, fmt, controls, stats, table, lineChart, section, shell, messages, PALETTE } from '../common/ui.js';
 import { MODEL_DEFAULTS, GPU_DEFAULTS, NET_DEFAULTS, modelFields, gpuFields, netFields, modelFromState, gpuFromState, netFromState, presetAware, initState } from '../common/fields.js';
 import { kvElemsPerTokenLayer, collectiveTime, groupLink, activationBytesPerLayer, DEFAULT_TRAIN, TB } from '../common/engine.js';

@@ -1,9 +1,9 @@
 ---
-id: "21.3"
-module: 21
+id: "22.3"
+module: 22
 minutes: 5
 practice_minutes: 30
-prerequisites: ["09.3", "12.3", "21.1"]
+prerequisites: ["09.3", "12.3", "22.1"]
 objectives:
   - Show with numbers why tensor parallelism stays inside the NVLink domain.
   - Predict when TP replicates KV heads, and what sequence parallelism saves.
@@ -19,12 +19,12 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.3 · Practice: tensor and sequence parallelism
+# 22.3 · Practice: tensor and sequence parallelism
 
 These drills cover tensor parallelism on one layer: what it saves, what it costs, and the cliff at the edge of the NVLink domain.
 
 <div class="prereq">
-<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-03">09.3 · Tensor / pipeline / expert parallelism</a> §2 (column-then-row split, attention by heads, sequence parallelism, TP in inference), <a href="#/lessons/module-12/lesson-03">12.3 · MQA / GQA</a>, <a href="#/lessons/module-21/lesson-01">21.1</a>.</p>
+<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-09/lesson-03">09.3 · Tensor / pipeline / expert parallelism</a> §2 (column-then-row split, attention by heads, sequence parallelism, TP in inference), <a href="#/lessons/module-12/lesson-03">12.3 · MQA / GQA</a>, <a href="#/lessons/module-22/lesson-01">22.1</a>.</p>
 <p><strong>You will practice:</strong> the common mistake from 09.3, "running tensor parallelism across slow links", until you can spot it from the numbers.</p>
 </div>
 
@@ -88,8 +88,8 @@ Time per output token falls as TP grows, because each GPU reads 1/TP of the weig
 - TP degree: never larger than the NVLink domain, and a divisor of both the query heads and the FFN width.
 - Sequence parallelism on whenever TP > 1.
 - TP communication overlap (Megatron `tp-comm-overlap`). Try "Communication hidden" at 50%.
-- For inference: TP per replica against the replica count ([21.9](lesson-09.md) drill 4).
+- For inference: TP per replica against the replica count ([22.9](lesson-09.md) drill 4).
 
 ## Next
 
-[21.4 · Practice: pipeline schedules](lesson-04.md)
+[22.4 · Practice: pipeline schedules](lesson-04.md)

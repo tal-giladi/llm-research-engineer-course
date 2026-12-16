@@ -227,7 +227,7 @@ Every axis adds communication, and the universal performance trick — seen alre
 
 <div class="callout pt"><p><strong>What you'd implement yourself vs. use a framework for.</strong> You have now built the primitives that these frameworks are made of: a ring all-reduce, an all-gather, and simulated data-parallel gradient averaging (<code>llmre/distributed/</code>). Implementing <em>correct</em> production versions — topology-aware NCCL collectives, overlapped communication, interleaved pipeline schedules, ring attention, all-to-all expert routing, fault tolerance across thousands of GPUs — is a large systems effort, which is exactly why Megatron/DeepSpeed/FSDP exist. In practice you <em>configure</em> these axes and <em>reason</em> about their memory and communication cost (this module); you rarely re-implement the collectives. The value of building the toy versions is that the config options — <code>tensor_parallel_size</code>, <code>pipeline_parallel_size</code>, <code>context_parallel_size</code>, <code>zero_stage</code>, <code>num_micro_batches</code> — are no longer magic.</p></div>
 
-Hands-on practice for every axis in this lesson, alone and combined, at production scale: [module 21 simulations](../module-21/lesson-01.md), ending with the [cluster planner](../module-21/lesson-09.md).
+Hands-on practice for every axis in this lesson, alone and combined, at production scale: [module 22 simulations](../module-22/lesson-01.md), ending with the [cluster planner](../module-22/lesson-09.md).
 
 ## Research connection
 

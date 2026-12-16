@@ -1,4 +1,4 @@
-// 21.3 Tensor + sequence parallelism: per-layer compute vs all-reduce, memory per GPU, and the NVLink cliff.
+// 22.3 Tensor + sequence parallelism: per-layer compute vs all-reduce, memory per GPU, and the NVLink cliff.
 import { el, fmt, controls, stats, table, lineChart, stackBar, section, shell, messages } from '../common/ui.js';
 import { MODEL_DEFAULTS, GPU_DEFAULTS, NET_DEFAULTS, modelFields, gpuFields, netFields, modelFromState, gpuFromState, netFromState, presetAware, initState } from '../common/fields.js';
 import { modelStats, activationBytesPerLayer, attnFlopsPerTokenFwd, collectiveTime, groupLink, DEFAULT_TRAIN, GB, TB, inferStep, DEFAULT_INFER } from '../common/engine.js';

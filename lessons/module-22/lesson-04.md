@@ -1,6 +1,6 @@
 ---
-id: "21.4"
-module: 21
+id: "22.4"
+module: 22
 minutes: 5
 practice_minutes: 35
 prerequisites: ["07.2", "09.3"]
@@ -19,7 +19,7 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.4 · Practice: pipeline schedules
+# 22.4 · Practice: pipeline schedules
 
 These drills run a real schedule simulation: every forward, backward and weight-gradient block is placed in time from its dependencies, so the bubble you see is measured, not assumed.
 
@@ -42,7 +42,7 @@ Predict the idle share, then change micro-batches to 32 and 64.
 
 <details><summary>Answer</summary>
 
-With $m = 8$, about **48%** of GPU time is idle: $7/15 = 47\%$ from the formula, plus a little send time. At $m = 32$ it is about **20%**, and at $m = 64$ about **12%**. The timeline shows why: fill and drain cost $S - 1$ slots, and that cost does not grow with $m$, so more micro-batches spread it thinner. The rule of thumb $m \geq 4S$ keeps the bubble under about 20%. In a real run, $m$ = global batch / (DP × micro-batch size), so adding data-parallel replicas at a fixed global batch quietly reduces $m$. The planner warns about this ([21.9](lesson-09.md) drill 1).
+With $m = 8$, about **48%** of GPU time is idle: $7/15 = 47\%$ from the formula, plus a little send time. At $m = 32$ it is about **20%**, and at $m = 64$ about **12%**. The timeline shows why: fill and drain cost $S - 1$ slots, and that cost does not grow with $m$, so more micro-batches spread it thinner. The rule of thumb $m \geq 4S$ keeps the bubble under about 20%. In a real run, $m$ = global batch / (DP × micro-batch size), so adding data-parallel replicas at a fixed global batch quietly reduces $m$. The planner warns about this ([22.9](lesson-09.md) drill 1).
 </details>
 
 ### 2. GPipe against 1F1B
@@ -92,4 +92,4 @@ Splitting backward into input-gradient (B, on the critical path) and weight-grad
 
 ## Next
 
-[21.5 · Practice: context parallelism](lesson-05.md)
+[22.5 · Practice: context parallelism](lesson-05.md)

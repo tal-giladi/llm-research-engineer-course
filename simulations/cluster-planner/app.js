@@ -1,4 +1,4 @@
-// 21.9 Cluster planner: every axis at once, for a training run or an inference deployment.
+// 22.9 Cluster planner: every axis at once, for a training run or an inference deployment.
 import { el, fmt, controls, stats, table, messages, stackBar, lineChart, section, shell, paramString } from '../common/ui.js';
 import { MODEL_DEFAULTS, GPU_DEFAULTS, NET_DEFAULTS, modelFields, gpuFields, netFields, modelFromState, gpuFromState, netFromState, presetAware, initState } from '../common/fields.js';
 import { trainStep, validateTrain, searchTrain, reliability, modelStats, inferCapacity, inferMemory, LLAMA3_FAILURES_PER_GPU_HOUR, GB, DEFAULT_TRAIN, DEFAULT_INFER } from '../common/engine.js';
@@ -22,7 +22,7 @@ const D = {
 const s = initState(D);
 const { ctl, out } = shell({
   title: 'Cluster planner — all parallelism axes together',
-  refs: '07.4, 08.6–08.8, 09.1–09.4, 12.3, 12.4 (planner practice page: 21.9)',
+  refs: '07.4, 08.6–08.8, 09.1–09.4, 12.3, 12.4 (planner practice page: 22.9)',
 });
 
 const pow2 = (a, b) => { const o = []; for (let x = a; x <= b; x *= 2) o.push([x, String(x)]); return o; };

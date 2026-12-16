@@ -1,6 +1,6 @@
 ---
-id: "21.8"
-module: 21
+id: "22.8"
+module: 22
 minutes: 5
 practice_minutes: 25
 prerequisites: ["07.3", "09.2"]
@@ -19,7 +19,7 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.8 · Practice: failures and checkpointing
+# 22.8 · Practice: failures and checkpointing
 
 These drills cover the part of a production run that no parallelism layout fixes: hardware fails, and the run loses everything since the last checkpoint.
 
@@ -81,4 +81,4 @@ Without spares, every failure also waits for a node to be drained and replaced, 
 
 ## Next
 
-[21.9 · Practice: the cluster planner](lesson-09.md)
+[22.9 · Practice: the cluster planner](lesson-09.md)

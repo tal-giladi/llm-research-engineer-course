@@ -1,9 +1,9 @@
 ---
-id: "21.6"
-module: 21
+id: "22.6"
+module: 22
 minutes: 5
 practice_minutes: 30
-prerequisites: ["12.4", "09.3", "21.1"]
+prerequisites: ["12.4", "09.3", "22.1"]
 objectives:
   - Connect router skew to expert and GPU load imbalance, and to step time.
   - Predict the effect of a capacity factor (dropped tokens) and of bias-based balancing.
@@ -19,12 +19,12 @@ sources:
 last_verified: "2026-12-06"
 ---
 
-# 21.6 · Practice: expert parallelism
+# 22.6 · Practice: expert parallelism
 
 These drills run a routing simulation. Tokens pick their top-k experts from a skewed popularity distribution, and the simulation measures the load on each expert and each GPU, the dropped tokens and the traffic.
 
 <div class="prereq">
-<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-12/lesson-04">12.4 · Mixture of Experts (DeepSeek-style)</a> (router, top-k, load balancing), <a href="#/lessons/module-09/lesson-03">09.3</a> §5 (expert parallelism, all-to-all), <a href="#/lessons/module-21/lesson-01">21.1</a>.</p>
+<p><strong>Assumes you finished:</strong> <a href="#/lessons/module-12/lesson-04">12.4 · Mixture of Experts (DeepSeek-style)</a> (router, top-k, load balancing), <a href="#/lessons/module-09/lesson-03">09.3</a> §5 (expert parallelism, all-to-all), <a href="#/lessons/module-22/lesson-01">22.1</a>.</p>
 <p><strong>You will practice:</strong> reading imbalance numbers the way a run's dashboard shows them, and the routing knobs that control them.</p>
 </div>
 
@@ -88,8 +88,8 @@ At EP 8 every expert is on NVLink, so the all-to-all is cheap. Each GPU then hol
 - EP degree and placement relative to the NVLink domain.
 - Dropless or capacity factor, and the balancing method (auxiliary loss, bias, or both).
 - Node or device limit per token, and dispatch precision.
-- Overlapping the all-to-all with compute (DualPipe, two-batch overlap). Try "EP all-to-all hidden" in [21.9](lesson-09.md).
+- Overlapping the all-to-all with compute (DualPipe, two-batch overlap). Try "EP all-to-all hidden" in [22.9](lesson-09.md).
 
 ## Next
 
-[21.7 · Practice: overlap](lesson-07.md)
+[22.7 · Practice: overlap](lesson-07.md)
