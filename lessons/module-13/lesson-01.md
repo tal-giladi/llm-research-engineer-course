@@ -86,6 +86,24 @@ Both zero- and few-shot evaluation change only the prompt. The scoring machinery
 
 ## 5. Scoring a multiple-choice question by log-likelihood
 
+Everything in this section is about **testing a finished model**: no training, no weight changes, no random sampling. You never ask the model for an answer, and you do not make it choose an option. You already have all the options written down, and you check which one the model finds most natural.
+
+Take the context "He put the ice cream in the" with two options. You feed the model two texts:
+
+1. "He put the ice cream in the **oven**"
+2. "He put the ice cream in the **freezer so it would stay cold**"
+
+That is one run per option. It can look like asking the same question several times to collect different answers, but the text is different in each run, and repeating a run gives the same numbers.
+
+In each run the model writes nothing. At every position it gives a probability for every possible next token, and you look up the one it gave to the token that is actually there: say $0.02$ for " oven" and $0.40$ for " freezer". Take the logs and average them over the option's tokens. With the numbers worked out in section 5.4, option A gets $-3.91$ and option B gets $-1.17$. B is higher, so **your code**, not the model, records "the model picked B". If the answer key also says B, the model gets a point. Do this for 1,000 questions, and the percentage correct is the benchmark score.
+
+Here is how this connects to the earlier sections:
+
+- **Cross-entropy (sections 1 and 2)** is the same calculation: the average of $-\ln q$ of the real next token. In training you use it to update the weights. On held-out text you use it to measure how well the model predicts language. Here you compute it only on the option's tokens, and the option with the **lowest** cross-entropy wins ($3.91$ for A, $1.17$ for B).
+- **Zero-shot and few-shot (section 4)** only decide what text goes before the question: nothing extra, or a few solved examples. The examples can improve the model's probabilities, but the scoring afterwards is identical.
+
+Now the same idea, stated precisely.
+
 Many benchmarks (ARC, HellaSwag, MMLU, and friends) are multiple-choice: a context, and several candidate answers, exactly one correct. A pretrained model does not "click" an option; it assigns probabilities to token sequences. So we grade it by asking a precise question of each option:
 
 > Given the context, how likely does the model think *this option's tokens* are?
