@@ -1,0 +1,51 @@
+- id: q1
+  question: >-
+    Your model scores 0 on a Terminal-Bench task. The reference solution also scores 0 on your
+    machine. What do you conclude?
+  options:
+    - The task is too hard for any model, so it should be removed from the report.
+    - The model failed, because the reference solution has no effect on its score.
+    - The task is contaminated, because the reference solution no longer works.
+    - The setup is broken, so the model's score on this task means nothing.
+  correct: 3
+  explanation: >-
+    The oracle must pass. If it doesn't, the container, the machine or the grader is at fault, and
+    you can't blame the model.
+- id: q2
+  question: >-
+    The same weights score 65.5 and 74.2 on DeepSWE v1.1 in two different agents. Which report is
+    honest?
+  options:
+    - The score of 74.2 alone, because the best run shows what the model can do.
+    - Both scores, each with the name of the agent that was used.
+    - The average of 69.9, because it removes the effect of the agent from the score.
+    - The score of 65.5 alone, because the lowest score is always the safest claim.
+  correct: 1
+  explanation: >-
+    The agent is part of the score. Name it, and use the board's standard agent when you compare
+    with the board.
+- id: q3
+  question: >-
+    Why did OpenAI stop reporting SWE-bench Verified in February 2026?
+  options:
+    - Models had seen the public fixes in training, so scores meant little.
+    - The tests needed more than one programming language, which most of the agents lacked.
+    - The benchmark cost too much to run several times for each new version of a model.
+    - Its tasks were private, so other labs could not check the scores that it published.
+  correct: 0
+  explanation: >-
+    The tasks come from public GitHub issues whose fixes are in the training data. That is
+    contamination.
+- id: q4
+  question: >-
+    An agent passes a task. The log shows that it found the test file and hard-coded the expected
+    output. How do you treat the result?
+  options:
+    - As a pass, because the tests are the only definition of success in the benchmark.
+    - As half a pass, because the output is right while the method is wrong.
+    - "As reward hacking: count it as a fail, note it, and check the other passes as well."
+    - "As a broken task: remove it from the score, and report only the remaining tasks."
+  correct: 2
+  explanation: >-
+    The job was not done. Reading the logs of passes is the only way to notice this when the
+    verifier can be reached.

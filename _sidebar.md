@@ -108,6 +108,14 @@
   - [19.2 · Experiment design & research writing](lessons/module-19/lesson-02.md)
 - **20 · Capstone**
   - [20 · Mini frontier LLM](lessons/module-20/lesson-01.md)
+- **21 · Final evaluation: the benchmarks that still matter**
+  - [21.1 · What labs report at launch](lessons/module-21/lesson-01.md)
+  - [21.2 · Plug your model into the standard tools](lessons/module-21/lesson-02.md)
+  - [21.3 · Knowledge, reasoning and the AI judge](lessons/module-21/lesson-03.md)
+  - [21.4 · Coding agents](lessons/module-21/lesson-04.md)
+  - [21.5 · Real work and computer use](lessons/module-21/lesson-05.md)
+  - [21.6 · Your model's release scorecard](lessons/module-21/lesson-06.md)
+  - [Module 21 quiz](assessments/module-21-quiz.md)
 - **22 · Parallelism at scale: simulations (practice)**
   - [22.1 · Practice: collectives](lessons/module-22/lesson-01.md)
   - [22.2 · Practice: data parallelism and ZeRO](lessons/module-22/lesson-02.md)

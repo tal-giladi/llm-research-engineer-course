@@ -1,0 +1,52 @@
+- id: q1
+  question: >-
+    Your new model scores 24% on HellaSwag with 200 questions, and the 95% interval is 18% to 30%.
+    What should you do first?
+  options:
+    - Report 24% as a weak but real result, and compare it with other small models.
+    - Raise the number of questions until the score moves above 25%.
+    - Run a known model through the same setup, to test the setup.
+    - Switch the metric from acc_norm to acc, because acc_norm punishes long answers.
+  correct: 2
+  explanation: >-
+    The interval contains chance (25%). Either the model learned nothing or the adapter is wrong. A
+    known model with a known score separates the two cases.
+- id: q2
+  question: >-
+    Option A has log-probability -10 and 20 characters. Option B has -15 and 50 characters. B is
+    right. What do acc and acc_norm give?
+  options:
+    - acc marks it right and acc_norm marks it wrong.
+    - acc marks it wrong and acc_norm marks it right.
+    - Both mark it right, because B has more characters.
+    - Both mark it wrong, because A has the higher total.
+  correct: 1
+  explanation: >-
+    The totals are -10 and -15, so acc picks A. Per character they are -0.50 and -0.30, so acc_norm
+    picks B.
+- id: q3
+  question: >-
+    The adapter reports that 99.9% of prompts did not fit in your model's context. How does that
+    affect the score?
+  options:
+    - The model never saw the start of the questions, so say so.
+    - Not at all, because lm-eval scores only the tokens of the answer options.
+    - The harness skips those prompts, so the score covers only the remaining 0.1%.
+    - It lowers the speed, but the answers are the same as with a longer context.
+  correct: 0
+  explanation: >-
+    Only the options are scored, but the probabilities depend on the context. With the start of the
+    question missing, the model is answering a different question.
+- id: q4
+  question: >-
+    Why does the adapter read the logits starting at row start - 1 when the continuation starts at
+    position start?
+  options:
+    - Because the first token of every sequence is a separator and has to be skipped.
+    - Because Python indexing starts at zero, while token positions start at one.
+    - Because the last token of the continuation has no target to be compared with.
+    - Because the logits at one position are the model's prediction for the next position.
+  correct: 3
+  explanation: >-
+    Row t predicts token t + 1. Reading from row start would compare every prediction with the wrong
+    token and give chance-level scores.

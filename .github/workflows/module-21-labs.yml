@@ -1,0 +1,72 @@
+# Runs every module 21 lab on a fresh online Linux machine, with small limits.
+# Started by hand (Actions tab, or: gh workflow run module-21-labs.yml).
+# It checks that the commands work. The scores are too small to mean anything.
+name: Module 21 labs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  labs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: code
+    env:
+      LOCAL_BASE_URL: http://localhost:8080/v1
+      LOCAL_API_KEY: none
+      OPENAI_API_KEY: none
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[eval,dev]" uv
+      - name: Tests
+        run: pytest tests/test_benchmarks.py tests/test_capstone.py
+      - name: 21.2 base benchmarks
+        run: |
+          python scripts/capstone.py --save
+          python scripts/lab_base_benchmarks.py --limit 40
+          python scripts/lab_base_benchmarks.py --limit 40 --hf HuggingFaceTB/SmolLM2-135M
+      - name: 21.2 serve the chat model
+        run: bash scripts/serve_model.sh
+      - name: 21.3 GPQA, letters only
+        run: |
+          inspect eval inspect_evals/gpqa_diamond -T cot=false --model openai-api/local/qwen3.5-2b \
+            --limit 40 --epochs 1 --temperature 0 --max-tokens 50 --max-connections 4 \
+            --log-dir logs/letters --display plain
+      - name: 21.3 GPQA, with reasoning
+        run: |
+          inspect eval inspect_evals/gpqa_diamond --model openai-api/local/qwen3.5-2b \
+            --limit 4 --epochs 1 --temperature 0 --max-tokens 300 --max-connections 4 \
+            --log-dir logs/reasoning --display plain
+      - name: 21.3 judge
+        run: python scripts/lab_judge.py logs/letters/*.eval
+      - name: 21.5 office task
+        run: |
+          python scripts/lab_office_task.py --oracle
+          python scripts/lab_office_task.py --attempts 2
+      - name: 21.4 Terminal-Bench, reference solution
+        run: |
+          uv tool install harbor==0.28.0
+          harbor run -d terminal-bench/terminal-bench -i '*session-window-debug' -a oracle -y
+      - name: 21.4 Terminal-Bench, model
+        run: |
+          harbor run -d terminal-bench/terminal-bench -i '*session-window-debug' \
+            -a terminus-2 -m openai/qwen3.5-2b \
+            --ak api_base=http://localhost:8080/v1 --ak max_turns=5 \
+            --ak 'model_info={"max_input_tokens":16000,"max_output_tokens":2048,"input_cost_per_token":0,"output_cost_per_token":0}' \
+            -y
+      - name: 21.6 scorecards
+        run: |
+          python scripts/scorecard.py --model capstone --base
+          python scripts/scorecard.py --model qwen3.5-2b --office \
+            --gpqa logs/letters/*.eval --harbor "$(ls -td jobs/*/ | head -1)"

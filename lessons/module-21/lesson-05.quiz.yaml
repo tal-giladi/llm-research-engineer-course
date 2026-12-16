@@ -1,0 +1,49 @@
+- id: q1
+  question: >-
+    An agent's last message says the refund was issued and the customer was emailed. The refund list
+    is empty. How should a state-graded benchmark score it?
+  options:
+    - Half credit, because the message shows that the agent understood the task.
+    - Full credit, because the agent reported both of the required actions.
+    - Fail on the refund, because only the final state of the apps is checked.
+    - Not scored, because the message and the state disagree with each other.
+  correct: 2
+  explanation: >-
+    The message is never read. The refund is missing from the state, so that objective failed.
+- id: q2
+  question: >-
+    Your agent has partial credit of 0.75 and a pass rate of 0 on 50 tasks. It would run without
+    supervision. What do you tell the product team?
+  options:
+    - It finished none of the 50 jobs, so it isn't ready to run alone.
+    - It is right three times out of four, so it needs only light supervision.
+    - It finishes about 37 of the 50 jobs, so it is ready for the easy cases.
+    - The two numbers contradict each other, so the benchmark must be broken.
+  correct: 0
+  explanation: >-
+    Partial credit counts steps, not finished jobs. With no person to complete the work, the pass
+    rate is the number that matters.
+- id: q3
+  question: >-
+    Model A has Elo 1700 and model B has Elo 1600 on the same version of a leaderboard. About how
+    often should A win a direct comparison?
+  options:
+    - About 94% of the time, because 1600 divided by 1700 is 0.94.
+    - About 100% of the time, because the higher rating always wins.
+    - About 53% of the time, because the ratings differ by six percent.
+    - About 64% of the time, because only the gap of 100 points matters.
+  correct: 3
+  explanation: >-
+    1 / (1 + 10^(-100/400)) is about 0.64. The gap sets the win rate, not the ratio of the ratings.
+- id: q4
+  question: >-
+    Why do you run the reference solution (the oracle) before you run a model?
+  options:
+    - To give the model an example of the solution that it can follow.
+    - To check that the task and its grader both work.
+    - To measure how long the task takes, so that the time limit can be set.
+    - To get a human score that the model's score can be divided by.
+  correct: 1
+  explanation: >-
+    If the oracle fails, the environment or the grader is broken and every model score from it is
+    meaningless.

@@ -1,0 +1,50 @@
+- id: q1
+  question: >-
+    A judge with sensitivity 1.0 and specificity 0.9 grades a model that is never right. What score
+    does the judge report?
+  options:
+    - About 0%, because a perfect sensitivity never lets a wrong answer through.
+    - About 10%, because the judge accepts one in ten of the wrong answers.
+    - About 90%, because the specificity is applied to all of the answers.
+    - It can't be known, because the true score of zero makes the formula fail.
+  correct: 1
+  explanation: >-
+    observed = 1.0 * 0 + (1 - 0.9) * 1 = 0.10. False accepts matter most when the model is weak.
+- id: q2
+  question: >-
+    Of 200 questions, a model gets 80 right, 30 wrong, and declines 90. What is its hallucination
+    rate in the AA-Omniscience sense?
+  options:
+    - 15%, because 30 of all the 200 questions were answered wrongly.
+    - 27%, because 30 of the 110 attempted questions were answered wrongly.
+    - 60%, because 120 of all the 200 questions were not answered correctly.
+    - 25%, because 30 of the 120 questions it didn't get right were wrong answers.
+  correct: 3
+  explanation: >-
+    The denominator is everything that was not correct: wrong, partial and declined. 30 / (30 + 90)
+    is 25%.
+- id: q3
+  question: >-
+    You want a coding score that can't be explained by memorised problems. What does LiveCodeBench
+    let you do?
+  options:
+    - Use only problems released after the end of your model's training data.
+    - Use problems that were rewritten so that the model can't recognise them.
+    - Use a private server, where the problems are never shown to the user.
+    - Use a judge model that detects whether an answer was memorised.
+  correct: 0
+  explanation: >-
+    Each problem carries its release date, so you can pick a window that the training data can't
+    contain.
+- id: q4
+  question: >-
+    Lab X reports 60% on HLE with tools. You measure 45% on HLE-Diamond without tools. What can you
+    conclude about the two models?
+  options:
+    - Lab X's model is better, because HLE-Diamond is only a subset of the same exam.
+    - Your model is better, because HLE-Diamond contains only the harder questions.
+    - Nothing, because the question set and the use of tools are both different.
+    - They are about equal, because tools usually add about fifteen points on HLE.
+  correct: 2
+  explanation: >-
+    Two settings differ. Either one alone would already make the comparison invalid.

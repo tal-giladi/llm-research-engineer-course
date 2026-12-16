@@ -1,0 +1,50 @@
+- id: q1
+  question: >-
+    You run 66 tasks with 5 attempts each and want to know how your model would do on similar new
+    tasks. How do you get the standard error?
+  options:
+    - Treat the 330 attempts as independent questions and use the normal formula.
+    - Average each task's attempts, then use the spread of the 66 task means.
+    - Take the spread of the 5 attempts inside each task, then average those values.
+    - Use only the first attempt of each task and throw the other four away.
+  correct: 1
+  explanation: >-
+    Attempts at one task are related, so the tasks are the independent units. The spread inside a
+    task answers another question: what a rerun of the same tasks would give.
+- id: q2
+  question: >-
+    Your model passes 0 of 10 tasks. What can you say about its true pass rate?
+  options:
+    - It is exactly 0%, because none of the ten attempts passed.
+    - Nothing at all, because ten tasks are too few for any interval.
+    - It is below 1%, because ten failures in a row are very unlikely.
+    - It could still be as high as about 28%, at 95% confidence.
+  correct: 3
+  explanation: >-
+    The Wilson interval for 0 of 10 runs from 0% to about 28%. The simple formula would wrongly give
+    zero error.
+- id: q3
+  question: >-
+    Model B beats model A by 3 points on the same 200 tasks, and their separate intervals overlap.
+    What is the right next step?
+  options:
+    - Compute the difference task by task, with its standard error.
+    - Conclude that there is no difference, because overlapping intervals prove it.
+    - Conclude that B is better, because it has the higher mean on the same tasks.
+    - Run B again until its interval no longer overlaps the interval of A.
+  correct: 0
+  explanation: >-
+    Task difficulty is shared, so paired differences are more sensitive than two separate intervals.
+    Rerunning one model until it wins is tuning on the test.
+- id: q4
+  question: >-
+    A colleague tried five system prompts on GPQA and wants to report the best score. What is the
+    problem?
+  options:
+    - GPQA doesn't allow system prompts, so all five of the runs are invalid.
+    - The five runs should be averaged with weights before they are reported.
+    - Picking the best of five on the test set makes the score too high.
+    - There is no problem as long as the winning prompt is printed as well.
+  correct: 2
+  explanation: >-
+    The choice used the test answers. Choose the prompt on other questions, or report all five runs.

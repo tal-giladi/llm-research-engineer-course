@@ -4,6 +4,11 @@ How the course evolves. Changes happen at most once a week, only when a developm
 bar in [the weekly review protocol](research/PROTOCOL-weekly.md). New material extends the
 existing lessons; it never replaces them. "No curriculum changes this week" is a normal entry.
 
+## 2026-12-16 (Tal's request, outside the weekly cycle)
+
+- **Added** module 21, [Final evaluation: the benchmarks that still matter](lessons/module-21/lesson-01.md): six lessons and a module quiz on what current launches report (Terminal-Bench, DeepSWE, AutomationBench, HLE-Diamond, GPQA and others), how to run public benchmarks on your own model, AI-judge error rates, state-graded agent tasks, and a release scorecard. With `llmre/evaluation/lm_eval_adapter.py`, `scorecard.py`, `office_task.py`, four scripts and `tests/test_benchmarks.py`. `capstone.py` gained `--save`.
+- **Moved** the parallelism simulations from module 21 to [module 22](lessons/module-22/lesson-01.md). Their content is unchanged. Older logs that say 21.x for a simulation mean 22.x.
+
 ## 2026-12-07 (Tal's request, outside the weekly cycle)
 
 - **Moved** the 16.4 extension on score centering (added 2026-11-09) to the follow-up course, where it is now a full lesson: [Frontier LLM Research Engineering 14.5 · Score centering](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-05.md). 16.4 keeps a short "Going further" pointer. Removed here: `code/src/llmre/rl/score_centering.py`, `code/tests/test_rl_score_centering.py`, `code/experiments/rl_score_centering.py` and quiz questions 16.4-013 to 16.4-018.

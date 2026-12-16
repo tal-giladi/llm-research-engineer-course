@@ -34,11 +34,13 @@ def main() -> None:
     args = ap.parse_args()
 
     import lm_eval
+    import torch
 
     lm = None
     if args.hf:
         name = args.hf
-        model_kw = dict(model="hf", model_args=f"pretrained={args.hf}", batch_size=8, device="cpu")
+        model_kw = dict(model="hf", model_args=f"pretrained={args.hf}", batch_size=8,
+                        device="cuda" if torch.cuda.is_available() else "cpu")
     else:
         name = "capstone"
         lm = CourseLM(*load_model(args.ckpt))

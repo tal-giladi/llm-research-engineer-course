@@ -11,3 +11,7 @@ code/checkpoints/*
 venv/
 *.egg-info/
 .pytest_cache/
+
+# Module 21: benchmark logs hold real questions, which must not be published
+code/logs/
+code/jobs/

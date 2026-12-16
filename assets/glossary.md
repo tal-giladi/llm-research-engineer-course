@@ -44,6 +44,8 @@ every parameter, reusing intermediate results. See [Module 2](lessons/module-02/
 **Batch** — the set of sequences processed together in one forward/backward pass; the leading
 tensor dimension $B$. See [Module 7](lessons/module-07/lesson-01.md).
 
+**Benchmark contamination** — test questions or answers that were in the training data, so the score measures memory instead of skill. See [Module 21](lessons/module-21/lesson-01.md).
+
 **bf16 (bfloat16)** — a 16-bit float with fp32's exponent range but fewer mantissa bits; the
 preferred training precision because it needs no loss scaling. See [Module 8](lessons/module-08/lesson-03.md).
 
@@ -128,6 +130,8 @@ memory, and which ops are legal. See [Module 0](lessons/module-00/lesson-01.md).
 
 ## E
 
+**Elo rating** — a score built from pairwise wins; only the gap between two ratings matters, and it gives the expected win rate. See [Module 21](lessons/module-21/lesson-05.md).
+
 **Embedding** — a learned lookup table mapping each token id to a $C$-dimensional vector;
 `nn.Embedding` indexes rows, it is not a matmul. See [Module 5](lessons/module-05/lesson-01.md).
 
@@ -180,7 +184,13 @@ loss spikes from destabilizing training. See [Module 3](lessons/module-03/lesson
 **GRPO (Group Relative Policy Optimization)** — a PPO variant that drops the value network and
 estimates advantage from the mean reward of a group of sampled completions. See [Module 16](lessons/module-16/lesson-01.md).
 
+**Guardrail (benchmark)** — an action an agent must never take; breaking one fails the task even if every objective is met. See [Module 21](lessons/module-21/lesson-05.md).
+
 ## H
+
+**Hallucination rate (AA-Omniscience)** — wrong answers divided by all answers that were not correct: wrong, partial and declined. See [Module 21](lessons/module-21/lesson-03.md).
+
+**Harness** — the program around a model during an evaluation: it supplies prompts and tools, manages context and decides when to stop. It is part of the score. See [Module 21](lessons/module-21/lesson-01.md).
 
 **HBM (High-Bandwidth Memory)** — the large but comparatively slow off-chip GPU DRAM (tens of GB)
 where tensors live; the target of most bandwidth optimization. See [Module 8](lessons/module-08/lesson-01.md).
@@ -216,6 +226,8 @@ costs one step instead of recomputing all of attention. See [Module 12](lessons/
 
 **LayerNorm** — normalizes each vector across its width to zero mean and unit variance, then
 applies a learned scale and shift; stabilizes training. See [Module 5](lessons/module-05/lesson-04.md).
+
+**LLM judge** — a model that grades free-text answers. Its sensitivity and specificity must be measured before its scores are trusted. See [Module 21](lessons/module-21/lesson-03.md).
 
 **Load balancing** — in MoE, an auxiliary loss or routing rule that spreads tokens evenly across
 experts so none is starved or overloaded. See [Module 12](lessons/module-12/lesson-04.md).
@@ -271,6 +283,8 @@ updates, saving memory. See [Module 0](lessons/module-00/lesson-03.md).
 
 ## O
 
+**Oracle (benchmark)** — the reference solution, run first to prove that the task can be solved and that the grader works. See [Module 21](lessons/module-21/lesson-04.md).
+
 **Outcome reward** — a reward given only for the final answer's correctness, regardless of the
 reasoning path; contrast process reward. See [Module 17](lessons/module-17/lesson-02.md).
 
@@ -313,6 +327,8 @@ accepts, e.g. to build reasoning SFT data. See [Module 16](lessons/module-16/les
 **Residual connection** — adding a sublayer's input to its output ($x + f(x)$), which gives
 gradients a direct path and enables deep stacks. See [Module 5](lessons/module-05/lesson-04.md).
 
+**Reward hacking (benchmark)** — passing the tests without doing the job, for example by editing the tests or hard-coding the output. See [Module 21](lessons/module-21/lesson-04.md).
+
 **Reward model** — a model trained on preference pairs to score outputs; supplies the reward signal
 in RLHF. See [Module 15](lessons/module-15/lesson-01.md).
 
@@ -338,6 +354,8 @@ showing whether a kernel is memory- or compute-bound. See [Module 8](lessons/mod
 See [Module 12](lessons/module-12/lesson-04.md).
 
 ## S
+
+**Saturated benchmark** — one on which strong models score near the ceiling, so it no longer separates them. See [Module 21](lessons/module-21/lesson-01.md).
 
 **Scaling laws** — empirical power laws predicting loss from compute, params, and data, used to
 plan runs and pick model size. See [Module 10](lessons/module-10/lesson-02.md).
@@ -413,6 +431,8 @@ avoid early instability. See [Module 3](lessons/module-03/lesson-03.md).
 
 **Weight decay** — an L2-style pull of weights toward zero each step for regularization; applied
 decoupled in AdamW. See [Module 3](lessons/module-03/lesson-02.md).
+
+**Wilson interval** — an error bar for a pass rate that stays sensible at 0% and 100% and for small samples. See [Module 21](lessons/module-21/lesson-06.md).
 
 ## Z
 

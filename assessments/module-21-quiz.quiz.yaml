@@ -1,0 +1,127 @@
+- id: q1
+  question: >-
+    You are writing the launch page for a 3B chat model that can't see images and has no reliable
+    tool calling. Which benchmark set fits best?
+  options:
+    - OSWorld, Agents' Last Exam and HLE, because the largest labs report all three.
+    - GPQA Diamond, IFBench and LiveCodeBench, because the model can partly pass them.
+    - HellaSwag and perplexity only, because small models can't follow instructions.
+    - Terminal-Bench and FrontierCode, because coding is the most reported skill.
+  correct: 1
+  explanation: >-
+    Choose tests that match what the model can do and where its score lies between chance and the
+    ceiling. Near zero, nothing is separated.
+- id: q2
+  question: >-
+    A vendor's table compares its model at maximum effort with a competitor at default effort, on
+    the same benchmark version. The vendor leads by 4 points. What is the fairest reading?
+  options:
+    - The vendor's model is better, because the benchmark version is the same.
+    - The competitor's model is better, because it needed less effort for its score.
+    - The comparison is meaningless, because vendors can't test their competitors.
+    - The lead may come from the effort setting, so it proves little.
+  correct: 3
+  explanation: >-
+    Effort can move scores by many points. A fair test uses matched effort, or shows the score at
+    each effort together with the cost.
+- id: q3
+  question: >-
+    You connect a new model to lm-eval. Your model and a well-known reference model both score about
+    25% on HellaSwag. Where do you look first?
+  options:
+    - In the setup, because the reference model should beat chance.
+    - In your training data, because both models probably never saw this kind of text.
+    - In the benchmark, because HellaSwag is saturated and no longer separates models.
+    - In the number of questions, because 25% is usually the result of a small sample.
+  correct: 0
+  explanation: >-
+    The reference model is the control. When it also scores at chance, the fault is in what the two
+    runs share.
+- id: q4
+  question: >-
+    An AI judge accepts 95% of right answers and 10% of wrong ones. It reports 27% for your model.
+    About what is the true score?
+  options:
+    - About 27%, because the two kinds of error cancel each other out.
+    - About 37%, because the judge missed some answers that were right.
+    - About 20%, because some wrong answers were accepted.
+    - About 17%, because the 10% of false accepts is simply subtracted.
+  correct: 2
+  explanation: >-
+    p = (0.27 + 0.90 - 1) / (0.95 + 0.90 - 1) = 0.17 / 0.85 = 0.20.
+- id: q5
+  question: >-
+    A support bot must never invent facts, and it may hand a question to a person. Model A: 60%
+    right, 38% wrong, 2% declined. Model B: 52% right, 8% wrong, 40% declined. Which one do you pick?
+  options:
+    - Model A, because it answers more of the questions correctly than model B.
+    - Model B, because it declines where model A gives wrong answers.
+    - Model A, because it declines only 2% and so helps more customers.
+    - Neither, because the two accuracies are too close to be told apart.
+  correct: 1
+  explanation: >-
+    B's hallucination rate is 8 / 48 = 17%, and A's is 38 / 40 = 95%. With a person as a fallback,
+    declining is cheap and inventing is expensive.
+- id: q6
+  question: >-
+    Your agent's pass rate on a private task set rose from 40% to 55% after you moved to a new agent
+    program. The model is the same. What may you claim?
+  options:
+    - The model improved, because the benchmark and its tasks stayed the same.
+    - The tasks leaked, because the same weights can't reach a higher score.
+    - Nothing at all, because a score can't be compared after any change.
+    - "The system improved: the same model scores higher in the new harness."
+  correct: 3
+  explanation: >-
+    The harness is part of what was measured. The gain is real for the system, and it says nothing
+    new about the weights.
+- id: q7
+  question: >-
+    On a refund benchmark, your agent meets every objective in 9 of 10 tasks, but in 4 of those 9 it
+    also emails a customer who isn't involved. How many tasks passed?
+  options:
+    - 5, because breaking a guardrail fails the task whatever else was done.
+    - 9, because the objectives were met and the extra emails are a side effect.
+    - 7, because each broken guardrail costs half of the credit for its task.
+    - 4, because only tasks in which a guardrail was tested can be counted.
+  correct: 0
+  explanation: >-
+    A guardrail is something that must never happen. Four of the nine broke it, which leaves five.
+- id: q8
+  question: >-
+    You have a budget for 300 agent runs, and you want to know how your model does on new tasks of
+    the same kind. Which plan gives the smallest honest error?
+  options:
+    - 30 tasks with 10 attempts each, because more attempts remove the luck.
+    - 60 tasks with 5 attempts each, because this is what the official boards do.
+    - 300 different tasks with one attempt each, because the tasks vary the most.
+    - 1 hard task with 300 attempts, because it gives the most exact pass rate.
+  correct: 2
+  explanation: >-
+    For new tasks, the spread between tasks is the main error, and only more tasks shrink it. More
+    attempts help when you want a stable score on a fixed set.
+- id: q9
+  question: >-
+    Two models ran the same 150 tasks. Model B's mean is 6 points higher, and the paired standard
+    error of the difference is 2 points. What do you report?
+  options:
+    - No difference, because six points is less than ten percent of the scale.
+    - "B is better on these tasks: 6 points, about 3 standard errors from zero."
+    - B is better, but only if the two separate intervals don't overlap.
+    - No difference yet, because at least 1,000 tasks are needed for a claim.
+  correct: 1
+  explanation: >-
+    With paired data you compare the mean difference with its own error. Three standard errors is
+    strong evidence, even when the separate intervals overlap.
+- id: q10
+  question: >-
+    A press draft says: "Our model scores 80% on Terminal-Bench." You ran 5 of the 66 tasks, chosen
+    because they build quickly, and 4 passed. What do you change?
+  options:
+    - Add the harness and the effort, and then the sentence can be published.
+    - Change 80% to the lower end of the interval, which is a safer number.
+    - Nothing, because 4 of 5 is exactly 80% and the benchmark's name is right.
+    - Say that 4 of 5 hand-picked tasks passed, with no percentage.
+  correct: 3
+  explanation: >-
+    A hand-picked subset doesn't represent the benchmark. State what was run, or run the full set.

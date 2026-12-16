@@ -1,0 +1,10 @@
+{
+  "n": 40,
+  "true_score": 0.175,
+  "judge_score": 0.825,
+  "agreement": 0.35,
+  "sensitivity": 1.0,
+  "specificity": 0.21212121212121215,
+  "unparsed": 0,
+  "corrected": 0.17499999999999993
+}

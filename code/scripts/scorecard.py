@@ -52,9 +52,10 @@ def gpqa_result(path: str) -> Result:
     g = log.eval.model_generate_config.model_copy()
     if log.plan and log.plan.config:
         g = log.plan.config
+    style = "chain of thought" if log.eval.task_args.get("cot", True) else "letter only"
     return Result("GPQA", "Diamond", *interval(trials), len(trials), 198, len(trials[0]),
                   f"Inspect {log.eval.packages.get('inspect_ai', '?')}",
-                  f"chain of thought, temperature {g.temperature}, max {g.max_tokens} tokens",
+                  f"{style}, temperature {g.temperature}, max {g.max_tokens} tokens",
                   "letter match", 0.25, f"{cut} answers cut off at the token limit")
 
 

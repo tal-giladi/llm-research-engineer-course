@@ -1,0 +1,50 @@
+- id: q1
+  question: >-
+    A blog says model A beats model B because A scored 81.8 on OSWorld 2.1 and B scored 72.6 on
+    OSWorld 2.0 (offline set). What is the right conclusion?
+  options:
+    - A is better at computer use, because a gap of nine points is larger than normal noise.
+    - Nothing yet, because the two scores come from different versions and task sets.
+    - B is better, because the offline set removes the easy tasks that need the web.
+    - A is better, but only if both labs used the same reasoning effort setting.
+  correct: 1
+  explanation: >-
+    Different versions and subsets are different exams. Matching the effort would not repair that.
+- id: q2
+  question: >-
+    GPT-6 Astra scored 99.9% on ARC-AGI-3 with one harness and 62.7% with another. What does this
+    show?
+  options:
+    - One of the runs was contaminated, because weights cannot change between two runs.
+    - ARC-AGI-3 is saturated, because at least one of the published scores is near 100%.
+    - The score belongs to the model plus its harness, so state the harness.
+    - The lower number is wrong, because labs always know the best way to run their models.
+  correct: 2
+  explanation: >-
+    The harness manages context and earlier reasoning. The same weights score differently inside a
+    different harness, so a score without its harness is incomplete.
+- id: q3
+  question: >-
+    Your 2B chat model scores 35% on GPQA Diamond, where frontier models score about 95%. Is GPQA
+    still a useful test for you?
+  options:
+    - Yes, because your model is far from the ceiling, so the test can still show progress.
+    - No, because a benchmark that is saturated for one model is saturated for all models.
+    - No, because it was removed from the Artificial Analysis Intelligence Index in v4.2.
+    - Yes, because any benchmark that was once reported by a lab stays valid forever.
+  correct: 0
+  explanation: >-
+    Saturation is relative to the model. A test that no longer separates frontier models can still
+    separate small ones.
+- id: q4
+  question: >-
+    Why did OpenAI withdraw its recommendation of SWE-bench Pro in July 2026?
+  options:
+    - Frontier models had reached the ceiling, so the scores stopped separating them.
+    - The owner closed the public task set and moved all of the scoring to a server.
+    - Models had memorised the reference fixes from GitHub during their pretraining.
+    - Its audit estimated that roughly 30% of the public tasks were broken.
+  correct: 3
+  explanation: >-
+    The audit found overly strict tests, unclear prompts and tests with low coverage. Memorised
+    fixes were the reason for dropping the earlier SWE-bench Verified.

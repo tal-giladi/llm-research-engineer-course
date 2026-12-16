@@ -112,6 +112,8 @@ cd code && pip install -e . && pytest
 | 18 | [Tool use](lessons/module-18/lesson-01.md) | tool schemas, function calling, structured output, retries |
 | 19 | [Agents & research engineering](lessons/module-19/lesson-01.md) | ReAct, planning loops, a mini SWE-agent, experiment design |
 | 20 | [Capstone: a mini frontier LLM](lessons/module-20/lesson-01.md) | the full pipeline end to end, ablations, a research report |
+| 21 | [Final evaluation: the benchmarks that still matter](lessons/module-21/lesson-01.md) | what current launches report, running public benchmarks on your own model, AI judges, coding and office agents, a release scorecard |
+| 22 | [Parallelism at scale: simulations](lessons/module-22/lesson-01.md) | practice: collectives, ZeRO, tensor/pipeline/context/expert parallelism, cluster planning |
 
 **Papers:** [Reading curriculum (~30 papers, verified links)](papers/index.md) ·
 **Reference:** [Math & ML cheat sheet](assets/math-cheatsheet.md) · [PyTorch/systems cheat sheet](assets/pytorch-cheatsheet.md) · [Glossary](assets/glossary.md) · [Research Engineer Readiness Matrix](curriculum/readiness-matrix.md)

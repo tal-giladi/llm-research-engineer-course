@@ -1,6 +1,6 @@
 # `llmre` — the course codebase
 
-One coherent repository built up across the 21 modules. Each stage extends the previous one;
+One coherent repository built up across the course modules. Each stage extends the previous one;
 nothing here is a throwaway toy script.
 
 ```text
@@ -12,7 +12,7 @@ src/llmre/
     training/     # M7  — training loop, grad accumulation, checkpointing, metrics
     distributed/  # M9  — DDP/ZeRO-style sharding
     data/         # M4, M11 — data loading, packing, filtering, dedup
-    evaluation/   # M1, M13 — loss/perplexity, few-shot, harness
+    evaluation/   # M1, M13, M21 — loss/perplexity, few-shot, harness, public benchmarks, scorecard
     sft/          # M14 — chat templates, loss masking, LoRA
     preference/   # M15 — reward model, DPO
     rl/           # M15, M16 — PPO, GRPO
