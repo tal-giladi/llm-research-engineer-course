@@ -241,6 +241,8 @@ So `labels = [-100, -100, 14, 15, -100, 32, 33, -100]`. The model is trained on 
 
 Look closely at position 4. The model has just read the last token of A, and the next token in the row is the first token of C. If we kept that label, we would be teaching the model "after the end of one conversation comes the start of a random other one." Here the response mask already blocks it, because 31 is a prompt token. But if you train on all tokens, or a template puts a response token first, only the "same example?" check saves you. That is why `packed_labels` checks `doc_ids` too and does not rely on the response mask alone.
 
+In real data the last token of each response is EOS, an ordinary token with its own id (here 15 for A and 33 for C), so the label 15 at position 3 is what teaches the model to stop. At position 4 the model has already read that EOS, and the `-100` is not something it should predict: it only tells the loss function to skip this position, because we don't care what the model says after the end of a conversation.
+
 #### Problem 2: attention
 
 This is the big one. With an ordinary causal mask, position 6 (token 32, inside C) can attend to every earlier position, including all of A. C's answer is now computed while "reading" an unrelated conversation. In training this is wrong. At inference time C will never have A in front of it, so the model trains on a situation it will never see.
