@@ -287,7 +287,13 @@ $$
 
 and because $e^{-\infty} = 0$, every key from another example gets weight exactly 0. The sum only runs over the same example's keys, which is the same sum you would compute with the example alone.
 
-Small numbers: in row 0, take query $i = 6$ (token 32). Then $d_6 = 1$. For $j = 2$: $j \le 6$ but $d_2 = 0 \ne 1$, so $M_{6,2} = -\infty$, blocked. For $j = 5$: $5 \le 6$ and $d_5 = 1$, so $M_{6,5} = 0$, allowed. For $j = 7$: $7 > 6$, the future, so blocked.
+Small numbers: in row 0, take query $i = 6$ (token 32). Then $d_6 = 1$.
+
+- For $j = 2$: $j \le 6$ but $d_2 = 0 \ne 1$, so $M_{6,2} = -\infty$, **blocked**.
+
+- For $j = 5$: $5 \le 6$ and $d_5 = 1$, so $M_{6,5} = 0$, **allowed**.
+
+- For $j = 7$: $7 > 6$, the future, so $M_{6,7} = -\infty$, **blocked**.
 
 One special case: a padding query has no example to look at, so its whole row would be $-\infty$, and softmax of all $-\infty$ is $0/0 = $ NaN. We let each padding position attend to itself only. Its output is garbage, but its label is $-100$, so the garbage never reaches the loss.
 
