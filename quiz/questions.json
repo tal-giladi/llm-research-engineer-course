@@ -8650,15 +8650,15 @@
       "module_name": "Probability & language modeling",
       "source": "lessons/module-01/lesson-04.md",
       "section": "6.3 Verify the by-hand loss against PyTorch",
-      "question": "What do the unit tests for the from-scratch metrics assert?",
+      "question": "Why does the test compare the from-scratch cross-entropy to `F.cross_entropy` within a small tolerance instead of checking exact equality?",
       "options": [
-        "That cross-entropy is symmetric in logits and targets, and that the perplexity of uniform logits over $V$ equals $\\log V$",
-        "That perplexity is always an integer, and that the loss matches `F.cross_entropy` only in float64",
-        "That the loss is always below $\\ln 2$ on a random batch, and that perplexity of one-hot logits equals $V$",
-        "Equality with `F.cross_entropy` to `1e-5` on a random batch, and that perplexity of uniform logits over $V$ equals $V$"
+        "Because `F.cross_entropy` reports the loss in bits, so a small conversion gap is expected",
+        "Because each call draws a new random batch, so the two losses only roughly agree",
+        "Because the from-scratch version sums instead of averaging, so it matches only up to scale",
+        "Because two correct float32 implementations round differently, so their last digits differ"
       ],
       "answer_index": 3,
-      "explanation": "The tests check agreement with the framework on random `(8, 10)` logits and the uniform-model property PPL $= V$. The loss is not bounded by $\\ln 2$, perplexity is generally non-integer, and logits/targets are different kinds of inputs."
+      "explanation": "Both compute the same math in a different order (softmax, log, gather vs one fused log-softmax), and float32 rounds every step, so two correct versions differ in the last digits (about 1e-7 to 1e-6). A tolerance like `1e-5` sits far above that noise but far below what a real bug causes (wrong log base, sum vs mean, double softmax), so it separates rounding from wrong math. The same batch feeds both, both return the mean, and both are in nats."
     },
     {
       "id": "01.4-085",
