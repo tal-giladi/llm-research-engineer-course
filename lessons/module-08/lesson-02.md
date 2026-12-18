@@ -154,6 +154,8 @@ To see this move on the roofline, open the **Elementwise chain + fusion** tab in
 
 Is FlashAttention the same thing as kernel fusion, or something extra? **Both.** Its *goal* is exactly the fusion goal from section 6: run a whole chain of operations as one kernel so the intermediate results never touch HBM. What is new is that attention's intermediates are too big, and too interconnected, for the simple fusion of section 6 to work. FlashAttention adds two tricks, **tiling** and **online softmax**, that make fusion possible for attention. Fusion is the idea; FlashAttention is the hardest case of that idea plus the engineering that cracks it.
 
+This section gives only the idea. The full math of FlashAttention (tiling, the online-softmax update worked by hand, and the kernel itself) is in <a href="#/lessons/module-08/lesson-04">08.4 · FlashAttention & a Triton kernel</a>.
+
 ### 7.1 The chain we want to fuse
 
 Standard attention for one head is a chain of three kernels, the same shape as section 6's bias → GELU → dropout chain:
