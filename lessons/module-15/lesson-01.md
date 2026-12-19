@@ -158,7 +158,7 @@ The reward model is a **stand-in for the human labeler**. That is its whole job.
 | 4. RL (PPO) | the SFT model, now called the **policy**, learns to write answers the grader likes; the grader is **frozen** | policy **+** frozen reward model | 15.2 |
 | 5. Ship | nothing | **policy only**: one GPT, one `lm_head` | — |
 
-At stage 5 the reward model is put aside (archived, or thrown away). What users talk to is an ordinary GPT with its normal `lm_head` that generates text exactly as in Module 6. One model, one head, one forward pass per generated token. You are right that the shipped GPT does not carry extra heads; the scalar head lives only on the temporary grader.
+At stage 5 the reward model is put aside (archived, or thrown away). What users talk to is an ordinary GPT with its normal `lm_head` that generates text exactly as in Module 6. One model, one head, one forward pass per generated token. The shipped GPT does not carry extra heads; the scalar head lives only on the temporary grader.
 
 ### Why two forward passes during training (and only then)
 
@@ -169,15 +169,15 @@ During stage 4, each training step does:
 3. Another sampled response is a tactful message that meets the same request; suppose its score is $r = 2.14$. This step is for GRPO ([16.1](lessons/module-16/lesson-01.md)) and RLOO, not PPO. They write several answers to the same prompt and compare each answer's score with the average score of that group. PPO does not need a second answer: it compares each answer's score with the **value model**, a second network that predicts the usual score for that prompt ([15.2](lessons/module-15/lesson-02.md)).
 4. **The policy is updated** using its sampled responses and reward signals (lesson 15.2 shows how).
 
-Yes, that is extra compute: a grading pass for every generated answer. It is the price of not needing a human in the loop, and it is paid **only during training**, like a teacher grading homework during the course. After training, the policy can favor useful, appropriately phrased responses on its own, so this deployment does not need to score each answer with the reward model.
+This costs extra compute: a grading pass for every generated answer. It is the price of not needing a human in the loop, and it is paid **only during training**, like a teacher grading homework during the course. After training, the policy can favor useful, appropriately phrased responses on its own, so this deployment does not need to score each answer with the reward model.
 
 ### Why a separate model, and not a second head on the same GPT?
 
 Because the grader must **stay fixed while the student changes**. In stage 4 the policy's weights are updated every step. If the scalar head sat on the policy's own backbone, every update to the policy would also change the grader, and the policy could learn to make its own grader happy instead of writing better answers (this is **reward hacking**, lesson 15.4). With two separate copies, the grader is frozen and the policy cannot touch it.
 
-### Your intuition is where the field went next
+### Where the field went next: dropping the separate grader
 
-The two-model setup is heavy: two big models in memory, a grading pass per answer. Researchers asked the same question you are asking, and there are two well-known answers, both later in this module:
+The two-model setup is heavy: two big models in memory, a grading pass per answer. Researchers asked whether the separate grader is needed at all, and there are two well-known answers, both later in this module:
 
 - **DPO** (lesson 15.3, publicly documented, Rafailov et al. 2023): uses the same preference pairs but trains the policy **directly**, with no reward model and no generation during training. The math in this lesson is still the foundation: DPO is derived from the Bradley-Terry loss.
 - **Generative reward models / LLM-as-a-judge** (reasonable industry practice): the grader is an ordinary GPT with its normal `lm_head` that *writes* its verdict as text ("Answer A is better" or "Score: 8/10"). No special head at all.
