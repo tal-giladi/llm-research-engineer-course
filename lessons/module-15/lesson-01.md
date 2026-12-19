@@ -306,7 +306,16 @@ $$
 
 Here $h_T$ and $w$ each contain $C$ numbers; $b$ and the resulting reward contain one number each. The symbol $\theta$ means all trainable reward-model parameters: the backbone and the head. For example, with $h_T=(2,1)$, $w=(-0.3,0.4)$, and $b=0.1$, the score is $(-0.3)(2)+(0.4)(1)+0.1=-0.1$.
 
-There is no vocabulary softmax here. The scalar can be any real number. The sigmoid comes **later**, when we compare the two rewards.
+This is the same linear layer, $y = Wx + b$, as `lm_head`. Only the shape of $W$ changes:
+
+| head | shape of $W$ | output for one position | what follows |
+|---|---|---|---|
+| `lm_head` (SFT model) | $V \times C$, one row per vocabulary token | $V$ numbers (logits) | softmax over the vocabulary, next-token probabilities |
+| scalar head (reward model) | $1 \times C$, a single row | 1 number (the reward) | nothing; it is the score |
+
+In code, `lm_head` is `nn.Linear(C, V, bias=False)` and the scalar head is `nn.Linear(C, 1)`. With $C = 2$, the example above is a $1 \times 2$ matrix $W = [-0.3,\ 0.4]$ times the column $h_T = [2,\ 1]^\top$, plus $b = 0.1$.
+
+There is no vocabulary softmax here. The scalar can be any real number. The **sigmoid is not part of the head**. It is used only in the loss, on the difference between the two answers' rewards, for example $\sigma(2.14 - 1.48) = \sigma(0.66) \approx 0.66$, the model's probability that the second answer is the better one. This is the Bradley-Terry probability from [the Bradley-Terry model](#the-bradley-terry-model) above, and section 3 below uses it in the loss.
 
 ### 3. Numerical example: two forwards, one loss, one update
 
