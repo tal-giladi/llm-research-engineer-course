@@ -166,8 +166,8 @@ During stage 4, each training step does:
 
 1. **Policy generates** a response to "Write a polite PR-review request": an unnecessarily pushy message.
 2. **Reward model scores** the complete prompt + message: an illustrative $r = 1.48$.
-3. Another sampled response is a tactful message that meets the same request; suppose its score is $r = 2.14$.
-4. **The policy is updated** using its sampled responses and reward signals (lesson 15.2 shows how). This sketch compares two possible responses to make the preference concrete; PPO does not require every rollout to contain a chosen/rejected pair.
+3. Another sampled response is a tactful message that meets the same request; suppose its score is $r = 2.14$. This step is for GRPO ([16.1](lessons/module-16/lesson-01.md)) and RLOO, not PPO. They write several answers to the same prompt and compare each answer's score with the average score of that group. PPO does not need a second answer: it compares each answer's score with the **value model**, a second network that predicts the usual score for that prompt ([15.2](lessons/module-15/lesson-02.md)).
+4. **The policy is updated** using its sampled responses and reward signals (lesson 15.2 shows how).
 
 Yes, that is extra compute: a grading pass for every generated answer. It is the price of not needing a human in the loop, and it is paid **only during training**, like a teacher grading homework during the course. After training, the policy can favor useful, appropriately phrased responses on its own, so this deployment does not need to score each answer with the reward model.
 
