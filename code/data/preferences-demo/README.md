@@ -12,7 +12,8 @@ appropriate uncertainty. Rejected answers need not be factually false. The gradi
 accumulation example prefers a longer, more concrete explanation; the one-sentence
 API example prefers a shorter answer. Length alone is not the labeling rule.
 
-From `code/`, using your existing SFT bundle and original tokenizer:
+From `code/`, using your existing SFT bundle and original tokenizer (or a tiny
+stand-in made with `python -m llmre.sft.export_bundle --output sft_bundle.pt`):
 
 ```bash
 python -m llmre.preference.train --sft sft_bundle.pt --train data/preferences-demo/train.jsonl --validation data/preferences-demo/validation.jsonl --output checkpoints/reward-demo --epochs 1 --pairs-per-batch 2 --grad-accum-steps 2

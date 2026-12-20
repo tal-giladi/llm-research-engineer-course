@@ -657,6 +657,14 @@ torch.save({
 
 This is the input format of the reward-training entry point, not a claim that earlier checkpoints already use these key names. If you saved only `sft.state_dict()` earlier, first reconstruct the same `GPTConfig`, load those weights into `sft`, and recover its original tokenizer; then export this bundle. If SFT used LoRA, merge its learned updates into the GPT weights first. Do not export the frozen base model without its trained adapters.
 
+**No saved SFT run?** From `code/`, build a tiny stand-in bundle on CPU (about 20 seconds). It trains the course BPE tokenizer on the demo data, sizes a small GPT so every demo sequence fits its context, runs 30 response-only SFT steps on the chosen answers, and writes the same three keys:
+
+```bash
+python -m llmre.sft.export_bundle --output sft_bundle.pt
+```
+
+The stand-in is far too small to be a useful assistant. It exists so the reward-model command below, and the PPO command in 15.2, have a real input file.
+
 This loader deliberately supports the course `BPETokenizer`. A tokenizer from another library must be saved and loaded through its own API and used with a compatible backbone, not reconstructed from these merge triples. Never train a fresh tokenizer for the reward stage.
 
 #### Input 2: realistic preference records, with a held-out split
