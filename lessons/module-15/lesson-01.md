@@ -884,7 +884,7 @@ def load_reward_model(path, device="cpu"):
 
 
 def fit_reward_model(sft, tokenizer, train_rows, val_rows, output_dir,
-                     config=None, device="cpu", resume=None):
+                     config=None, device="cpu", resume=None, overwrite=False):
     """Train a separate scorer, save best/last checkpoints, return best frozen RM.
 
     sft is the already trained course GPT. tokenizer is its unchanged BPE
@@ -909,8 +909,13 @@ def fit_reward_model(sft, tokenizer, train_rows, val_rows, output_dir,
         raise ValueError("warmup_steps must be between zero and total updates")
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    if resume is None and any((output_dir / name).exists() for name in ("best.pt", "last.pt")):
-        raise FileExistsError("choose a new output directory or resume the existing run")
+    old = [output_dir / name for name in ("best.pt", "last.pt") if (output_dir / name).exists()]
+    if resume is None and old:
+        if not overwrite:
+            raise FileExistsError(f"{output_dir} already holds a run: pass --overwrite to "
+                                  "replace it, --resume to continue it, or a new --output")
+        for path in old:                          # start over: never mix two runs' files
+            path.unlink()
 
     torch.manual_seed(config.seed)
     model = RewardModel.from_sft(sft).to(device=device, dtype=torch.float32)
@@ -1005,6 +1010,8 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-5)
     parser.add_argument("--warmup-steps", type=int, default=0)
     parser.add_argument("--resume", help="last.pt from the original output directory")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="delete best.pt/last.pt already in --output and train from scratch")
     args = parser.parse_args()
     saved = torch.load(args.sft, map_location="cpu", weights_only=True)
     sft = GPT(GPTConfig(**saved["config"]))
@@ -1014,7 +1021,7 @@ def main():
                                grad_accum_steps=args.grad_accum_steps,
                                lr=args.lr, warmup_steps=args.warmup_steps)
     fit_reward_model(sft, tokenizer, read_jsonl(args.train), read_jsonl(args.validation),
-                     args.output, config, args.device, args.resume)
+                     args.output, config, args.device, args.resume, args.overwrite)
 
 
 if __name__ == "__main__":
@@ -1043,6 +1050,8 @@ The output directory contains:
 |---|---|
 | `best.pt` | Full scorer weights with the lowest validation pair loss, plus model config and tokenizer state |
 | `last.pt` | Latest completed epoch, including model and AdamW states, step, config, shuffle state, and torch RNG states |
+
+The program refuses to write into a directory that already holds `best.pt` or `last.pt`, so a second run cannot silently mix its files with the first. To run again from scratch, add `--overwrite` (it deletes the old `best.pt` and `last.pt` first) or give a new `--output` directory.
 
 If a run stops, repeat the **same command and settings** with `--resume checkpoints/reward-run/last.pt` added. Resume starts at the next completed-epoch boundary; work from an interrupted partial epoch is replayed. It requires the original run directory with its `best.pt`, the same encoded data, tokenizer, and training config. For reproducibility, keep the same software and hardware setup; cross-device bit-for-bit continuation is not promised. This trainer uses PyTorch AdamW checkpoints rather than the earlier custom optimizer's checkpoint helper because their optimizer-state formats differ.
 

@@ -112,3 +112,14 @@ def test_accumulation_weights_short_microbatch_like_one_effective_batch(tmp_path
     whole = torch.load(tmp_path / "whole/last.pt", weights_only=True)["model"]
     assert all(torch.allclose(value, whole[name], atol=2e-6, rtol=1e-5)
                for name, value in micro.items())
+
+
+def test_second_run_needs_overwrite_and_overwrite_starts_fresh(tmp_path):
+    sft, tokenizer, rows, validation = fixture_data()
+    config = training.RewardTrainConfig(epochs=1, pairs_per_batch=2, lr=0.01)
+    training.fit_reward_model(sft, tokenizer, rows, validation, tmp_path, config)
+    with pytest.raises(FileExistsError, match="--overwrite"):
+        training.fit_reward_model(sft, tokenizer, rows, validation, tmp_path, config)
+    training.fit_reward_model(sft, tokenizer, rows, validation, tmp_path, config,
+                              overwrite=True)
+    assert torch.load(tmp_path / "last.pt", weights_only=True)["epoch"] == 1
