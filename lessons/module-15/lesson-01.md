@@ -1139,7 +1139,7 @@ A colleague's reward-model loss is stuck exactly at `0.6931` and never moves, ev
 
 <details><summary>Answer</summary>
 
-`0.6931 = log 2 = -log &sigma;(0)`. The loss is pinned at the margin-zero value, which means `r_w - r_l == 0` for every pair. The most likely bug: the chosen and rejected completions are being fed to the reward model **identically** — e.g. the same tensor passed twice, or the chosen/rejected columns swapped into the same variable, or the last-token index landing on shared padding so both rewards read the same pad position. The reward model literally cannot see a difference, so every margin is 0. Check that `reward_chosen` and `reward_rejected` come from genuinely different inputs.
+$0.6931 = \log 2 = -\log \sigma(0)$, because $\sigma(0) = \tfrac{1}{1+e^{0}} = \tfrac{1}{2}$. The loss is pinned at the margin-zero value, which means $r_w - r_l = 0$ for every pair. The most likely bug: the chosen and rejected completions are being fed to the reward model **identically** — e.g. the same tensor passed twice, or the chosen/rejected columns swapped into the same variable, or the last-token index landing on shared padding so both rewards read the same pad position. The reward model literally cannot see a difference, so every margin is 0. Check that `reward_chosen` and `reward_rejected` come from genuinely different inputs.
 
 </details>
 
