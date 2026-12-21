@@ -531,11 +531,13 @@ What ships is one ordinary GPT with its `lm_head`, exactly like the SFT model, o
 ### 7.2 One iteration, step by step
 
 1. Take a few prompts. Format each with the SFT chat template, ending with the open `<|assistant|>` header.
-2. **Write.** The policy writes one answer to each prompt (the same prompt can be sent more than once to get several different answers), sampling one token at a time, until it writes the end-of-turn marker `<|end|>` or reaches a length limit.
-3. **Grade.** The reward model scores each prompt + answer: one number per answer.
-4. **Freeze the numbers PPO needs**, with no gradients: the policy's log-probability of every answer token (the "old" log-probabilities), the reference's log-probabilities, the drift, the reward $R = \text{grade} - \beta \cdot \text{drift}$, the value model's $V_t$, and the rescaled advantages $A_t = R - V_t$.
-5. **Update, several times.** For a few passes over the batch, in small groups of answers: compute the new log-probabilities, the PPO loss, one optimizer step for the policy; compute $V_t$ again, the value loss, one optimizer step for the value model.
-6. Log the average grade, drift and other numbers, save the policy, and go back to 1.
+2. **Write.** The **policy** writes one answer to each prompt (the same prompt can be sent more than once to get several different answers), sampling one token at a time, until it writes the end-of-turn marker `<|end|>` or reaches a length limit.
+3. **Grade the whole answer.** The **reward model** reads each prompt + finished answer and gives one number per answer: the grade.
+4. **Guess at every token.** The **value model** reads the same prompt + answer the reward model read, but it gives one number per answer token, not one per answer. The number at token $t$ is $V_t$: its guess, made before token $t$ was written, of the grade the answer will end up with. For a 5-token answer that is 5 guesses, all from one forward pass.
+5. **Compare.** Each of those guesses is compared with the one final grade of that answer: the same grade for all 5 tokens, so 5 differences. A token where the grade came out higher than the guess helped; a token where it came out lower hurt.
+6. **Freeze the numbers PPO needs**, with no gradients. The **policy** gives its log-probability of every answer token (the "old" log-probabilities). The **reference** gives its log-probabilities of the same tokens, and the gap between the two is the drift. The final grade used in step 5 is made exact here: the reward $R = \text{grade} - \beta \cdot \text{drift}$, and the comparison of step 5 becomes the rescaled advantages $A_t = R - V_t$.
+7. **Update, several times.** For a few passes over the batch, in small groups of answers: the **policy** computes new log-probabilities, then the PPO loss and one optimizer step for the policy; the **value model** computes $V_t$ again, then the value loss (which pulls each $V_t$ toward $R$) and one optimizer step for the value model. The **reward model** and the **reference** are never trained.
+8. Log the average grade, drift and other numbers, save the **policy**, and go back to 1.
 
 ### 7.3 Lining up tokens, log-probabilities and values
 
@@ -632,7 +634,7 @@ def position_values(value_model, ids):
     return value_model.score(hidden).squeeze(-1)[:, :-1].float()   # (N, T-1)
 ```
 
-**The rollout: write, grade, and freeze everything PPO needs** (steps 1–4):
+**The rollout: write, grade, and freeze everything PPO needs** (steps 1–6):
 
 ```python
 @torch.no_grad()
@@ -665,7 +667,7 @@ def rollout(policy, reference, reward_model, value_model, prompts, tokenizer, co
 
 `reward_model(ids, seq_lengths=lengths)` is exactly the call from 15.1: it reads the score at the last real token, so the padding is ignored. `kl_penalty(..., reduction="none")` returns $d_t$ for every column; multiplying by `mask` keeps only answer tokens.
 
-**The update** (step 5). `ppo_clip_objective` is the function of section 6, applied to every column; the mask averages it over answer tokens only:
+**The update** (step 7). `ppo_clip_objective` is the function of section 6, applied to every column; the mask averages it over answer tokens only:
 
 ```python
 def ppo_update(policy, value_model, batch, policy_opt, value_opt, config):
