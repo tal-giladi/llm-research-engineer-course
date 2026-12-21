@@ -471,6 +471,8 @@ Check it on five tokens. The objective column is what PPO maximizes for that tok
 
 Why "take the smaller" gives exactly these rules: the clipped value is a constant once the ratio is outside $[0.8, 1.2]$, so it has no gradient. Taking the smaller of the two picks the clipped constant exactly when the token has already moved far enough in the helpful direction, and picks the unclipped term (which has a gradient) in every other case.
 
+So "clipped" does not mean the token is updated with the trimmed ratio: once a token's ratio is past the clip range in the direction its advantage asked for, the token is in effect dropped from this batch's update and gives no gradient at all.
+
 ### 6.4 The formula, every symbol named
 
 $$
