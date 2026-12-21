@@ -250,15 +250,15 @@ Two practical details, both in our code:
 
 Why does PPO need it at all? Because a grade on its own says nothing. The SFT model answers a prompt, and the reward model says 1.4. Is that good? On a prompt where the model usually gets 2.0 it is a bad answer, and on one where it usually gets −1.0 it is a great one. To decide "push this answer up" or "push it down" we need a **reference point**: what the model usually gets here. The value model's only job is to supply that reference point, for every prompt, from one answer, without writing extra answers.
 
-**It reads a different input from the reward model.** Both start with the same weights, so it is natural to ask why they give different numbers:
+**It reads the same answer as the reward model, but each of its numbers sees only part of it.** Both start with the same weights and both read the policy's prompt + answer, so it is natural to ask why they give different numbers:
 
 | | Reward model | Value model |
 |---|---|---|
-| Reads | the prompt + the **finished** answer | the prompt + the answer **so far** (possibly nothing yet) |
+| Reads | the prompt + the answer, and gives **one** number, at the last token, after seeing the **finished** answer | the same prompt + answer in one pass, and gives **one number per answer token**; because attention is causal, the number before token $t$ sees only the prompt + the answer **so far** (possibly nothing yet) |
 | Answers the question | "how good is this answer?" | "what reward should I expect from here on, given how this model usually continues?" |
 | Trained during PPO? | no, frozen | yes, on the rewards the policy actually gets |
 
-Same starting weights, different input, and after the first update different weights too.
+Same starting weights, same answer, but each guess sees only the part written so far, and after the first update different weights too.
 
 **It predicts from every position, not once per prompt.** The value model gives one prediction at every position of the answer: "given the prompt and the tokens written so far, what reward do I expect by the end?" In our setup the only reward arrives at the end (the grade minus the drift), so "the reward from here on" and "the final reward" are the same number. In production setups that charge the drift token by token, it is the sum of all rewards still to come. The prediction made right after the prompt, before any answer token, is exactly the "usual grade for this prompt". The later predictions update it as the answer takes shape.
 
