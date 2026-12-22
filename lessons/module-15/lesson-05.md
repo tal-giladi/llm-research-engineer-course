@@ -112,7 +112,7 @@ $$
 \kappa = \frac{0.8 - 0.58}{1 - 0.58} = \frac{0.22}{0.42} \approx 0.52.
 $$
 
-80% agreement sounds high; a kappa of 0.52 says that about half of the agreement above chance is real. Common rules of thumb call 0.4 to 0.6 "moderate" and above 0.8 "almost perfect"; treat these as rough labels, not thresholds.
+80% agreement sounds high; a kappa of 0.52 says they got only about half of the way from chance-level agreement to perfect agreement. Read the formula as a distance. Chance level is where two annotators with these label habits would land by guessing: $p_e = 58\%$, because when both say A 70% of the time they agree often without trying. Perfect agreement is $100\%$. The way from one to the other is $1 - p_e = 42$ points, and that is the only room in which agreeing shows real shared judgement. They actually reached $80\%$, so they covered $p_o - p_e = 22$ of those 42 points, and $22 / 42 \approx 0.52$. The remaining 20 points are agreement they could have had and did not. Common rules of thumb call 0.4 to 0.6 "moderate" and above 0.8 "almost perfect"; treat these as rough labels, not thresholds.
 
 ```python
 from llmre.preference.data import percent_agreement, cohens_kappa
