@@ -139,6 +139,9 @@ $$
 
 Row 1 is the section-4 example (the max arrives late, in block 2). Row 2 is chosen so the max ($2$) arrives in block 1 and never changes — the case where $\alpha = 1$.
 
+> [!NOTE]
+> **Here all of $Q$ is one block only because $Q$ has two rows.** With a query block size of $B_q = 2$, the whole of this $Q$ fits in a single block, so the outer loop over query blocks runs once. In a real run $Q$ is **not** loaded whole: it is cut into blocks of $B_q$ rows. With $T = 1024$ and $B_q = 64$ there are $16$ query blocks. The outer loop loads one block of 64 rows of $Q$ into SRAM, together with those rows' $m$, $\ell$ and $\mathbf o$, streams every $K, V$ block past it exactly as below, writes those 64 rows of $O$, and then moves on to the next 64 rows. This works because query rows never interact: row 1's $m$, $\ell$ and $\mathbf o$ depend only on row 1 of $Q$ and on all of $K, V$ — in the tables below the two row columns never mix. Each query block therefore has to see *every* key and value, which is why $K, V$ sit in the inner loop and why online softmax is needed along the key direction only. The animation in section 4.4 shows this case: it uses query blocks of 2 rows on 4 tokens, so you can watch the outer loop finish the first $Q$ block, write its rows of $O$, and then load the second $Q$ block.
+
 **Ground truth (standard attention, full $P$ materialized).** Row 1: $e^{s-3} = [0.1353, 0.3679, 1, 0.0498]$, sum $1.5530$, $P_1 = [0.0871, 0.2369, 0.6439, 0.0321]$. Row 2: $e^{s-2} = [1, 0.1353, 0.3679, 0.3679]$, sum $1.8711$, $P_2 = [0.5344, 0.0723, 0.1966, 0.1966]$. Then $O = PV$:
 
 $$
@@ -273,6 +276,11 @@ def flash_attention_reference(q, k, v, causal=False, block_size=64):
 ```
 
 Line for line this is section 3: `s` is one tile of scores (the only score object that ever exists, and it is $B_q\times B_k$, never $T\times T$); `m_new`/`corr` implement the running max and the correction factor $\alpha$; `l` and `acc` are $\ell$ and $\mathbf o$; `acc / l` is the final normalize. The causal branch masks only *within* a diagonal tile and `break`s out of whole future blocks — the tiling makes causal masking essentially free for the skipped blocks. On a real GPU, the two Python loops become the kernel's internal loops with the tiles held in SRAM; here they are Python, which is why it is a *reference*, not a fast kernel.
+
+> [!NOTE]
+> **Loop order: this code follows FlashAttention-2, not Algorithm 1 of the original paper.** If you read Algorithm 1 in the original [FlashAttention paper](https://arxiv.org/abs/2205.14135) (Dao et al. 2022), the loops are the other way round. Its **outer** loop is over key/value blocks: it loads $K_j, V_j$ into SRAM once and keeps them there. Its **inner** loop is over query blocks. For each $Q_i$ it loads $Q_i$ *and* that block's partial results $O_i, \ell_i, m_i$ from HBM, applies the online-softmax update with $K_j, V_j$, and writes $O_i, \ell_i, m_i$ back to HBM. So the partial outputs make a round trip to HBM once per key/value block. [FlashAttention-2](https://arxiv.org/abs/2307.08691) (Dao 2023, §3.2) swaps the loops to the order used here. The outer loop owns one query block, whose $m$, $\ell$ and $\mathbf o$ stay on-chip from start to finish. The inner loop streams $K, V$, which are only ever read, never written. $O$ is normalized once and written to HBM once. Each GPU thread block also owns its query rows outright, so no two thread blocks write the same rows of $O$, and the work can be split across query blocks even when the batch is small.
+>
+> **Both orders give the same answer.** The correction factor $\alpha$ lets a row's partial state $(m, \ell, \mathbf o)$ be paused, stored, reloaded and continued with the next key/value block without changing the result. Algorithm 1 does this all the time, and the FlashAttention-2 order never needs to. The original order still has a use: the **backward pass**, even in FlashAttention-2, keeps $K_j, V_j$ in the outer loop, because $dK_j$ and $dV_j$ are sums over all query rows and can be built up on-chip that way.
 
 ## 6. An illustrative Triton kernel (will not run here)
 
