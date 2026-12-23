@@ -456,7 +456,7 @@ A ratio of 1.5 means "this token is now 1.5 times as likely as when the answer w
 
 PPO's rule, with $\epsilon = 0.2$ (epsilon):
 
-- **Stop pushing a token once it has moved 20% in the direction its advantage asked for.** Good tokens stop rising at ratio 1.2; bad tokens stop falling at ratio 0.8. That token then gets **zero** gradient for the rest of this batch.
+- **Stop pushing a token once it has moved 20% in the direction its advantage asked for.** Good tokens stop rising at ratio 1.2; bad tokens stop falling at ratio 0.8. That token then gets **zero** gradient for as long as it stays past that limit.
 - **Never stop correcting a move in the wrong direction.** If a good token became *less* likely, or a bad token *more* likely, it is pushed back at full strength.
 
 Check it on five tokens. The objective column is what PPO maximizes for that token; the gradient column is its derivative with respect to the token's log-probability (computed by autograd with the course function below):
@@ -471,7 +471,15 @@ Check it on five tokens. The objective column is what PPO maximizes for that tok
 
 Why "take the smaller" gives exactly these rules: the clipped value is a constant once the ratio is outside $[0.8, 1.2]$, so it has no gradient. Taking the smaller of the two picks the clipped constant exactly when the token has already moved far enough in the helpful direction, and picks the unclipped term (which has a gradient) in every other case.
 
-So "clipped" does not mean the token is updated with the trimmed ratio: once a token's ratio is past the clip range in the direction its advantage asked for, the token is in effect dropped from this batch's update and gives no gradient at all.
+**What does a zero gradient mean?** The gradient asks: "if I nudge the weights, how much does this token's objective change?" Past the limit the answer is "not at all": at ratio 1.5 the objective is 1.2, and at 1.51 it is still 1.2. So the token is left out of this weight update. It is not updated with the trimmed ratio, and it is not pulled back to 1.2.
+
+The token still matters in three other ways:
+
+1. **It counts in the average.** With 4 tokens and one clipped, we add 3 pushes but still divide by 4. If we deleted the token we would divide by 3, and the other tokens would be pushed harder.
+2. **It already shaped the other advantages.** The advantages are rescaled using the mean and spread of all the answer tokens in the batch, including this one (section 7).
+3. **It still trains the value model.** The clip is only in the policy's loss. The value model still learns from this token.
+
+And the zero is not permanent. The ratio is computed again at every update, and updates from other tokens change the same weights. If the ratio comes back inside the limit, the token pushes again.
 
 ### 6.4 The formula, every symbol named
 
