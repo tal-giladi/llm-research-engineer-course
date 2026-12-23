@@ -172,7 +172,39 @@ $$
 
 with $m^{(0)} = -\infty$, $\ell^{(0)} = 0$, and at the end $\operatorname{lse} = m + \log \ell$. The factor $\alpha = e^{m^{(k-1)} - m^{(k)}} \le 1$ re-expresses the old sum relative to the new max. The proof that this is exact is the one you checked in 08.4.
 
-### 2.4 Entropy and log-probs, online
+### 2.4 The difference between Liger Kernel and Cut Cross-Entropy
+
+Section 1 said that Liger cuts the rows and Cut Cross-Entropy (CCE) cuts the columns. But Liger's GPU kernel also reads each row in column blocks, with the same online logsumexp as 2.3. So isn't it cutting by columns too?
+
+Yes, but only in SRAM (the small, fast on-chip memory), after the full rows already exist in HBM (the large GPU memory).
+
+**Liger: two separate steps per chunk of $n$ rows.**
+
+1. **Matmul.** Compute $h W^\top$ for the chunk and write the full $(n, V)$ logits to HBM. Every column is there.
+2. **Loss kernel.** Read those logits back into SRAM one column block at a time, keeping the running max and sum.
+
+The column cut in step 2 saves SRAM: a whole row does not have to fit on the chip. It saves no HBM, because step 1 already wrote the full rows.
+
+**CCE: the two steps merged into one.** Compute a small tile of logits from $h$ and $W$ inside SRAM, add it to the running max and sum, and drop it. The logits never reach HBM.
+
+So "Liger cuts rows, CCE cuts columns" describes **how the logits are cut when they are created**. That is what sets the HBM memory. Inside SRAM, both work in column blocks.
+
+**With numbers.** Take $N = 32{,}768$ rows, $V = 151{,}936$, fp32 (4 bytes), and Liger chunks of $n = 1{,}024$ rows:
+
+- Liger: $1{,}024 \times 151{,}936 \times 4 = 622$ MB of logits in HBM at a time.
+- CCE: no logits in HBM, only a few numbers per row. Each one costs $32{,}768 \times 4 = 131$ KB for all the rows.
+
+**The price CCE pays: it computes the logits twice.** The gradient $p - \text{onehot}(y)$ needs the final $\operatorname{lse}$, because $p_{ij} = e^{z_{ij} - \operatorname{lse}_i}$. The final $\operatorname{lse}$ is known only after all the columns have been seen, and by then CCE has dropped the tiles. So its backward computes every tile again. Liger still has the chunk in HBM when $\operatorname{lse}$ is ready, so it gets the gradient right away and recomputes nothing.
+
+| | Liger Kernel | Cut Cross-Entropy |
+|---|---|---|
+| logits created as | full rows, $n$ at a time | small tiles |
+| logits in HBM | one $(n, V)$ chunk | none |
+| column blocks in SRAM | yes, read back from HBM | yes, computed there |
+| gradient computed | in the forward pass, from the chunk | in the backward pass, from recomputed tiles |
+| logits computed | once | twice |
+
+### 2.5 Entropy and log-probs, online
 
 So far we used the logits to **train** (loss and gradient). RL and distillation trainers also use them to **score** text that already exists: they run the model over a sampled answer and ask, for every position, two questions. Neither needs a gradient, and neither should need the $(N, V)$ logits either.
 
@@ -338,7 +370,7 @@ z_y = (h32 * weight[targets]).sum(dim=-1)     # target logit: one dot product pe
 
 Its backward loops over the same tiles, recomputes `z`, forms `exp(z - lse) - onehot` restricted to the tile, and accumulates `grad_h += g @ w_t` and writes `grad_w[tile] = g.t() @ h`. That is the FlashAttention bargain again: one extra matmul instead of storing a huge intermediate.
 
-**Scoring.** `fused_logprobs_and_entropy(h, weight, targets, block_v, temperature)` runs the online loop with the extra running sum `s` of section 2.4 and returns per-token `(logprobs, entropy)` under `torch.no_grad()`.
+**Scoring.** `fused_logprobs_and_entropy(h, weight, targets, block_v, temperature)` runs the online loop with the extra running sum `s` of section 2.5 and returns per-token `(logprobs, entropy)` under `torch.no_grad()`.
 
 ### Run it
 
@@ -370,7 +402,7 @@ Run it from `code/` with `PYTHONPATH=src`. **Expected observations:** all three 
 
 **Cut Cross-Entropy** (Apple; Wijmans et al., ICLR 2025 oral, [arXiv 2411.09009](https://arxiv.org/abs/2411.09009)) implements the vocabulary-tiled scheme: it computes only the target logit and evaluates the logsumexp on the fly in SRAM, never writing logits to global memory. It also skips gradient entries too small to matter at the working precision. For Gemma 2 2B the paper reports loss-computation memory falling from about 24 GB to about 1 MB, and classifier-head training memory from 28 GB to 1 GB, without slowing training or hurting convergence **(publicly documented, authors' measurements)**.
 
-**TRL v1.15.0** (Hugging Face, released 2026-10-08, [release notes](https://github.com/huggingface/trl/releases/tag/v1.15.0)) added a fused LM head to its SFT, DPO, KTO, GRPO, RLOO and Distillation trainers: "a Triton kernel projects the hidden states through the LM head in tiles and reduces to per-token log-probs and entropy directly, so the `[batch, seq, vocab]` logits tensor is never built". It is on by default. On gemma-3-1b (262k vocabulary, one 79 GiB GPU, bf16, batch size 1), the notes report maximum trainable sequence length rising 5.8× for DPO, 6.9× for KTO, 4.0× for GRPO scoring and 4.3× for RLOO scoring compared with v1.14.2, and peak memory at 8,192 tokens dropping 52–82%. SFT's existing default `chunked_nll` loss was already memory-efficient and unchanged **(publicly documented, maintainer measurements; the notes say multi-GPU and real generation were not measured)**. This is section 2.4's scoring path, in production.
+**TRL v1.15.0** (Hugging Face, released 2026-10-08, [release notes](https://github.com/huggingface/trl/releases/tag/v1.15.0)) added a fused LM head to its SFT, DPO, KTO, GRPO, RLOO and Distillation trainers: "a Triton kernel projects the hidden states through the LM head in tiles and reduces to per-token log-probs and entropy directly, so the `[batch, seq, vocab]` logits tensor is never built". It is on by default. On gemma-3-1b (262k vocabulary, one 79 GiB GPU, bf16, batch size 1), the notes report maximum trainable sequence length rising 5.8× for DPO, 6.9× for KTO, 4.0× for GRPO scoring and 4.3× for RLOO scoring compared with v1.14.2, and peak memory at 8,192 tokens dropping 52–82%. SFT's existing default `chunked_nll` loss was already memory-efficient and unchanged **(publicly documented, maintainer measurements; the notes say multi-GPU and real generation were not measured)**. This is section 2.5's scoring path, in production.
 
 ### Cost
 
