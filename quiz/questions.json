@@ -40566,13 +40566,13 @@
       "section": "7. Side by side, and when to keep the original",
       "question": "When should you keep the naive lm_head + F.cross_entropy instead of a fused cross-entropy?",
       "options": [
-        "When you need logits: generation, logging the full distribution, storing teacher top-k logits, or a small model",
+        "When all rows of logits must be in memory at once, autograd must handle a custom loss, or the logits are small",
         "Whenever the sequence length exceeds 8k tokens, because fused kernels lose precision on long rows of positions",
         "Whenever the vocabulary exceeds 100k tokens, because the fused vocabulary tiles no longer fit in on-chip SRAM",
         "Whenever training uses bf16 weights, because fused kernels require fp32 hidden states and fp32 LM-head parameters"
       ],
       "answer_index": 0,
-      "explanation": "Sampling (top-k, top-p), logging distributions, and saving teacher top-k logits for offline distillation all need logits, and small models have cheap logits. Large vocabularies and long contexts are exactly when fused methods help most. The naive path is also the reference for tests."
+      "explanation": "Top-k, top-p, logging distributions and saving teacher top-k logits look at one row at a time, so a row-chunked loop can do them too. Large vocabularies and long contexts are exactly when fused methods help most. The naive path is also the reference for tests."
     },
     {
       "id": "08.5-075",
