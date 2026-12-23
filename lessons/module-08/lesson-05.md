@@ -427,7 +427,18 @@ Worked numbers for $N = 32{,}768$, $V = 151{,}936$, fp32: naive logits are 19.9 
 | full logits available | yes | per chunk only | never |
 | good when | small $V$, short $T$, debugging, generation | simple, robust default | largest $V$ and $N$, minimal memory |
 
-Keep the original when you actually need the logits: generation (sampling, top-$k$, top-$p$), logging the full distribution, storing a teacher's top-$k$ logits for offline distillation ([17.4](lessons/module-17/lesson-04.md)), or a model small enough that the logits are cheap (our GPT-2 runs in Modules 6–7). It is also the reference every fused kernel is tested against, as `test_fused_ce.py` does here.
+**Keep the original** when all $N$ rows of logits must be in memory at once, when you want autograd to handle any loss you write on the logits, or when the logits are small anyway (our GPT-2 runs in Modules 6–7). It is also the reference every fused kernel is tested against, as `test_fused_ce.py` does here.
+
+**Needing the logits is not by itself a reason to keep the original.** Row-chunking builds full rows, so anything that looks at one row at a time still works: take what you need from the chunk, then free it.
+
+- **Top-$k$ and top-$p$:** apply them to each row of the chunk and keep only the result.
+- **A teacher's top-$k$ logits for offline distillation** ([17.4](lessons/module-17/lesson-04.md)): keep $k$ numbers per row instead of $V$.
+- **Logging the full distribution:** write each chunk to disk before freeing it.
+- **Generation:** chunking works but is rarely needed. You only need the last position of each sequence, so the logits are $(B, V)$, not $(B \cdot T, V)$. With $B = 8$ and $V = 151{,}936$ in fp32 that is about 5 MB.
+
+Liger's ready-made loss returns the loss, not the logits, so for these you write the chunk loop yourself.
+
+The vocabulary-tiled scheme is the one that struggles here, because it never has a full row. Top-$k$ still works: keep the best $k$ so far and update them with each tile. Top-$p$ is harder: it needs the row's tokens sorted by probability, and the probabilities need the final $\operatorname{lse}$.
 
 ## Exercise: add z-loss to the vocabulary-tiled path
 
@@ -569,7 +580,7 @@ $32{,}768 \times 151{,}936 \times 4 \approx 19.9$ GB; $1{,}024 \times 151{,}936 
 
 <details><summary>Name a situation where you should not use a fused cross-entropy.</summary>
 
-When you need the full distribution: sampling during generation, logging or storing top-$k$ logits (e.g. offline distillation targets), or debugging a loss. Also when the model is small enough that logits are cheap, where the plain `F.cross_entropy` is simpler and is the reference implementation.
+When you want autograd to handle a custom loss on the logits, when all the rows must be in memory at once, or when you are debugging a loss. Also when the logits are small enough to be cheap (a small model, or generation, which needs only the last position), where the plain version is simpler and is the reference implementation. Needing top-$k$ or top-$p$ is not enough of a reason: a row-chunked loop has full rows, so you can take them chunk by chunk. You just write that loop yourself, because the fused loss returns only the loss.
 
 </details>
 
