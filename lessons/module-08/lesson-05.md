@@ -434,7 +434,7 @@ Worked numbers for $N = 32{,}768$, $V = 151{,}936$, fp32: naive logits are 19.9 
 - **Top-$k$ and top-$p$:** apply them to each row of the chunk and keep only the result.
 - **A teacher's top-$k$ logits for offline distillation** ([17.4](lessons/module-17/lesson-04.md)): keep $k$ numbers per row instead of $V$.
 - **Logging the full distribution:** write each chunk to disk before freeing it.
-- **Generation:** chunking works but is rarely needed. You only need the last position of each sequence, so the logits are $(B, V)$, not $(B \cdot T, V)$. With $B = 8$ and $V = 151{,}936$ in fp32 that is about 5 MB.
+- **Generation/inference:** chunking is made for training, where every position needs logits. It also works for generation/inference, but it is rarely needed there: you only need the last position of each sequence, so the logits are $(B, V)$, not $(B \cdot T, V)$. With $B = 8$ and $V = 151{,}936$ in fp32 that is about 5 MB.
 
 Liger's ready-made loss returns the loss, not the logits, so for these you write the chunk loop yourself.
 
