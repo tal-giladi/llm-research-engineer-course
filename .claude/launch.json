@@ -106,6 +106,18 @@
         "C:/Users/TalGiladi/OneDrive/repos/course-creator/gpt-capstone-course"
       ],
       "port": 8787
+    },
+    {
+      "name": "inference-course",
+      "runtimeExecutable": "py",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8788",
+        "--directory",
+        "C:/Users/TalGiladi/OneDrive/repos/course-creator/ai-inference"
+      ],
+      "port": 8788
     }
   ]
 }
