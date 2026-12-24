@@ -415,7 +415,11 @@ The fixed engine bias makes the effect easy to see. The 22.57-point gap belongs 
 
 **Framework examples.** verl calls the three-policy implementation *decoupled*. Its *bypass* mode anchors PPO directly at the engine distribution. It also supports token and sequence weights and several rejection rules. These are different ways of using the two sets of recorded probabilities. [verl rollout-correction notes](https://github.com/volcengine/verl/blob/main/docs/algo/rollout_corr_math.md).
 
-On a 30B mixture-of-experts model, the Qwen team reported that a plain policy gradient with importance correction was its most stable on-policy configuration. The team also used **routing replay**, recording which experts processed a rollout token and using those same experts when the trainer scored it. This targets the routing difference described in section 1. The result describes their setup. [Qwen RL stability study](https://arxiv.org/abs/2512.01374).
+**When you can drop the clip.** The Qwen team asked which of these pieces a stable run needs, using a 30B mixture-of-experts model. The answer depended on how many times each batch of answers was used.
+
+Start with the **on-policy** case. The engine samples answers with the current weights, the trainer makes one update, and the answers are thrown away. Here the most stable setup was also the simplest. It was a plain policy gradient with importance correction, where each token’s loss is $-w_t\,\hat A\,\log\pi_\theta$. There is no clip, because the clip limits how far the trainer has moved since it first scored the batch. With one update per batch it has not moved yet, so $r=1$ and there is nothing to clip. The engine and trainer can still disagree about the same weights, so $w_t$ still has work to do. For our “7”, with advantage $+1$, it scales the gradient by $1.25$ as before.
+
+Now make several updates from the same batch, which is **off-policy** training. After the first update, $r$ drifts away from 1, and the clip is needed again. In this setting the team found that stable training needed both clipping and **routing replay**. Routing replay records which experts processed a token and makes the trainer use those same experts when it scores that token, which targets the routing difference described in section 1. In the on-policy runs, replaying the engine’s routing brought no performance gain. These results describe one model and setup, so treat them as a starting point for your own runs. [Qwen RL stability study](https://arxiv.org/abs/2512.01374).
 
 ## 7. Research connection
 
