@@ -27,7 +27,7 @@ McCandlish et al. (2018) made this precise. Name the pieces:
 - $g_i$ — the gradient from a single example $i$. Its average over all examples is $G$.
 - $\operatorname{tr}(\Sigma)$ — the **total gradient noise**: how much the $g_i$ scatter around $G$. Take one parameter, look at its gradient value in every example, and compute the ordinary variance of those values (across examples, not across parameters). Do that for each parameter and add the variances up. With 4 parameters you get 4 variances and $\operatorname{tr}(\Sigma)$ is their sum.
 
-  Why the notation: the full statistic is the covariance matrix $\Sigma$ of the per-example gradients, which also records how pairs of parameters move together. Its diagonal holds exactly the per-parameter variances above, and the trace $\operatorname{tr}$ means "sum of the diagonal". The noise-scale formula never uses the pairs, only this sum. The paper and the papers that cite it write $\operatorname{tr}(\Sigma)$, so you will see it in the literature. Read it as "sum of per-parameter variances".
+  Why the notation: the full statistic is the covariance matrix $\Sigma$ of the per-example gradients, which also records how pairs of parameters move together. Its diagonal holds exactly the per-parameter variances above, and the trace $\operatorname{tr}$ means "sum of the diagonal". The simple noise scale below never uses the pairs, only this sum. The paper and the papers that cite it write $\operatorname{tr}(\Sigma)$, so you will see it in the literature. Read it as "sum of per-parameter variances".
 - $G_B = \frac{1}{B}\sum_{i=1}^{B} g_i$ — the minibatch gradient you actually compute, averaging $B$ random examples.
 
 Averaging $B$ independent samples divides the variance by $B$, so the minibatch gradient's expected squared length is the true signal plus noise shrunk by $B$:
@@ -42,7 +42,7 @@ $$
 B_{\text{simple}} = \frac{\operatorname{tr}(\Sigma)}{\lVert G\rVert^2}.
 $$
 
-The paper's main quantity $B_{\text{noise}}$ also weights both terms by the curvature (Hessian); $B_{\text{simple}}$ drops that weighting and is what people measure in practice. With the learning rate tuned for each batch size, the paper shows the loss improvement from one step is
+The paper's main quantity $B_{\text{noise}}$ also weights both terms by the curvature (Hessian); $B_{\text{simple}}$ drops that weighting and is what people measure in practice. Example 1 in §3 calculates both. With the learning rate tuned for each batch size, the paper shows the loss improvement from one step is
 
 $$
 \Delta L_{\text{opt}}(B) = \frac{\Delta L_{\max}}{1 + B_{\text{noise}}/B},
@@ -116,7 +116,88 @@ The individual gradients vary more, and their mean is much smaller. It now takes
 
 **What this example shows.** Early in training, any single example already points the right way, so a big batch adds almost nothing. Late in training, a single example is mostly noise, and you need to average about $100$ of them before the real direction shows up. That "about $100$" is a rough guide to where bigger batches stop paying off, not an exact optimum.
 
-The takeaway: the right batch size is not fixed. It is small at the start and large later, which is why training runs ramp the batch up. The arithmetic (mean, variances, divide) is only how you get those two numbers. Example 2 turns the noise scale into a percentage: how much of a perfect step a given batch size buys.
+The takeaway: the right batch size is not fixed. It is small at the start and large later, which is why training runs ramp the batch up. The arithmetic (mean, variances, divide) is only how you get those two numbers.
+
+#### Add curvature: from $B_{\text{simple}}$ to $B_{\text{noise}}$
+
+$B_{\text{simple}}$ treats every parameter equally. The loss does not. Along some parameters it bends sharply, and a small wrong step there hurts a lot. Along others it is almost flat, and the same wrong step barely matters. $B_{\text{noise}}$ accounts for this by weighting both the noise and the signal by the curvature:
+
+$$
+B_{\text{noise}} = \frac{\operatorname{tr}(H\Sigma)}{G^\top H G}.
+$$
+
+$H$ is the **Hessian**, the matrix of second derivatives of the loss. Its diagonal entry $h_j$ says how sharply the loss bends along parameter $j$. Its off-diagonal entries say how pairs of parameters interact. To keep the arithmetic short, suppose the off-diagonal entries are zero. The formula then needs only one curvature $h_j$, one variance $\sigma_j^2$ and one mean gradient $G_j$ per parameter:
+
+$$
+B_{\text{noise}} = \frac{\sum_j h_j\,\sigma_j^2}{\sum_j h_j\,G_j^2}.
+$$
+
+**Step 7. Choose the curvatures.** The four gradients do not tell us the curvature, because it is a separate property of the loss. For this example, suppose $h_1 = 10$ (sharp) and $h_2 = 1$ (flat).
+
+**Step 8. Calculate the early $B_{\text{noise}}$.** Take the means from Step 1 and the variances from Step 2, and multiply each by its curvature.
+
+| Parameter | Curvature $h_j$ | Variance $\sigma_j^2$ | Weighted noise $h_j\sigma_j^2$ | Mean $G_j$ | Weighted signal $h_jG_j^2$ |
+|---|---:|---:|---:|---:|---:|
+| First | $10$ | $0.005$ | $0.05$ | $1$ | $10$ |
+| Second | $1$ | $0.025$ | $0.025$ | $1$ | $1$ |
+| **Sum** | | | $0.075$ | | $11$ |
+
+$$
+B_{\text{noise}} = \frac{0.075}{11} \approx 0.0068.
+$$
+
+This is less than half of $B_{\text{simple}} = 0.015$. The sharp parameter counts ten times as much as the flat one, and it happens to be the less noisy of the two.
+
+**Step 9. Calculate the late $B_{\text{noise}}$.** Now use the means from Step 4 and the variances from Step 5.
+
+$$
+B_{\text{noise}} = \frac{10(1.01) + 1(1.01)}{10(0.1^2) + 1(0.1^2)} = \frac{11.11}{0.11} = 101.
+$$
+
+This equals $B_{\text{simple}}$. Late in training, both parameters have the same noise-to-signal ratio, $1.01/0.01 = 101$, so changing their weights changes nothing. The two noise scales differ only when the noise-to-signal ratio varies between parameters **and** the curvature does too.
+
+#### How is this done on a real model?
+
+With billions of parameters, $H$ is far too large to build or store. There are three practical options.
+
+**1. Measure $B_{\text{simple}}$ instead.** This is the usual choice during training. It needs only gradient lengths at two batch sizes, which a multi-GPU run can collect almost for free (Example 3 shows how). McCandlish et al. report that the two noise scales typically differ by a small constant factor. $B_{\text{simple}}$ therefore shows how the noise scale grows, even when its exact value is off.
+
+**2. Fit $B_{\text{noise}}$ from measured loss drops.** McCandlish et al. describe this method, and it never touches $H$. Freeze a checkpoint. For each of several batch sizes, compute a gradient, try a range of step sizes along it, and record the largest loss drop. Average over several batches, because one batch is noisy. Suppose the results are:
+
+| Batch size $B$ | Best loss drop $\Delta L$ |
+|---:|---:|
+| $32$ | $0.01$ |
+| $288$ | $0.03$ |
+
+Take the formula from §2, $\Delta L = \Delta L_{\max}/(1 + B_{\text{noise}}/B)$, and turn both sides upside down. It becomes a straight line in $1/B$:
+
+$$
+\frac{1}{\Delta L} = \underbrace{\frac{1}{\Delta L_{\max}}}_{\text{intercept}} + \underbrace{\frac{B_{\text{noise}}}{\Delta L_{\max}}}_{\text{slope}}\cdot\frac{1}{B}.
+$$
+
+The two measurements give the slope and the intercept, and dividing one by the other cancels $\Delta L_{\max}$:
+
+$$
+\text{slope} = \frac{1/0.01 - 1/0.03}{1/32 - 1/288} = 2400,
+\qquad
+\text{intercept} = \frac{1}{0.01} - \frac{2400}{32} = 25,
+\qquad
+B_{\text{noise}} = \frac{2400}{25} = 96.
+$$
+
+In practice, you measure more than two batch sizes and fit the line through all of them. The many extra loss evaluations make this an occasional check on a checkpoint, not something to run at every step.
+
+**3. Use Hessian-vector products.** Autograd can compute the vector $Hg$ directly, without ever building $H$, by differentiating the number $\nabla L \cdot g$ with $g$ held constant. This costs about as much as a few ordinary backward passes. The signal is then $G\cdot(HG)$, and the noise is the average of $g_i\cdot(Hg_i)$ over the examples, minus that signal.
+
+Check it on the early gradients. With curvatures $10$ and $1$, example 1 gives $10(1.1^2) + 1(0.9^2) = 12.91$. The other three give $9.31$, $11.44$ and $10.64$.
+
+$$
+\text{noise} = \frac{12.91 + 9.31 + 11.44 + 10.64}{4} - 11 = 11.075 - 11 = 0.075.
+$$
+
+This matches the weighted noise in Step 8. On a real model, this route follows from the formula but is mainly a research diagnostic. It needs an extra Hessian-vector product for every gradient sampled. The true $G$ is also unknown, so it must be estimated from a large batch, and any noise left in that estimate inflates the signal. Finally, the loss of a neural network can curve downward in some directions, so $G^\top H G$ can come out near zero or negative, and the ratio then stops being meaningful.
+
+Whichever way you obtain it, the noise scale is a single number. Example 2 turns that number into a percentage: how much of a perfect step a given batch size buys.
 
 ### Example 2. Compare two batch sizes
 
