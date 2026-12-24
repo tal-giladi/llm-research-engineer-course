@@ -242,6 +242,27 @@ Return to “7”, with advantage $+1$. The GRPO clip width of $0.20$ gives an i
 
 In the last row, the clip holds the contribution at $1.50$ even as the trainer ratio moves above $1.20$.
 
+**From token weights to the final loss.**
+
+Now take the two-token answer “Answer 7” from 2.3. With token weighting, the weights are not combined with each other. Each one multiplies its own token’s GRPO term. Then we average over the tokens and flip the sign, because the optimizer minimizes.
+
+The answer earned advantage $+1$. Both tokens share it, because the reward belongs to the whole answer. Suppose that on this pass the trainer’s probability has moved by $r=1.05$ for “Answer” and $r=1.10$ for “7”. Both are inside the clip interval $[0.80,1.20]$.
+
+| Token | Weight $w_t$ (fixed) | Trainer ratio $r_t$ (has gradient) | $\hat A$ | Contribution $w_t\,r_t\,\hat A$ |
+|---|---:|---:|---:|---:|
+| “Answer” | $1.20$ | $1.05$ | $+1$ | $1.20\times1.05=1.26$ |
+| “7” | $1.25$ | $1.10$ | $+1$ | $1.25\times1.10=1.375$ |
+
+$$
+\text{loss}=-\frac{1.26+1.375}{2}=-1.3175
+$$
+
+The trainer calls `backward()` on this number. With more answers in the batch, do the same for every token of every answer, using each answer’s own advantage (negative for a below-average answer). Then take one average over all response tokens, skipping padding.
+
+The two ratios do different jobs. The weight $w_t$ comes from $\pi_{\text{old}}/\mu$, the trainer before learning over the engine. It is a constant, so a weight of $1.25$ means “count this token’s gradient 1.25 times”. The ratio $r_t=\pi_\theta/\pi_{\text{old}}$ is the trainer now over the trainer before learning. It changes on every pass, and the gradient flows only through it.
+
+With **sequence weighting**, you do multiply the token ratios: $1.20\times1.25=1.50$. Both tokens then use $1.50$ as their weight. If the rest of the calculation stays the same, the loss is $-(1.50\times1.05+1.50\times1.10)/2=-1.6125$.
+
 ## 4. Tensor shapes, dtype, device
 
 | Tensor | Shape | dtype | Device | Note |
