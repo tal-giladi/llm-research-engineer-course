@@ -368,6 +368,22 @@ Example: $\;2.77 / 1.4 \approx 1.98\times$. This is the analysis in Leviathan et
 - $\alpha = \sum \min(p, q) = 0.2 + 0.3 + 0.2 = 0.7$. Reject mass $= 0.3$.
 - Residual: $\max(p - q, 0) = [0.3, 0, 0]$, normalized $[1, 0, 0]$.
 - Emitted: $\Pr[0] = 0.2 \cdot 1 + 0.3 \cdot 1 = 0.5$. $\Pr[1] = 0.6 \cdot 0.5 = 0.3$. $\Pr[2] = 0.2 \cdot 1 = 0.2$. Exactly $p$.
+  - <details>
+    <summary>Optional: the same line, step by step (skip it if the line above is clear)</summary>
+
+    "Emitted" is the token that finally comes out of this step. $\Pr[x]$ is the chance that it is token $x$. Every token can come out in two ways, and the two chances are added:
+
+    $\Pr[x]$ = (draft picks $x$) · ($x$ is accepted) + (draft's pick is rejected) · (the replacement is $x$)
+
+    Only token 1 can be rejected. The draft picks it with chance 0.6 and it is rejected half of those times, so the chance of a rejection is $0.6 \cdot 0.5 = 0.3$. The replacement is drawn from the residual $[1, 0, 0]$, so it is always token 0.
+
+    - $\Pr[0]$ = 0.2 (draft picks token 0) · 1 (always accepted) + 0.3 (draft's pick is rejected) · 1 (the replacement is always token 0) = 0.2 + 0.3 = **0.5**
+    - $\Pr[1]$ = 0.6 (draft picks token 1) · 0.5 (accepted half the time) + 0.3 (draft's pick is rejected) · 0 (the replacement is never token 1) = 0.3 + 0 = **0.3**
+    - $\Pr[2]$ = 0.2 (draft picks token 2) · 1 (always accepted) + 0.3 (draft's pick is rejected) · 0 (the replacement is never token 2) = 0.2 + 0 = **0.2**
+
+    The original "Emitted" line leaves out the two "+ 0.3 · 0" parts because they are zero. The result $[0.5, 0.3, 0.2]$ is the target's $p$, even though the draft proposed the token from its own $q$.
+
+    </details>
 
 **Speedup.** With $\alpha = 0.7$ and $\gamma = 4$: $(1 - 0.7^5)/0.3 = (1 - 0.16807)/0.3 \approx 2.77$ tokens per target forward. If the draft costs $c = 0.1$ of the target, a round costs $4 \cdot 0.1 + 1 = 1.4$, and the speedup is $2.77 / 1.4 \approx 1.98\times$.
 
