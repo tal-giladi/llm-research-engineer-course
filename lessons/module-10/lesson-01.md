@@ -121,6 +121,23 @@ $$
 
 So ~2 GB is gone before activations. And activations are not small: the logits tensor alone, at batch $B = 8$ and context $T = 1024$, is $B\cdot T\cdot V = 8\cdot 1024\cdot 50257 \approx 4.12\times 10^8$ floats $\approx 1.65$ GB in fp32 — comparable to the entire fixed cost, from one tensor. This is why even a "small" 124M model needs care to fit, and the motivation for [Module 8](lessons/module-08/lesson-01.md) (mixed precision, checkpointing) and [Module 9](lessons/module-09/lesson-02.md) (optimizer-state sharding).
 
+### Activations: training vs inference
+
+An **activation** is any tensor the forward pass computes from the input, as opposed to a weight: the hidden state `x`, the queries, keys and values, the attention weights `s`, the output `o = s @ v`, the logits. Training and inference compute the same ones. The difference is **how long each one stays in memory**, which is why activations are mostly a training problem.
+
+| | Training | Inference |
+|---|---|---|
+| What stays in memory | Every tensor `backward()` will need, from **all layers**: inputs of linear layers and norms, `q`, `k`, `v`, `s`, the MLP's hidden values, the logits | Only what the **current layer** is using, then it is freed. The exception is the **KV cache**: `k` and `v` of every past token, in all layers |
+| Price of `s` in GPT-2 small ($B=8$, $T=1024$, 12 heads, fp32) | $8\cdot 12\cdot 1024^2\cdot 4$ bytes $\approx 0.4$ GB per layer, times 12 layers $\approx$ **4.8 GB** | one layer at a time: **0.4 GB** |
+| Solutions | FlashAttention, which never stores `s` ([08.4](lessons/module-08/lesson-04.md)); mixed precision ([08.3](lessons/module-08/lesson-03.md)); activation checkpointing ([07.4](lessons/module-07/lesson-04.md)); a smaller micro-batch with gradient accumulation ([07.2](lessons/module-07/lesson-02.md)) | FlashAttention ([08.4](lessons/module-08/lesson-04.md)); feeding the prompt in chunks, and fewer KV heads to shrink the cache ([08.6](lessons/module-08/lesson-06.md)) |
+
+Even in training, not every variable is saved. In `x = x + layernorm(x)`, the old `x` is kept because LayerNorm's gradient needs it, but the `+` needs nothing: its gradient is just 1.
+
+**Inference has the problem too when the context is long.** At $T = 10^6$ tokens in bf16 (2 bytes per number):
+
+- **`s`, if stored whole:** $T^2 = 10^{12}$ numbers $\approx$ **2 TB per head**, in a single layer. FlashAttention removes this cost.
+- **The KV cache:** for a model with 32 layers and 8 KV heads of size 128, each token stores $2\cdot 32\cdot 8\cdot 128 = 65{,}536$ numbers $\approx 131$ KB, so a million tokens take $\approx$ **131 GB**. FlashAttention does not help here, because these tensors really are needed for every new token.
+
 ## 5. Under the hood: why the estimates are trustworthy
 
 The $6ND$ compute rule and the $16P$ memory floor are *estimates*, but disciplined ones. The compute rule drops the attention-score term, the softmax, LayerNorm, and embedding lookups — all a few percent of the total in a standard-shaped transformer at moderate context, because the weight matmuls genuinely dominate. When they stop dominating (very long context, tiny models, MoE routing) you switch to a fuller count. The memory floor is *exact* for its first three buckets (you can count $P$ and multiply by the dtype size); only activations must be measured empirically, because they depend on which intermediate tensors the implementation chooses to save. That asymmetry is why capacity planning predicts optimizer/parameter memory to the byte but profiles activation memory with a short run.
