@@ -1,7 +1,5 @@
 # 08.8 · Post-training quantization: int8/int4 weights, scales, GPTQ and AWQ
 
-<div class="callout key"><p><strong>Added 2026-11-15 by the weekly curriculum review</strong> (<a href="#/research/CHANGELOG">changelog</a>). This extends Module 8; nothing earlier is replaced. The mixed precision of <a href="#/lessons/module-08/lesson-03">08.3</a> is still how models are <em>trained</em>: fp32 master weights, bf16 matmuls. This lesson is about what happens <em>after</em> training: storing a finished model's weights in 8, 4 or 3 bits so that the decode step of <a href="#/lessons/module-08/lesson-06">08.6</a>, which is limited by the bytes it reads, gets cheaper. The unquantized model stays the reference every quantized copy is measured against. It was numbered 08.7 until 2026-11-30, when speculative decoding moved out of 08.6 into its own lesson, <a href="#/lessons/module-08/lesson-07">08.7</a>.</p></div>
-
 <div class="prereq">
 <p><strong>Prerequisites:</strong> floating-point formats, bf16 vs fp16 and what fp32 master weights do, from <a href="#/lessons/module-08/lesson-03">08.3 · Profiling &amp; mixed precision</a>; the decode roofline (time ≈ bytes read / bandwidth) and the 7B-on-A100 numbers from <a href="#/lessons/module-08/lesson-06">08.6 · Inference serving</a>; <code>nn.Linear</code> as $y = xW^\top$ with $W$ of shape (out, in) from <a href="#/lessons/module-05/lesson-04">05.4</a>; matrix inverses and the Cholesky factorization at the level of "$H = LL^\top$ for a symmetric positive-definite $H$" (explained where used). You met one quantized format already, QLoRA's NF4 base in <a href="#/lessons/module-14/lesson-03">14.3</a>, but you do not need it here.</p>
 <p><strong>You will learn:</strong> the integer grid behind every format: <strong>scale</strong>, <strong>zero-point</strong>, symmetric vs asymmetric, and the granularity choice (per tensor, per output channel, per group of 128 columns); why one outlier ruins a per-tensor scale; why the right objective is the <strong>layer output error</strong> $\lVert XW^\top - X\hat W^\top\rVert^2$, which depends on the inputs through $H = X^\top X$, not the weight error; <strong>GPTQ</strong>, which quantizes one column at a time and pushes each rounding error onto the columns not yet quantized, worked by hand on a 2-weight example; <strong>AWQ</strong>, which rescales input channels by their activation size before rounding, also by hand; the <strong>MXFP4</strong> block format and the difference between post-training quantization and quantization-aware training; and the real cost: bytes per weight including scales, and when a 4-bit model is and is not faster. Code: <code>llmre.model.quantize</code>.</p>
@@ -12,19 +10,50 @@
 <p><strong>Hardware track:</strong> CPU-only is enough. <code>tests/test_quantize.py</code> (23 tests) runs in about 2 seconds. <code>experiments/ptq_gpt.py</code> runs in under a minute on a laptop CPU (it trains a 4-layer GPT for 300 steps, then quantizes it nine ways), under 1 GB RAM, 0 GPU-hours. The 7B numbers in sections 3 and 6 are worked from the 08.6 roofline, not measured. Quantizing a real 7B model with GPTQ needs one GPU with about 24 GB and takes minutes to an hour depending on the tool. That is optional and not required by this lesson.</p>
 </div>
 
-## 1. Intuition: the decode step pays for bytes, so store fewer bytes
+## 1. Intuition: how can rounding a weight the wrong way help?
 
-08.6 showed that a decode step at small batch streams every weight from HBM to produce one token per sequence, and does very little arithmetic per byte. For a 7B model in bf16 that is 14 GB per step. At 2 TB/s that is about 7 ms, whatever the GPU's FLOP rate.
+Suppose one neuron in a trained model computes
 
-So halve the bytes, and the step gets about twice as fast. Store each weight in 4 bits instead of 16, and it gets up to 4× faster, and the model fits in a quarter of the memory. That is **weight-only post-training quantization (PTQ)**. You take a finished model, map each weight to one of $2^b$ levels, store the level's index plus a little bookkeeping, and at inference a kernel turns the indices back into numbers just before the matmul.
+$$
+y = 0.8\,x_1 + 0.3\,x_2.
+$$
 
-The whole difficulty is that 16 levels (4 bits) is very few. Three questions decide whether the model survives:
+We want to store each weight in just four bits. That gives us 16 possible bit patterns. How do we use one of them to represent $0.8$? And what happens to the neuron's answer if we can't represent it exactly?
 
-1. **Where are the 16 levels?** A **scale** (and maybe a **zero-point**) maps the integer codes to real values. The levels are evenly spaced, so one huge weight stretches the grid and leaves almost no levels for the small weights. The fix is to use more scales: one per output row, or one per group of 128 weights.
-2. **What error do we care about?** Not the weight error. The layer's output is $y = xW^\top$, and rounding a weight that only ever multiplies near-zero inputs costs nothing. The error that matters is measured on real inputs.
-3. **Can rounding errors cancel?** Yes. If two inputs are correlated, rounding one weight up can be compensated by moving another weight down before it is rounded. That is **GPTQ**. Or, the weights that see large inputs can be given a finer grid at the expense of those that see small inputs. That is **AWQ**.
+### What goes into the model file?
 
-<div class="callout key"><p>Training mixed precision (08.3) keeps an fp32 master copy and changes the <em>compute</em> format. Post-training quantization has no master copy and no gradient: it changes the <em>stored</em> format of a finished model, once, using a few hundred calibration sequences. It trades a measurable change in the model's outputs for fewer bytes per decode step.</p></div>
+In the signed int4 format we'll use here, each bit pattern stands for an integer from $-8$ to $7$. The trick is to store **one extra number for a whole group of weights**. That number, the **scale**, tells us how much one integer step is worth.
+
+For this example, choose a scale of $0.5$. The values we can use are now spaced half a unit apart: $\ldots, -0.5, 0, 0.5, 1.0, 1.5, \ldots$ Think of the marks on a ruler. To store a weight, pick the nearest mark and record its integer position. To use it, multiply that integer by the scale.
+
+| Original weight | Divide by the scale | Store this integer | Weight used at inference |
+|---|---|---|---|
+| $0.8$ | $0.8 / 0.5 = 1.6$ | $2$ | $2 \times 0.5 = 1.0$ |
+| $0.3$ | $0.3 / 0.5 = 0.6$ | $1$ | $1 \times 0.5 = 0.5$ |
+
+The two integers fit in one byte. The scale itself might take two bytes, so in practice we share it across, say, 128 weights. Those 128 weights take **66 bytes** (64 for the codes and 2 for the scale), down from 256 bytes in bf16. During inference, the GPU can unpack the codes as it computes the layer. At small batch sizes, much of the time spent generating each token goes into reading weights from memory (08.6). Reading fewer bytes can speed that up.
+
+There's a catch. With only 16 marks, moving them closer together shortens the range we can cover. If one weight is huge, covering it may spread the marks so far apart that many small weights round to zero. Giving separate groups their own scales limits how many weights one outlier affects.
+
+### Which rounding gives the better answer?
+
+Try $x_1 = x_2 = 1$. The trained neuron gives $0.8 + 0.3 = 1.1$. We rounded **both** weights up, so the new neuron gives $1.0 + 0.5 = 1.5$. Each weight moved by just $0.2$, but the two errors added up.
+
+Now keep the first weight at $1.0$. To reach $1.1$, the second weight only needs to contribute $0.1$. The nearest mark to that is $0$.
+
+| Choice | Weights used | Output | Distance from $1.1$ |
+|---|---|---|---|
+| Round each weight independently | $(1.0, 0.5)$ | $1.5$ | $0.4$ |
+| Round the second weight down | $(1.0, 0)$ | $1.0$ | $0.1$ |
+
+We moved the second weight **farther** from $0.3$ and got **four times closer** to the original output, using exactly the same number of bits.
+
+Would we always do that? Try $x_1 = 0$ and $x_2 = 1$. The first weight contributes nothing, so there's no overshoot to cancel. Now $0.5$ is closer to the correct output of $0.3$ than $0$ is.
+
+That's why we run a sample of representative text through the trained model and record the inputs each layer sees. These **calibration inputs** tell us which situations are common. **GPTQ** uses signals that tend to move together to compensate for rounding errors, as in our first example. **AWQ** uses another observation from the same equation: if $x_1$ is often as large as $10$, a rounding error of $0.2$ on the first weight changes the output by $2$. AWQ rescales the inputs and weights before rounding so those sensitive weights can get finer steps.
+
+This is **weight-only post-training quantization (PTQ)**. We start with a finished model, make a compact copy of its weights, and check how closely that copy reproduces the original model's outputs on real inputs.
+
 
 ## 2. Mathematics
 
