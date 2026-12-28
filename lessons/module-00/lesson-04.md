@@ -134,9 +134,17 @@ The loss falls from $2.30$ to $0.0078$ and flattens; the learned weight is $2.00
 
 The learning rate `lr` controls the step size. In the loop above it is `0.1` and training converges smoothly. Change it and observe what happens: try `lr=1.0` and `lr=2.0`. What goes wrong, and why?
 
-<em>Optional hint:</em> print the loss every step (not every 200) and watch the first ten values for each learning rate.
+<details><summary>Optional hint</summary>
 
-<em>Stronger hint:</em> the SGD update is $\theta \leftarrow \theta - \eta\,\nabla$. If $\eta$ is too large, a step can *overshoot* the minimum and land somewhere with a *larger* gradient, so the next step overshoots even more. Look at whether the loss decreases, oscillates, or grows.
+Print the loss every step (not every 200) and watch the first ten values for each learning rate.
+
+</details>
+
+<details><summary>Stronger hint</summary>
+
+The SGD update is $\theta \leftarrow \theta - \eta\,\nabla$. If $\eta$ is too large, a step can *overshoot* the minimum and land somewhere with a *larger* gradient, so the next step overshoots even more. Look at whether the loss decreases, oscillates, or grows.
+
+</details>
 
 <details><summary>Solution</summary>
 

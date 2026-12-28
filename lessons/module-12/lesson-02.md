@@ -241,7 +241,11 @@ print(h, gelu, swiglu, gelu == swiglu)   # 2048 4718592 4718592 True
 
 You are told RMSNorm and LayerNorm produce the **same** output (up to the affine parameters) on a particular input vector $\mathbf{x}$. What must be true of $\mathbf{x}$?
 
-<em>Hint:</em> when does RMS equal the standard deviation?
+<details><summary>Hint</summary>
+
+When does RMS equal the standard deviation?
+
+</details>
 
 <details><summary>Solution</summary>
 

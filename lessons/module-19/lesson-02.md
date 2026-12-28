@@ -155,9 +155,17 @@ Every experiment gets a written report, filed under `code/reports/`. A fixed tem
 
 You run config A for 5 seeds and get validation losses `[3.10, 3.14, 3.09, 3.12, 3.11]`, and a variant B for 5 seeds and get `[3.05, 3.07, 3.06, 3.08, 3.04]`. Using `mean_std` and `confidence_interval`, decide whether B is genuinely better than A at 95% confidence.
 
-<p><em>Optional hint:</em> compute both means and both 95% confidence intervals, then check whether the intervals overlap.</p>
+<details><summary>Optional hint</summary>
 
-<p><em>Stronger hint:</em> B is better only if its interval sits <em>entirely below</em> A's — any overlap means "not distinguishable at this confidence." These spreads are much tighter than the §3.2 example, so the outcome may differ.</p>
+Compute both means and both 95% confidence intervals, then check whether the intervals overlap.
+
+</details>
+
+<details><summary>Stronger hint</summary>
+
+B is better only if its interval sits *entirely below* A's — any overlap means "not distinguishable at this confidence." These spreads are much tighter than the §3.2 example, so the outcome may differ.
+
+</details>
 
 <details><summary>Solution</summary>
 

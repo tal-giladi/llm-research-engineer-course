@@ -233,9 +233,17 @@ mt.contiguous().view(6)          # works: .contiguous() first copies into flat o
 
 You have a batch of activations `x` of shape `(B, T, C) = (2, 4, 6)` and want to compute, for each position, the mean over the `C` channels and subtract it (a baby version of the centring step inside LayerNorm). Write the one line that produces a `(2, 4, 6)` tensor where each length-6 channel vector has had its own mean removed.
 
-<em>Optional hint:</em> you need to reduce over the last axis, and the result must line up with `x` for the subtraction.
+<details><summary>Optional hint</summary>
 
-<em>Stronger hint:</em> reduce with `dim=-1` (the channel axis) and think about what `keepdim` does to the shape so it broadcasts back against `(2, 4, 6)`.
+You need to reduce over the last axis, and the result must line up with `x` for the subtraction.
+
+</details>
+
+<details><summary>Stronger hint</summary>
+
+Reduce with `dim=-1` (the channel axis) and think about what `keepdim` does to the shape so it broadcasts back against `(2, 4, 6)`.
+
+</details>
 
 <details><summary>Solution</summary>
 

@@ -160,9 +160,17 @@ The tests in `code/tests/test_agents.py` define their **own** tiny local tools (
 
 Extend the arithmetic agent to compute *(10 − 3) × (2 + 5)* using injected `sub`, `add`, and `mul` tools, with a scripted policy, in as few steps as possible. Then answer: what is the minimum number of steps, and why can't the loop do it in one?
 
-<p><em>Optional hint:</em> the two sub-expressions are independent, but each tool call returns exactly one number, and the final <code>mul</code> needs both results.</p>
+<details><summary>Optional hint</summary>
 
-<p><em>Stronger hint:</em> you need one call per binary operation, and the <code>mul</code> cannot run until both its inputs exist as observations. Count the binary operations in the expression.</p>
+The two sub-expressions are independent, but each tool call returns exactly one number, and the final `mul` needs both results.
+
+</details>
+
+<details><summary>Stronger hint</summary>
+
+You need one call per binary operation, and the `mul` cannot run until both its inputs exist as observations. Count the binary operations in the expression.
+
+</details>
 
 <details><summary>Solution</summary>
 
