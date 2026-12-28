@@ -146,35 +146,315 @@ The shared exponent is $e = \lfloor \log_2 \max_j |x_j| \rfloor - 2$, where 2 is
 
 ## 3. Worked examples with tiny numbers
 
-**Symmetric int4, one group.** $w = (0.8, -0.3, 0.05, -1.2)$, $b = 4$, $q_{\max} = 7$.
-$s = 1.2 / 7 = 0.1714$. $w/s = (4.667, -1.75, 0.292, -7)$. Rounded: $q = (5, -2, 0, -7)$. Dequantized: $\hat w = (0.857, -0.343, 0, -1.2)$. Errors: $(0.057, -0.043, -0.05, 0)$, all within $s/2 = 0.086$. Notice the 8 negative-side levels the group barely uses: the grid is symmetric, the data is not.
+### 3.1 Symmetric int4, one group
 
-**Asymmetric int4, same group.** $m = -1.2$, $M = 0.8$, $s = 2.0/15 = 0.1333$, $z = \operatorname{round}(1.2/0.1333) = 9$.
-$q = \operatorname{round}(w/s) + 9 = (6, -2.25 \to -2, 0.375 \to 0, -9) + 9 = (15, 7, 9, 0)$.
-$\hat w = s(q - 9) = (0.8, -0.267, 0, -1.2)$. Errors: $(0, 0.033, -0.05, 0)$. The step is $0.133$ instead of $0.171$ because no level is wasted. The price is one more stored number per group.
+$$
+w = (0.8,\; -0.3,\; 0.05,\; -1.2), \qquad b = 4, \qquad q_{\max} = 7
+$$
 
-**One outlier, per tensor vs per channel.** A 16×64 weight with entries around $\pm 0.02$, except one row 100× larger (around $\pm 2$). Per-tensor int4 sets $s \approx 2.5/7 \approx 0.36$: every small weight rounds to 0, so the other 15 rows are wiped out entirely (mean error ≈ mean $|w|$ ≈ 0.016). Per-channel gives each of those rows its own $s \approx 0.007$, and the error drops about 10×. `test_outlier_hurts_per_tensor_more_than_per_channel` checks it. This is why nobody ships per-tensor int4, and why activation outliers (LLM.int8(), SmoothQuant) are the hard part of quantizing *activations*.
+Scale:
 
-**GPTQ by hand.** One output row $w = (0.8, 0.3)$, two inputs with unit variance and correlation 0.9, so $H = \begin{pmatrix} 1 & 0.9 \\ 0.9 & 1 \end{pmatrix}$. To keep the numbers clean, use a fixed grid of multiples of 0.5 (a symmetric grid with $s = 0.5$).
+$$
+s = \frac{1.2}{7} = 0.1714
+$$
 
-*RTN:* $\hat w = (1.0, 0.5)$, $\delta = (0.2, 0.2)$. Error $\delta^\top H \delta = 0.04 + 0.04 + 2 \cdot 0.9 \cdot 0.04 = 0.152$. Both errors push the output the same way, and the inputs move together, so they add up.
+Divide, round, multiply back:
 
-*GPTQ:* $H^{-1} = \frac{1}{0.19}\begin{pmatrix} 1 & -0.9 \\ -0.9 & 1 \end{pmatrix} = \begin{pmatrix} 5.263 & -4.737 \\ -4.737 & 5.263 \end{pmatrix}$.
-Column 1: $\operatorname{quant}(0.8) = 1.0$, $e = 0.8 - 1.0 = -0.2$. Compensate column 2: $w_2 \leftarrow 0.3 - (-0.2)\cdot(-4.737/5.263) = 0.3 - 0.18 = 0.12$. The first weight overshot by 0.2 on an input that is 90% correlated with the second, so the second weight is lowered by $0.9 \times 0.2$.
-Column 2: $\operatorname{quant}(0.12) = 0$. Final $\hat w = (1.0, 0)$, $\delta = (0.2, -0.3)$.
-Error: $0.04 + 0.09 + 2 \cdot 0.9 \cdot (0.2)(-0.3) = 0.13 - 0.108 = 0.022$.
+$$
+\begin{aligned}
+w / s &= (4.667,\; -1.75,\; 0.292,\; -7) \\[4pt]
+q &= (5,\; -2,\; 0,\; -7) \\[4pt]
+\hat w = s\,q &= (0.857,\; -0.343,\; 0,\; -1.2)
+\end{aligned}
+$$
 
-Same grid, same number of bits, **7× lower output error**, even though the weight error $\lVert\delta\rVert^2 = 0.13$ is *larger* than RTN's 0.08. GPTQ is not trying to keep the weights close. It keeps the outputs close. (Check the step formula: the first step adds $e^2/[H^{-1}]_{11} = 0.04/5.263 = 0.0076$, the second adds $0.12^2 / 1 = 0.0144$; total $0.022$.) `test_gptq_lesson_hand_example` runs exactly this.
+Errors, all within $s/2 = 0.086$:
 
-**AWQ by hand.** One row $w = (0.2, 0.9)$, int3 symmetric ($q_{\max} = 3$), one scale for the row. The first input channel is large, typically $|x_1| = 10$; the second small, $|x_2| = 1$. Take the input $x = (10, 1)$; the true output is $2 + 0.9 = 2.9$.
+$$
+\hat w - w = (0.057,\; -0.043,\; -0.05,\; 0)
+$$
 
-*RTN:* $s = 0.9/3 = 0.3$; $w/s = (0.667, 3) \to (1, 3)$; $\hat w = (0.3, 0.9)$; output $3 + 0.9 = 3.9$, error $1.0$. The small weight on the big channel was rounded by 0.1, and the big channel multiplies that by 10.
+Notice the 8 negative-side levels the group barely uses: the grid is symmetric, the data is not.
 
-*AWQ with channel scales* $s = (2, 0.5)$ (the kind of vector the search produces: up-weight the big channel, down-weight the small one; $\max s \cdot \min s = 1$): $w \odot s = (0.4, 0.45)$; grid step $0.45/3 = 0.15$; codes $(2.67 \to 3, 3)$; values $(0.45, 0.45)$; divide by $s$: $\hat w = (0.225, 0.9)$. Output $2.25 + 0.9 = 3.15$, error $0.25$, **4× smaller**. The effective step on channel 1 became $0.15/2 = 0.075$ instead of $0.3$.
+### 3.2 Asymmetric int4, same group
 
-**MXFP4 by hand.** Block $(0.1, -0.7, 2.9, 0.26)$ (block size 4 for the example; the real format uses 32). $\max|x| = 2.9$, $\lfloor\log_2 2.9\rfloor = 1$, so $e = 1 - 2 = -1$, scale $0.5$. Divide: $(0.2, -1.4, 5.8, 0.52)$. Nearest E2M1 values: $(0, -1.5, 6, 0.5)$. Times the scale: $(0, -0.75, 3.0, 0.25)$. The small entry 0.1 vanished, the large one landed within 0.1. `test_mxfp4_lesson_example_and_grid` runs this example.
+$$
+m = -1.2, \qquad M = 0.8, \qquad q_{\max} = 15
+$$
 
-**Bytes, 7B model, int4, group 128.** Codes: $7 \times 10^9 \times 4 / 8 = 3.5$ GB. Scales: one fp16 per 128 weights, $7\times10^9/128 \times 2 = 0.11$ GB. Total 3.61 GB, an effective **4.125 bits per weight** (4.25 with an fp16 zero-point too). Against 14 GB in bf16, that is 3.9× fewer bytes. On the A100 roofline of 08.6 (2.039 TB/s), the batch-1 decode step falls from about 6.9 ms to about 1.8 ms, *if* the kernel reads only the packed bytes and its dequantization work hides behind the memory traffic.
+Scale and zero-point:
+
+$$
+\begin{aligned}
+s &= \frac{0.8 - (-1.2)}{15} = \frac{2.0}{15} = 0.1333 \\[4pt]
+z &= \operatorname{round}\!\left(\frac{1.2}{0.1333}\right) = 9
+\end{aligned}
+$$
+
+Divide, round, add the zero-point:
+
+$$
+\begin{aligned}
+w / s &= (6,\; -2.25,\; 0.375,\; -9) \\[4pt]
+\operatorname{round}(w / s) &= (6,\; -2,\; 0,\; -9) \\[4pt]
+q = \operatorname{round}(w / s) + 9 &= (15,\; 7,\; 9,\; 0)
+\end{aligned}
+$$
+
+Dequantize, and the errors:
+
+$$
+\begin{aligned}
+\hat w = s\,(q - 9) &= (0.8,\; -0.267,\; 0,\; -1.2) \\[4pt]
+\hat w - w &= (0,\; 0.033,\; -0.05,\; 0)
+\end{aligned}
+$$
+
+The step is $0.133$ instead of $0.171$ because no level is wasted. The price is one more stored number per group.
+
+### 3.3 One outlier, per tensor vs per channel
+
+A 16×64 weight with entries around $\pm 0.02$, except one row 100× larger (around $\pm 2$).
+
+**Per-tensor int4** uses one scale for everything, set by the large row:
+
+$$
+s \approx \frac{2.5}{7} \approx 0.36
+$$
+
+Every small weight rounds to 0, so the other 15 rows are wiped out entirely:
+
+$$
+\text{mean error} \approx \text{mean } |w| \approx 0.016
+$$
+
+**Per-channel int4** gives each of those rows its own scale, and the error drops about 10×:
+
+$$
+s \approx 0.007
+$$
+
+`test_outlier_hurts_per_tensor_more_than_per_channel` checks it. This is why nobody ships per-tensor int4, and why activation outliers (LLM.int8(), SmoothQuant) are the hard part of quantizing *activations*.
+
+### 3.4 GPTQ by hand
+
+One output row, and two inputs with unit variance and correlation 0.9:
+
+$$
+w = (0.8,\; 0.3), \qquad H = \begin{pmatrix} 1 & 0.9 \\ 0.9 & 1 \end{pmatrix}
+$$
+
+To keep the numbers clean, use a fixed grid of multiples of 0.5 (a symmetric grid with $s = 0.5$).
+
+**RTN.** Round each weight on its own:
+
+$$
+\hat w = (1.0,\; 0.5), \qquad \delta = \hat w - w = (0.2,\; 0.2)
+$$
+
+Output error:
+
+$$
+\begin{aligned}
+\delta^\top H \delta &= 0.2^2 + 0.2^2 + 2 \cdot 0.9 \cdot (0.2)(0.2) \\[4pt]
+&= 0.04 + 0.04 + 0.072 \\[4pt]
+&= 0.152
+\end{aligned}
+$$
+
+Both errors push the output the same way, and the inputs move together, so they add up.
+
+**GPTQ.** Start from the inverse:
+
+$$
+H^{-1} = \frac{1}{0.19}\begin{pmatrix} 1 & -0.9 \\ -0.9 & 1 \end{pmatrix} = \begin{pmatrix} 5.263 & -4.737 \\ -4.737 & 5.263 \end{pmatrix}
+$$
+
+Column 1, round and measure the error:
+
+$$
+\operatorname{quant}(0.8) = 1.0, \qquad e = 0.8 - 1.0 = -0.2
+$$
+
+Compensate column 2:
+
+$$
+\begin{aligned}
+w_2 &\leftarrow 0.3 - (-0.2) \cdot \frac{-4.737}{5.263} \\[4pt]
+&= 0.3 - 0.18 \\[4pt]
+&= 0.12
+\end{aligned}
+$$
+
+The first weight overshot by 0.2 on an input that is 90% correlated with the second, so the second weight is lowered by $0.9 \times 0.2$.
+
+Column 2, round the compensated weight:
+
+$$
+\operatorname{quant}(0.12) = 0
+$$
+
+Final weights:
+
+$$
+\hat w = (1.0,\; 0), \qquad \delta = (0.2,\; -0.3)
+$$
+
+Output error:
+
+$$
+\begin{aligned}
+\delta^\top H \delta &= 0.2^2 + 0.3^2 + 2 \cdot 0.9 \cdot (0.2)(-0.3) \\[4pt]
+&= 0.04 + 0.09 - 0.108 \\[4pt]
+&= 0.022
+\end{aligned}
+$$
+
+**Compare.** Same grid, same number of bits, **7× lower output error**, even though GPTQ's weight error is *larger*:
+
+$$
+\begin{array}{lcc}
+ & \text{weight error } \lVert\delta\rVert^2 & \text{output error } \delta^\top H \delta \\[4pt]
+\text{RTN} & 0.08 & 0.152 \\[4pt]
+\text{GPTQ} & 0.13 & 0.022
+\end{array}
+$$
+
+GPTQ is not trying to keep the weights close. It keeps the outputs close.
+
+Check against the step formula, which gives the error each step adds:
+
+$$
+\begin{aligned}
+\text{step 1:} \quad \frac{e^2}{[H^{-1}]_{11}} &= \frac{0.04}{5.263} = 0.0076 \\[4pt]
+\text{step 2:} \quad \frac{0.12^2}{1} &= 0.0144 \\[4pt]
+\text{total:} \quad 0.0076 + 0.0144 &= 0.022
+\end{aligned}
+$$
+
+`test_gptq_lesson_hand_example` runs exactly this.
+
+### 3.5 AWQ by hand
+
+One row, int3 symmetric, one scale for the row:
+
+$$
+w = (0.2,\; 0.9), \qquad q_{\max} = 3
+$$
+
+The first input channel is large, typically $|x_1| = 10$; the second small, $|x_2| = 1$. Take one such input and its true output:
+
+$$
+x = (10,\; 1), \qquad y = 10 \cdot 0.2 + 1 \cdot 0.9 = 2.9
+$$
+
+**RTN.**
+
+$$
+\begin{aligned}
+s &= \frac{0.9}{3} = 0.3 \\[4pt]
+w / s &= (0.667,\; 3) \\[4pt]
+q &= (1,\; 3) \\[4pt]
+\hat w &= (0.3,\; 0.9) \\[4pt]
+\hat y &= 10 \cdot 0.3 + 1 \cdot 0.9 = 3.9 \\[4pt]
+\hat y - y &= 1.0
+\end{aligned}
+$$
+
+The small weight on the big channel was rounded by 0.1, and the big channel multiplies that by 10.
+
+**AWQ.** Use the channel scales
+
+$$
+s = (2,\; 0.5), \qquad \max s \cdot \min s = 1
+$$
+
+This is the kind of vector the search produces: up-weight the big channel, down-weight the small one. Scale the weights, quantize them, then divide the scales back out:
+
+$$
+\begin{aligned}
+w \odot s &= (0.4,\; 0.45) \\[4pt]
+\text{grid step} &= \frac{0.45}{3} = 0.15 \\[4pt]
+(w \odot s) / 0.15 &= (2.67,\; 3) \\[4pt]
+q &= (3,\; 3) \\[4pt]
+0.15\,q &= (0.45,\; 0.45) \\[4pt]
+\hat w = 0.15\,q \oslash s &= (0.225,\; 0.9) \\[4pt]
+\hat y &= 10 \cdot 0.225 + 1 \cdot 0.9 = 3.15 \\[4pt]
+\hat y - y &= 0.25
+\end{aligned}
+$$
+
+The error is **4× smaller**, because the effective step on channel 1 shrank from $0.3$ to
+
+$$
+\frac{0.15}{2} = 0.075
+$$
+
+### 3.6 MXFP4 by hand
+
+One block (block size 4 for the example; the real format uses 32):
+
+$$
+x = (0.1,\; -0.7,\; 2.9,\; 0.26)
+$$
+
+Shared exponent and scale:
+
+$$
+\begin{aligned}
+\max|x| &= 2.9 \\[4pt]
+\lfloor \log_2 2.9 \rfloor &= 1 \\[4pt]
+e &= 1 - 2 = -1 \\[4pt]
+2^e &= 0.5
+\end{aligned}
+$$
+
+Divide by the scale, take the nearest E2M1 values, multiply back:
+
+$$
+\begin{aligned}
+x / 0.5 &= (0.2,\; -1.4,\; 5.8,\; 0.52) \\[4pt]
+\text{nearest E2M1} &= (0,\; -1.5,\; 6,\; 0.5) \\[4pt]
+\hat x &= (0,\; -0.75,\; 3.0,\; 0.25)
+\end{aligned}
+$$
+
+The small entry 0.1 vanished, the large one landed within 0.1. `test_mxfp4_lesson_example_and_grid` runs this example.
+
+### 3.7 Bytes: 7B model, int4, group 128
+
+The codes take 4 bits per weight, and each group of 128 weights adds one fp16 scale (2 bytes):
+
+$$
+\begin{aligned}
+\text{codes} &= \frac{7 \times 10^9 \times 4}{8} = 3.5 \text{ GB} \\[4pt]
+\text{scales} &= \frac{7 \times 10^9}{128} \times 2 = 0.11 \text{ GB} \\[4pt]
+\text{total} &= 3.5 + 0.11 = 3.61 \text{ GB}
+\end{aligned}
+$$
+
+Effective **bits per weight**:
+
+$$
+4 + \frac{16}{128} = 4.125
+$$
+
+(4.25 with an fp16 zero-point too.) Against bf16:
+
+$$
+\frac{14 \text{ GB}}{3.61 \text{ GB}} = 3.9\times \text{ fewer bytes}
+$$
+
+On the A100 roofline of 08.6 (2.039 TB/s), the batch-1 decode step becomes:
+
+$$
+\begin{aligned}
+\text{bf16:} \quad \frac{14 \text{ GB}}{2.039 \text{ TB/s}} &\approx 6.9 \text{ ms} \\[4pt]
+\text{int4:} \quad \frac{3.61 \text{ GB}}{2.039 \text{ TB/s}} &\approx 1.8 \text{ ms}
+\end{aligned}
+$$
+
+That holds *if* the kernel reads only the packed bytes and its dequantization work hides behind the memory traffic.
 
 ## 4. Tensor shapes, dtype, device
 
