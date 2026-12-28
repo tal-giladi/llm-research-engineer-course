@@ -174,7 +174,7 @@ $$
 \hat w - w = (0.057,\; -0.043,\; -0.05,\; 0)
 $$
 
-Notice the 8 negative-side levels the group barely uses: the grid is symmetric, the data is not.
+Notice that the largest positive code used is 5, so levels 6 and 7 are wasted: the grid is symmetric, the data is not.
 
 ### 3.2 Asymmetric int4, same group
 
