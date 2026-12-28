@@ -229,6 +229,25 @@ coarse updates where rough web data is fine; late training makes small, refining
 updates where you want the highest-quality, most-trustworthy tokens to shape the
 final weights.
 
+**The data is still mixed in every phase.** Annealing does not mean "first all the
+web, then all the code, then all the math". As in
+[3.1](lessons/module-03/lesson-01.md), documents are shuffled, so every batch is
+a random mix of all the sources, from the first step to the last. If the model
+trained on one subject at a time, each batch would pull the weights toward that
+subject only, and the model would get worse at the earlier ones. What annealing
+changes is the *proportions* of the mix (and, within each source, which documents
+are good enough to enter). An illustration with made-up numbers:
+
+| source | main phase | final phase |
+|---|---|---|
+| web | 67% | 40% (only the best-scoring pages) |
+| code | 17% | 25% |
+| books | 9% | 15% |
+| math | 7% | 20% |
+
+In both columns a batch contains web, code, books and math together. Only the
+shares differ.
+
 Be careful about certainty here:
 
 <p><strong>PUBLICLY DOCUMENTED:</strong> multi-phase pretraining with a
