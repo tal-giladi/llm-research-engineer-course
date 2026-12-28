@@ -209,9 +209,17 @@ for (m, n) in [(3, 1), (5, 3), (4, 2)]:
 
 Show, using only the two rotation facts from §3, that RoPE gives a query attending to *itself* ($m=n$) a score independent of position.
 
-<em>Hint:</em> what is $R\big((n-m)\omega\big)$ when $m=n$?
+<details><summary>Hint</summary>
 
-<em>Stronger hint:</em> $R(0)$ is the identity matrix.
+What is $R\big((n-m)\omega\big)$ when $m=n$?
+
+</details>
+
+<details><summary>Stronger hint</summary>
+
+$R(0)$ is the identity matrix.
+
+</details>
 
 <details><summary>Solution</summary>
 
