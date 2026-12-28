@@ -39,6 +39,42 @@ Let us turn the unit vector $\mathbf{v}=(1,0)$ with frequency $\omega = 1$ radia
 
 Each output has length $1$ (a rotation never changes length), just pointing in a new direction that encodes "how far along" the token is. These are exactly the numbers PyTorch prints in §7.
 
+> [!NOTE]
+>
+> <details><summary>Optional math: why does rotation keep the length?</summary>
+>
+> The outputs above have length $1$ only because the starting vector $(1, 0)$ has length $1$. Rotation keeps whatever length you start with: $(3, 4)$ has length $5$, and it still has length $5$ after any rotation.
+>
+> **Step 1: write the length.** For $\mathbf{v} = (x_0, x_1)$, the squared length is
+>
+> $$\|\mathbf{v}\|^2 = x_0^2 + x_1^2.$$
+>
+> **Step 2: square each rotated number.** The first one is $x_0\cos\theta - x_1\sin\theta$:
+>
+> $$(x_0\cos\theta - x_1\sin\theta)^2 = x_0^2\cos^2\theta - 2x_0x_1\cos\theta\sin\theta + x_1^2\sin^2\theta$$
+>
+> The second one is $x_0\sin\theta + x_1\cos\theta$:
+>
+> $$(x_0\sin\theta + x_1\cos\theta)^2 = x_0^2\sin^2\theta + 2x_0x_1\cos\theta\sin\theta + x_1^2\cos^2\theta$$
+>
+> **Step 3: add them.** The middle terms are the same with opposite signs, so they cancel. This is the job of the minus sign in the rotation matrix. What is left is
+>
+> $$x_0^2(\cos^2\theta + \sin^2\theta) + x_1^2(\sin^2\theta + \cos^2\theta).$$
+>
+> **Step 4: use the identity** $\cos^2\theta + \sin^2\theta = 1$, which is true for every angle. Both brackets become $1$:
+>
+> $$\|R(\theta)\mathbf{v}\|^2 = x_0^2 + x_1^2 = \|\mathbf{v}\|^2.$$
+>
+> The new length equals the old length, and $\theta$ is gone.
+>
+> **Check with position 1.** The output was $(0.5403,\ 0.8415)$:
+>
+> $$0.5403^2 + 0.8415^2 = 0.2919 + 0.7081 = 1.0000$$
+>
+> **In a real model** the query and key vectors are longer than 2 numbers. RoPE splits them into pairs and rotates each pair with this same formula, each pair at its own frequency $\omega$. Every pair keeps its length, so the whole vector does too. That length is whatever $\mathbf{q}$ or $\mathbf{k}$ had before, usually not $1$.
+>
+> </details>
+
 ## 3. Mathematics: why the dot product becomes relative
 
 Here is the whole point of RoPE in one calculation. Take a query $\mathbf{q}$ at position $m$ and a key $\mathbf{k}$ at position $n$, both 2-D. RoPE rotates them to $R(m\omega)\mathbf{q}$ and $R(n\omega)\mathbf{k}$. Their attention score is the dot product
