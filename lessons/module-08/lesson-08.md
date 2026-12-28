@@ -149,13 +149,16 @@ The shared exponent is $e = \lfloor \log_2 \max_j |x_j| \rfloor - 2$, where 2 is
 ### 3.1 Symmetric int4, one group
 
 $$
-w = (0.8,\; -0.3,\; 0.05,\; -1.2), \qquad b = 4, \qquad q_{\max} = 7
+w = (0.8,\; -0.3,\; 0.05,\; -1.2), \qquad b = 4 \text{ bits}
 $$
 
-Scale:
+Largest code, then the scale (the real value of one integer step):
 
 $$
-s = \frac{1.2}{7} = 0.1714
+\begin{aligned}
+q_{\max} &= 2^{b-1} - 1 = 2^3 - 1 = 7 \\[4pt]
+s &= \frac{\max_j |w_j|}{q_{\max}} = \frac{1.2}{7} = 0.1714
+\end{aligned}
 $$
 
 Divide, round, multiply back:
@@ -163,12 +166,12 @@ Divide, round, multiply back:
 $$
 \begin{aligned}
 w / s &= (4.667,\; -1.75,\; 0.292,\; -7) \\[4pt]
-q &= (5,\; -2,\; 0,\; -7) \\[4pt]
+q = \operatorname{round}(w / s) &= (5,\; -2,\; 0,\; -7) \\[4pt]
 \hat w = s\,q &= (0.857,\; -0.343,\; 0,\; -1.2)
 \end{aligned}
 $$
 
-Errors, all within $s/2 = 0.086$:
+Errors, all within $s/2 = 0.1714/2 = 0.086$ (rounding moves a value by at most half a step):
 
 $$
 \hat w - w = (0.057,\; -0.043,\; -0.05,\; 0)
@@ -178,16 +181,22 @@ Notice that the largest positive code used is 5, so levels 6 and 7 are wasted: t
 
 ### 3.2 Asymmetric int4, same group
 
-$$
-m = -1.2, \qquad M = 0.8, \qquad q_{\max} = 15
-$$
-
-Scale and zero-point:
+The codes now run from 0 to $q_{\max}$, and the range runs from the smallest weight $m$ to the largest $M$ (always including 0):
 
 $$
 \begin{aligned}
-s &= \frac{0.8 - (-1.2)}{15} = \frac{2.0}{15} = 0.1333 \\[4pt]
-z &= \operatorname{round}\!\left(\frac{1.2}{0.1333}\right) = 9
+q_{\max} &= 2^b - 1 = 2^4 - 1 = 15 \\[4pt]
+m &= \min(\min_j w_j,\; 0) = -1.2 \\[4pt]
+M &= \max(\max_j w_j,\; 0) = 0.8
+\end{aligned}
+$$
+
+Scale, and zero-point (the code that stands for real 0):
+
+$$
+\begin{aligned}
+s &= \frac{M - m}{q_{\max}} = \frac{0.8 - (-1.2)}{15} = \frac{2.0}{15} = 0.1333 \\[4pt]
+z &= \operatorname{round}\!\left(-\frac{m}{s}\right) = \operatorname{round}\!\left(\frac{1.2}{0.1333}\right) = 9
 \end{aligned}
 $$
 
@@ -197,7 +206,7 @@ $$
 \begin{aligned}
 w / s &= (6,\; -2.25,\; 0.375,\; -9) \\[4pt]
 \operatorname{round}(w / s) &= (6,\; -2,\; 0,\; -9) \\[4pt]
-q = \operatorname{round}(w / s) + 9 &= (15,\; 7,\; 9,\; 0)
+q = \operatorname{round}(w / s) + z &= (15,\; 7,\; 9,\; 0)
 \end{aligned}
 $$
 
@@ -205,7 +214,7 @@ Dequantize, and the errors:
 
 $$
 \begin{aligned}
-\hat w = s\,(q - 9) &= (0.8,\; -0.267,\; 0,\; -1.2) \\[4pt]
+\hat w = s\,(q - z) = 0.1333\,(q - 9) &= (0.8,\; -0.267,\; 0,\; -1.2) \\[4pt]
 \hat w - w &= (0,\; 0.033,\; -0.05,\; 0)
 \end{aligned}
 $$
@@ -214,24 +223,24 @@ The step is $0.133$ instead of $0.171$ because no level is wasted. The price is 
 
 ### 3.3 One outlier, per tensor vs per channel
 
-A 16×64 weight with entries around $\pm 0.02$, except one row 100× larger (around $\pm 2$).
+A 16×64 weight with entries around $\pm 0.02$, except one row 100× larger (around $\pm 2$). Symmetric int4 again, so $q_{\max} = 2^3 - 1 = 7$ and $s = \max|w| / q_{\max}$.
 
-**Per-tensor int4** uses one scale for everything, set by the large row:
+**Per-tensor int4** uses one scale for everything, set by the largest entry of the large row, about 3.8:
 
 $$
-s \approx \frac{2.5}{7} \approx 0.36
+s = \frac{\max |w|}{q_{\max}} \approx \frac{3.8}{7} \approx 0.54
 $$
 
-Every small weight rounds to 0, so the other 15 rows are wiped out entirely:
+A weight needs $|w| > s/2 \approx 0.27$ to round to anything but 0. Every small weight rounds to 0, so the other 15 rows are wiped out entirely:
 
 $$
 \text{mean error} \approx \text{mean } |w| \approx 0.016
 $$
 
-**Per-channel int4** gives each of those rows its own scale, and the error drops about 10×:
+**Per-channel int4** gives each of those rows its own scale, set by its own largest entry, about 0.06. The error drops about 8×:
 
 $$
-s \approx 0.007
+s = \frac{\max_j |w_j|}{q_{\max}} \approx \frac{0.06}{7} \approx 0.0085
 $$
 
 `test_outlier_hurts_per_tensor_more_than_per_channel` checks it. This is why nobody ships per-tensor int4, and why activation outliers (LLM.int8(), SmoothQuant) are the hard part of quantizing *activations*.
@@ -244,9 +253,22 @@ $$
 w = (0.8,\; 0.3), \qquad H = \begin{pmatrix} 1 & 0.9 \\ 0.9 & 1 \end{pmatrix}
 $$
 
-To keep the numbers clean, use a fixed grid of multiples of 0.5 (a symmetric grid with $s = 0.5$).
+To keep the numbers clean, use a fixed grid of multiples of 0.5 (a symmetric grid with $s = 0.5$), so
+
+$$
+\operatorname{quant}(w) = s \cdot \operatorname{round}\!\left(\frac{w}{s}\right) = 0.5 \cdot \operatorname{round}\!\left(\frac{w}{0.5}\right)
+$$
+
+$H = X^\top X$ describes the inputs: the diagonal is how large each input is, the off-diagonal how correlated they are. The output error of a rounding error $\delta = \hat w - w$ is $\delta^\top H \delta$.
 
 **RTN.** Round each weight on its own:
+
+$$
+\begin{aligned}
+\operatorname{quant}(0.8) &= 0.5 \cdot \operatorname{round}(1.6) = 0.5 \cdot 2 = 1.0 \\[4pt]
+\operatorname{quant}(0.3) &= 0.5 \cdot \operatorname{round}(0.6) = 0.5 \cdot 1 = 0.5
+\end{aligned}
+$$
 
 $$
 \hat w = (1.0,\; 0.5), \qquad \delta = \hat w - w = (0.2,\; 0.2)
@@ -256,7 +278,8 @@ Output error:
 
 $$
 \begin{aligned}
-\delta^\top H \delta &= 0.2^2 + 0.2^2 + 2 \cdot 0.9 \cdot (0.2)(0.2) \\[4pt]
+\delta^\top H \delta &= H_{11}\delta_1^2 + H_{22}\delta_2^2 + 2 H_{12}\,\delta_1 \delta_2 \\[4pt]
+&= 0.2^2 + 0.2^2 + 2 \cdot 0.9 \cdot (0.2)(0.2) \\[4pt]
 &= 0.04 + 0.04 + 0.072 \\[4pt]
 &= 0.152
 \end{aligned}
@@ -264,7 +287,7 @@ $$
 
 Both errors push the output the same way, and the inputs move together, so they add up.
 
-**GPTQ.** Start from the inverse:
+**GPTQ.** Start from the inverse of $H$, whose determinant is $1 \cdot 1 - 0.9 \cdot 0.9 = 0.19$:
 
 $$
 H^{-1} = \frac{1}{0.19}\begin{pmatrix} 1 & -0.9 \\ -0.9 & 1 \end{pmatrix} = \begin{pmatrix} 5.263 & -4.737 \\ -4.737 & 5.263 \end{pmatrix}
@@ -273,14 +296,15 @@ $$
 Column 1, round and measure the error:
 
 $$
-\operatorname{quant}(0.8) = 1.0, \qquad e = 0.8 - 1.0 = -0.2
+\operatorname{quant}(0.8) = 1.0, \qquad e = w_1 - \operatorname{quant}(w_1) = 0.8 - 1.0 = -0.2
 $$
 
 Compensate column 2:
 
 $$
 \begin{aligned}
-w_2 &\leftarrow 0.3 - (-0.2) \cdot \frac{-4.737}{5.263} \\[4pt]
+w_2 &\leftarrow w_2 - e \cdot \frac{[H^{-1}]_{21}}{[H^{-1}]_{11}} \\[4pt]
+&= 0.3 - (-0.2) \cdot \frac{-4.737}{5.263} \\[4pt]
 &= 0.3 - 0.18 \\[4pt]
 &= 0.12
 \end{aligned}
@@ -291,20 +315,21 @@ The first weight overshot by 0.2 on an input that is 90% correlated with the sec
 Column 2, round the compensated weight:
 
 $$
-\operatorname{quant}(0.12) = 0
+\operatorname{quant}(0.12) = 0.5 \cdot \operatorname{round}(0.24) = 0
 $$
 
 Final weights:
 
 $$
-\hat w = (1.0,\; 0), \qquad \delta = (0.2,\; -0.3)
+\hat w = (1.0,\; 0), \qquad \delta = \hat w - w = (1.0 - 0.8,\; 0 - 0.3) = (0.2,\; -0.3)
 $$
 
 Output error:
 
 $$
 \begin{aligned}
-\delta^\top H \delta &= 0.2^2 + 0.3^2 + 2 \cdot 0.9 \cdot (0.2)(-0.3) \\[4pt]
+\delta^\top H \delta &= H_{11}\delta_1^2 + H_{22}\delta_2^2 + 2 H_{12}\,\delta_1 \delta_2 \\[4pt]
+&= 0.2^2 + 0.3^2 + 2 \cdot 0.9 \cdot (0.2)(-0.3) \\[4pt]
 &= 0.04 + 0.09 - 0.108 \\[4pt]
 &= 0.022
 \end{aligned}
@@ -322,7 +347,7 @@ $$
 
 GPTQ is not trying to keep the weights close. It keeps the outputs close.
 
-Check against the step formula, which gives the error each step adds:
+Check against the step formula: each step adds $e^2$ divided by the diagonal entry of the inverse of $H$ over the weights not yet rounded. In step 2 only $w_2$ is left, so $H$ is just $H_{22} = 1$, its inverse is 1, and $e = 0.12 - 0 = 0.12$:
 
 $$
 \begin{aligned}
@@ -339,24 +364,24 @@ $$
 One row, int3 symmetric, one scale for the row:
 
 $$
-w = (0.2,\; 0.9), \qquad q_{\max} = 3
+w = (0.2,\; 0.9), \qquad b = 3 \text{ bits}, \qquad q_{\max} = 2^{b-1} - 1 = 2^2 - 1 = 3
 $$
 
 The first input channel is large, typically $|x_1| = 10$; the second small, $|x_2| = 1$. Take one such input and its true output:
 
 $$
-x = (10,\; 1), \qquad y = 10 \cdot 0.2 + 1 \cdot 0.9 = 2.9
+x = (10,\; 1), \qquad y = x_1 w_1 + x_2 w_2 = 10 \cdot 0.2 + 1 \cdot 0.9 = 2.9
 $$
 
 **RTN.**
 
 $$
 \begin{aligned}
-s &= \frac{0.9}{3} = 0.3 \\[4pt]
+s &= \frac{\max_j |w_j|}{q_{\max}} = \frac{0.9}{3} = 0.3 \\[4pt]
 w / s &= (0.667,\; 3) \\[4pt]
-q &= (1,\; 3) \\[4pt]
-\hat w &= (0.3,\; 0.9) \\[4pt]
-\hat y &= 10 \cdot 0.3 + 1 \cdot 0.9 = 3.9 \\[4pt]
+q = \operatorname{round}(w / s) &= (1,\; 3) \\[4pt]
+\hat w = s\,q &= (0.3,\; 0.9) \\[4pt]
+\hat y = x_1 \hat w_1 + x_2 \hat w_2 &= 10 \cdot 0.3 + 1 \cdot 0.9 = 3.9 \\[4pt]
 \hat y - y &= 1.0
 \end{aligned}
 $$
@@ -369,17 +394,17 @@ $$
 s = (2,\; 0.5), \qquad \max s \cdot \min s = 1
 $$
 
-This is the kind of vector the search produces: up-weight the big channel, down-weight the small one. Scale the weights, quantize them, then divide the scales back out:
+Here $s$ is no longer the grid step: it is one multiplier per input channel. This is the kind of vector the search produces: up-weight the big channel, down-weight the small one. Scale the weights, quantize them, then divide the scales back out:
 
 $$
 \begin{aligned}
-w \odot s &= (0.4,\; 0.45) \\[4pt]
-\text{grid step} &= \frac{0.45}{3} = 0.15 \\[4pt]
+w \odot s = (0.2 \cdot 2,\; 0.9 \cdot 0.5) &= (0.4,\; 0.45) \\[4pt]
+\text{grid step} = \frac{\max_j |w_j s_j|}{q_{\max}} &= \frac{0.45}{3} = 0.15 \\[4pt]
 (w \odot s) / 0.15 &= (2.67,\; 3) \\[4pt]
-q &= (3,\; 3) \\[4pt]
+q = \operatorname{round}(\cdot) &= (3,\; 3) \\[4pt]
 0.15\,q &= (0.45,\; 0.45) \\[4pt]
-\hat w = 0.15\,q \oslash s &= (0.225,\; 0.9) \\[4pt]
-\hat y &= 10 \cdot 0.225 + 1 \cdot 0.9 = 3.15 \\[4pt]
+\hat w = 0.15\,q \oslash s = (0.45 / 2,\; 0.45 / 0.5) &= (0.225,\; 0.9) \\[4pt]
+\hat y = x_1 \hat w_1 + x_2 \hat w_2 &= 10 \cdot 0.225 + 1 \cdot 0.9 = 3.15 \\[4pt]
 \hat y - y &= 0.25
 \end{aligned}
 $$
@@ -387,7 +412,7 @@ $$
 The error is **4× smaller**, because the effective step on channel 1 shrank from $0.3$ to
 
 $$
-\frac{0.15}{2} = 0.075
+\frac{\text{grid step}}{s_1} = \frac{0.15}{2} = 0.075
 $$
 
 ### 3.6 MXFP4 by hand
@@ -398,24 +423,24 @@ $$
 x = (0.1,\; -0.7,\; 2.9,\; 0.26)
 $$
 
-Shared exponent and scale:
+Shared exponent and scale (the 2 is the largest exponent an E2M1 element can hold, since its largest value is $6 = 1.5 \cdot 2^2$):
 
 $$
 \begin{aligned}
 \max|x| &= 2.9 \\[4pt]
 \lfloor \log_2 2.9 \rfloor &= 1 \\[4pt]
-e &= 1 - 2 = -1 \\[4pt]
-2^e &= 0.5
+e = \lfloor \log_2 \max|x| \rfloor - 2 &= 1 - 2 = -1 \\[4pt]
+\text{scale} = 2^e &= 2^{-1} = 0.5
 \end{aligned}
 $$
 
-Divide by the scale, take the nearest E2M1 values, multiply back:
+Divide by the scale, take the nearest E2M1 values (the only ones available are $\pm\{0, 0.5, 1, 1.5, 2, 3, 4, 6\}$), multiply back:
 
 $$
 \begin{aligned}
 x / 0.5 &= (0.2,\; -1.4,\; 5.8,\; 0.52) \\[4pt]
 \text{nearest E2M1} &= (0,\; -1.5,\; 6,\; 0.5) \\[4pt]
-\hat x &= (0,\; -0.75,\; 3.0,\; 0.25)
+\hat x = 0.5 \cdot \text{nearest} &= (0,\; -0.75,\; 3.0,\; 0.25)
 \end{aligned}
 $$
 
@@ -427,8 +452,8 @@ The codes take 4 bits per weight, and each group of 128 weights adds one fp16 sc
 
 $$
 \begin{aligned}
-\text{codes} &= \frac{7 \times 10^9 \times 4}{8} = 3.5 \text{ GB} \\[4pt]
-\text{scales} &= \frac{7 \times 10^9}{128} \times 2 = 0.11 \text{ GB} \\[4pt]
+\text{codes} = \frac{\text{weights} \times \text{bits}}{8} &= \frac{7 \times 10^9 \times 4}{8} = 3.5 \text{ GB} \\[4pt]
+\text{scales} = \frac{\text{weights}}{\text{group size}} \times 2 \text{ bytes} &= \frac{7 \times 10^9}{128} \times 2 = 0.11 \text{ GB} \\[4pt]
 \text{total} &= 3.5 + 0.11 = 3.61 \text{ GB}
 \end{aligned}
 $$
@@ -436,16 +461,16 @@ $$
 Effective **bits per weight**:
 
 $$
-4 + \frac{16}{128} = 4.125
+b + \frac{\text{bits per scale}}{\text{group size}} = 4 + \frac{16}{128} = 4.125
 $$
 
-(4.25 with an fp16 zero-point too.) Against bf16:
+(4.25 with an fp16 zero-point too.) Against bf16, which takes $7 \times 10^9 \times 2$ bytes $= 14$ GB:
 
 $$
 \frac{14 \text{ GB}}{3.61 \text{ GB}} = 3.9\times \text{ fewer bytes}
 $$
 
-On the A100 roofline of 08.6 (2.039 TB/s), the batch-1 decode step becomes:
+On the A100 roofline of 08.6 (2.039 TB/s), the batch-1 decode step takes (bytes read) / (bandwidth):
 
 $$
 \begin{aligned}
