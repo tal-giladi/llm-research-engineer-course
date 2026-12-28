@@ -3,13 +3,13 @@
 <div class="prereq">
 <p><strong>Prerequisites:</strong> the data funnel and where dedup sits in it from <a href="#/lessons/module-11/lesson-01">11.1 · Common Crawl → clean text</a>; basic hashing (a hash function maps data to a fixed-size integer; equal inputs give equal hashes) and set operations (union, intersection). A little probability from <a href="#/lessons/module-01/lesson-01">01.1 · Random variables, expectation, variance</a> helps but is not required.</p>
 <p><strong>You will learn:</strong> why duplicated training data is actively harmful; <strong>exact</strong> deduplication by hashing whole documents; <strong>fuzzy / near-duplicate</strong> detection by representing a document as a set of k-shingles and measuring <strong>Jaccard similarity</strong>; how <strong>MinHash</strong> estimates Jaccard cheaply because, for a random hash, $P(\text{minhash}(A)=\text{minhash}(B)) = J(A,B)$; and how <strong>LSH banding</strong> finds near-duplicate pairs without comparing all $O(n^2)$ pairs. You will work a tiny MinHash example fully by hand and verify it.</p>
-<p><strong>Why this matters for ML:</strong> the web is enormously redundant — the same article is mirrored, quoted, and templated across thousands of pages. Training on duplicates wastes compute (you pay to learn the same tokens many times), worsens <em>memorization</em> (the model overfits repeated text and can regurgitate it), and inflates evaluation via contamination. Every serious pretraining corpus is deduplicated, and MinHash + LSH is the standard way to do it at scale.</p>
+<p><strong>Why this matters for ML:</strong> the web is enormously redundant — the same article is mirrored, quoted, and templated across thousands of pages. Training on duplicates wastes compute (you pay to learn the same tokens many times) and worsens <em>memorization</em> (the model overfits repeated text and can regurgitate it). Every serious pretraining corpus is deduplicated, and MinHash + LSH is the standard way to do it at scale.</p>
 </div>
 
 ## 1. Intuition: why duplicates hurt
 
 Suppose the same 2,000-word article appears 500 times across your crawl (mirror
-sites, scrapers, "content" farms). If you train on all 500 copies, three bad
+sites, scrapers, "content" farms). If you train on all 500 copies, two bad
 things happen:
 
 1. **Wasted compute.** You spend 500× the FLOPs teaching the model that one
@@ -19,9 +19,6 @@ things happen:
    generalized. A heavily duplicated passage can be reproduced verbatim by the
    trained model — a privacy and copyright hazard, and evidence the model spent
    capacity storing instead of learning.
-3. **Evaluation contamination.** If a duplicated document happens to overlap a
-   benchmark item, the model has effectively seen the test — inflating scores.
-   (That is the subject of the next lesson.)
 
 Deduplication removes this redundancy. There are two flavors, and you need both.
 
@@ -31,6 +28,13 @@ byte-for-byte identical: hash each document, drop repeated hashes.
 — same article with a changed date, an added footer, or minor edits — which exact
 hashing misses entirely because one different byte gives a completely different
 hash.</p></div>
+
+**Dedup does not remove benchmark contamination.** If a training document contains
+a benchmark question and its answer, a single copy is enough to contaminate the
+evaluation. Dedup keeps one copy of every document, so that copy stays in.
+Duplicates only make it worse, because the model memorizes repeated text more
+strongly. Removing benchmark text is a separate step, decontamination, covered in
+the next lesson.
 
 ## 2. Exact deduplication by hashing
 
