@@ -137,6 +137,15 @@ The choice of $s$: $s_j = \overline{|x_j|}^{\,\alpha}$, the mean absolute activa
 
 ### 2.5 Block floating point: MXFP4
 
+**MXFP4 is not a third method next to GPTQ and AWQ.** They answer different questions:
+
+| Question | Options |
+|---|---|
+| **Format:** which values can be stored, and how? | int4 (evenly spaced integers), MXFP4 (tiny floats) |
+| **Method:** how do we choose the stored value for each weight? | RTN, GPTQ, AWQ |
+
+So the alternative to MXFP4 is int4, not GPTQ or AWQ. You pick a format, then a method for rounding the weights into it. The worked MXFP4 example in 3.6 uses the simplest method, rounding each value to the nearest one available (RTN).
+
 The integer formats above put evenly spaced levels inside each group. **Microscaling (MX) formats** (OCP MX specification; Rouhani et al. 2023) instead store small floating-point elements that share one power-of-two scale per block of 32:
 
 - **MXFP4**: elements in FP4 **E2M1** (1 sign, 2 exponent, 1 mantissa bit), which can hold $\pm\{0, 0.5, 1, 1.5, 2, 3, 4, 6\}$; scale $2^{e}$ stored as an 8-bit exponent (E8M0);
