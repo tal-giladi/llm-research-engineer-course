@@ -116,6 +116,8 @@ $$
 \operatorname{Swish}(z) = z\,\sigma(z),
 $$
 
+(The same formula in one line, with $z = \mathbf{x}W_{\text{gate}}$ filled in: $\big((\mathbf{x}W_{\text{gate}} \odot \sigma(\mathbf{x}W_{\text{gate}})) \odot (\mathbf{x}W_{\text{up}})\big)\,W_{\text{down}}$.)
+
 where $\sigma$ is the logistic sigmoid and $\odot$ is elementwise multiply. There are **three** weight matrices: $W_{\text{gate}}$ and $W_{\text{up}}$ both map $C\to h$ (the hidden width), and $W_{\text{down}}$ maps $h\to C$. The "gate" is the Swish-activated $\mathbf{x}W_{\text{gate}}$; it scales the "up" signal $\mathbf{x}W_{\text{up}}$ channel by channel. A gate value near $0$ shuts a hidden channel off; a large gate lets it through amplified. This data-dependent gating is more expressive than a single fixed nonlinearity, and gated FFNs consistently win on language modeling loss at equal size.
 
 Swish (also called SiLU) is a smooth version of ReLU: near-zero for very negative inputs, linear for large positive ones, but differentiable everywhere and slightly negative just below zero. `F.silu(z)` computes it directly.
