@@ -187,9 +187,10 @@ comparisons.
 <div class="callout key"><p><strong>MinHash in short steps (per document):</strong></p>
 <ol>
 <li>Cut the document into its set of k-shingles (e.g. 3 consecutive words each).</li>
-<li>Pick $m$ hash functions, the same $m$ for every document. Each one stands in for one random shuffle of all possible shingles.</li>
-<li>Pass every shingle through every one of the $m$ functions: that is (number of shingles) × $m$ hash values.</li>
-<li>For each function $i$, keep only the smallest hash value it produced (the number, not the shingle).</li>
+<li>Hash each shingle once with a fixed, stable hash (<code>blake2b</code>): this gives one base number $x$ per shingle.</li>
+<li>Pick $m$ random pairs $(a_i, b_i)$, the same pairs for all of the documents. Each pair defines one function $h_i(x) = (a_i x + b_i) \bmod p$ ($p$ is a large prime), which stands in for one random shuffle of all possible shingles.</li>
+<li>Pass every base number through all $m$ functions: that gives (number of shingles) × $m$ pseudo-random values.</li>
+<li>For each function $i$, keep only the smallest value it produced (the number, not the shingle).</li>
 <li>The document's signature is those $m$ minimums.</li>
 <li>To compare two documents, count how many of the $m$ positions match and divide by $m$: that is the estimated Jaccard similarity.</li>
 </ol></div>
