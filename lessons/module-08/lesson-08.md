@@ -461,13 +461,15 @@ The codes take 4 bits per weight, and each group of 128 weights adds one fp16 sc
 
 $$
 \begin{aligned}
-\text{codes} = \frac{\text{weights} \times \text{bits}}{8} &= \frac{7 \times 10^9 \times 4}{8} = 3.5 \text{ GB} \\[4pt]
+\text{codes} = \frac{\text{weights} \times \text{bits}}{8 \text{ (bits in byte)}} &= \frac{7 \times 10^9 \times 4}{8} = 3.5 \text{ GB} \\[4pt]
 \text{scales} = \frac{\text{weights}}{\text{group size}} \times 2 \text{ bytes} &= \frac{7 \times 10^9}{128} \times 2 = 0.11 \text{ GB} \\[4pt]
 \text{total} &= 3.5 + 0.11 = 3.61 \text{ GB}
 \end{aligned}
 $$
 
-Effective **bits per weight**:
+Scales: one per 128 weights, so $7 \times 10^9 / 128 \approx 55$ million scales, 2 bytes each.
+
+Effective **bits per weight**: 4 of its own, plus its share of the 16-bit scale split across 128 weights:
 
 $$
 b + \frac{\text{bits per scale}}{\text{group size}} = 4 + \frac{16}{128} = 4.125
