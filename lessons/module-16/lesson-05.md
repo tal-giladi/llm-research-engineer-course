@@ -132,7 +132,7 @@ The estimate is noisy. A prompt with true $p = 0.05$ gets $\hat p = 0$ from $k =
 
 ### 4.5 What the published recipes do
 
-- **DAPO** (dynamic sampling): during training, over-sample prompts and discard any whose group is all-correct or all-wrong, until the batch is full of prompts with signal.
+- **DAPO** (dynamic sampling): during training, over-sample prompts and discard any whose group is all-correct or all-wrong, until the batch is full of prompts with signal. The full algorithm is taught in [Frontier LLM Research Engineering 14.1 · Objectives derived, not switched](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-14/lesson-01.md).
 - **Skywork-OR1**: before training, 16 samples per math problem from each of three model sizes; for each model, drop problems with 0 or 16 correct. Between training stages, drop prompts the current model solved every time.
 - **POLARIS**: pass rate from 8 samples of the model being trained. Removing only the 8/8 problems helped; removing everything above 4/8 left too little data and hurt. Their target distribution has most problems on the hard side.
 - **FADE** (November 2026) argues that a pass rate tracked per prompt mixes up two things that change over time, the model's ability and the prompt's difficulty, and models them separately. Treat it as a recent research direction, not settled practice.
