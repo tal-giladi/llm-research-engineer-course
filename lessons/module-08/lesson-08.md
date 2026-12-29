@@ -90,6 +90,12 @@ Rounding to the nearest level gives $|\hat w_j - w_j| \le s/2$ for every weight 
 
 ### 2.2 The objective: output error on calibration inputs
 
+This is the yardstick for judging any rounding: how much does the layer's output change? The three methods use it differently:
+
+- **RTN** (2.1) ignores it. It only keeps each weight close to its original value.
+- **GPTQ** (2.3) minimizes it directly, using the full $H$ defined below.
+- **AWQ** (2.4) uses it as a score: it tries about 20 sets of channel scales and keeps the one with the smallest output error.
+
 Collect the inputs this layer actually sees on a few hundred calibration sequences, $X \in \mathbb{R}^{N \times d_{\text{in}}}$ ($N$ = number of token positions). For one output row $w$ (length $d_{\text{in}}$) and its quantized version $\hat w$, write $\delta = \hat w - w$. The squared output error is
 
 $$
