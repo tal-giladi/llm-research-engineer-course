@@ -32,6 +32,8 @@ $$
 \mathbf{y} = \sum_{i\in\mathcal{T}} g_i\, E_i(\mathbf{x}).
 $$
 
+Choosing the experts only needs to know which $p_i$ are largest; the renormalized weights $g_i$ are **for mixing the experts' outputs**, after the experts have run.
+
 Experts not in $\mathcal{T}$ are never evaluated for this token — that is where the compute saving lives. With $k = 1$ (Switch Transformers) each token hits exactly one expert; with $k = 2$ (Mixtral, DeepSeek) two, blended by their gates.
 
 ## 3. The load-balancing problem
