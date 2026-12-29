@@ -59,6 +59,8 @@ This is **weight-only post-training quantization (PTQ)**. We start with a finish
 
 ### 2.1 The integer grid: scale and zero-point
 
+This is plain round-to-nearest (**RTN**) onto an evenly spaced integer grid (int4 when $b = 4$). It is not GPTQ or AWQ, but the storage format they both build on. Example 3.1 works the symmetric half with 4 bits, and 3.2 the asymmetric half.
+
 Let $w$ be a group of real weights (a whole tensor, one row, or 128 consecutive entries of a row), $b$ the number of bits.
 
 **Symmetric (absmax).** With $q_{\max} = 2^{b-1} - 1$:
