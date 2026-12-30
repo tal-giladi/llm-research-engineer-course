@@ -30,10 +30,10 @@ The indexer is trained to predict where the main attention would put its weight.
 
 ### 2.1 What dense attention costs
 
-One layer, one sequence of $T$ tokens, $H$ query heads, key width $d_{qk}$, value width $d_v$. Causal attention scores every pair $(t, s)$ with $s \le t$: there are $T(T+1)/2$ such pairs. Each pair costs $H\,d_{qk}$ multiply-adds for the scores $q_t \cdot k_s$ and $H\,d_v$ for the weighted sum of values, so
+One layer, one sequence of $T$ tokens, $n_h$ query heads, each with queries, keys and values of width $d_h$. Causal attention scores every pair $(t, s)$ with $s \le t$: there are $T(T+1)/2$ such pairs. Each pair costs $n_h d_h$ multiply-adds for the scores $q_t \cdot k_s$ and another $n_h d_h$ for the weighted sum of values, so
 
 $$
-\text{MACs}_{\text{dense prefill}} = \frac{T(T+1)}{2}\; H\,(d_{qk} + d_v), \qquad \text{MACs}_{\text{dense decode}}(T) = T\; H\,(d_{qk}+d_v).
+\text{MACs}_{\text{dense prefill}} = \frac{T(T+1)}{2}\cdot 2\,n_h d_h, \qquad \text{MACs}_{\text{dense decode}}(T) = T\cdot 2\,n_h d_h.
 $$
 
 Prefill grows like $T^2$; each decode step grows like $T$ and reads all $T$ cached keys and values.
@@ -43,12 +43,12 @@ Prefill grows like $T^2$; each decode step grows like $T$ and reads all $T$ cach
 DeepSeek-V3.2 (eq. 1 of the paper) scores past token $s$ for query token $t$ as
 
 $$
-I_{t,s} = \sum_{j=1}^{H^I} w^I_{t,j}\;\mathrm{ReLU}\!\left(q^I_{t,j} \cdot k^I_s\right),
+I_{t,s} = \sum_{j=1}^{n_h^I} w^I_{t,j}\;\mathrm{ReLU}\!\left(q^I_{t,j} \cdot k^I_s\right),
 $$
 
 where
 
-- $H^I$ is the number of **indexer heads** (64 in DeepSeek-V3.2, 32 in GLM-5);
+- $n_h^I$ is the number of **indexer heads** (`H_I` in the code; 64 in DeepSeek-V3.2, 32 in GLM-5);
 - $q^I_{t,j} \in \mathbb{R}^{d^I}$ is indexer head $j$'s query for token $t$, a linear projection of $t$'s hidden state $h_t$ ($d^I = 128$ in both models);
 - $k^I_s \in \mathbb{R}^{d^I}$ is the indexer key of token $s$, **one per token, shared by all indexer heads** (so the indexer cache is one 128-vector per token);
 - $w^I_{t,j} \in \mathbb{R}$ is a per-query weight for head $j$, also projected from $h_t$; it can be negative, so a head can vote *against* a token;
@@ -61,23 +61,23 @@ $I_{t,s}$ is a ranking score, not a probability. Only its order matters for sele
 Let $\mathcal{S}_t = \{\,s \le t : I_{t,s} \in \text{Top-}k(I_{t,:})\,\}$, the $k$ highest-scoring past positions ($\mathcal{S}_t$ is all of $\{1..t\}$ while $t \le k$). The main attention then runs only over that set (eq. 2):
 
 $$
-o_t = \sum_{s \in \mathcal{S}_t} \frac{\exp(q_t \cdot k_s/\sqrt{d_{qk}})}{\sum_{s' \in \mathcal{S}_t}\exp(q_t\cdot k_{s'}/\sqrt{d_{qk}})}\; v_s .
+o_t = \sum_{s \in \mathcal{S}_t} \frac{\exp(q_t \cdot k_s/\sqrt{d_h})}{\sum_{s' \in \mathcal{S}_t}\exp(q_t\cdot k_{s'}/\sqrt{d_h})}\; v_s .
 $$
 
-This is 05.2's attention with an extra mask: $-\infty$ on every $s \notin \mathcal{S}_t$. One selection is made per query token and shared by all $H$ main heads, which matches how the keys are stored: DeepSeek-V3.2 runs MLA in its **MQA mode**, one shared latent key-value vector per token (the $g = 1$ case of 12.3). The main attention now scores $\sum_t \min(t, k) \approx Tk$ pairs:
+This is 05.2's attention with an extra mask: $-\infty$ on every $s \notin \mathcal{S}_t$. One selection is made per query token and shared by all $n_h$ main heads, which matches how the keys are stored: DeepSeek-V3.2 runs MLA in its **MQA mode**, one shared latent key-value vector per token (the $g = 1$ case of 12.3). The main attention now scores $\sum_t \min(t, k) \approx Tk$ pairs:
 
 $$
-\text{MACs}_{\text{DSA prefill}} = \underbrace{\tfrac{T(T+1)}{2}\,H^I d^I}_{\text{indexer, still } O(T^2)} + \underbrace{\textstyle\sum_t \min(t,k)\; H\,(d_{qk}+d_v)}_{\text{main attention, } O(Tk)} .
+\text{MACs}_{\text{DSA prefill}} = \underbrace{\tfrac{T(T+1)}{2}\,n_h^I d^I}_{\text{indexer, still } O(T^2)} + \underbrace{\textstyle\sum_t \min(t,k)\cdot 2\,n_h d_h}_{\text{main attention, } O(Tk)} .
 $$
 
-The indexer is still quadratic. DSA wins because $H^I d^I$ is much smaller than $H(d_{qk}+d_v)$ and runs in FP8.
+The indexer is still quadratic. DSA wins because $n_h^I d^I$ is much smaller than $2\,n_h d_h$ and runs in FP8.
 
 ### 2.4 Training the indexer: imitate the attention you replace
 
 Top-k is a hard selection with no useful gradient, so the language-modeling loss cannot teach the indexer which tokens matter. DeepSeek trains it by distillation from the main attention. For query $t$, sum the main attention's probabilities over all heads and L1-normalize along $s$:
 
 $$
-p_{t,s} = \frac{\sum_{h=1}^{H} a^{(h)}_{t,s}}{\sum_{s'}\sum_{h} a^{(h)}_{t,s'}},
+p_{t,s} = \frac{\sum_{h=1}^{n_h} a^{(h)}_{t,s}}{\sum_{s'}\sum_{h} a^{(h)}_{t,s'}},
 $$
 
 where $a^{(h)}_{t,s}$ is head $h$'s softmax weight from $t$ to $s$. Then minimize
@@ -95,7 +95,7 @@ The warm-up matters because a random indexer selects random tokens: if you switc
 
 ## 3. Numerical example by hand
 
-Four tokens. We look at the last query, $t = 4$. Indexer: $H^I = 2$ heads, $d^I = 2$.
+Four tokens. We look at the last query, $t = 4$. Indexer: $n_h^I = 2$ heads, $d^I = 2$.
 
 | $s$ | $k^I_s$ | head 1: $q^I_{4,1}=(1,0)$ | head 2: $q^I_{4,2} = (0,2)$ |
 |---|---|---|---|
@@ -131,18 +131,18 @@ These numbers are asserted in `test_sparse_attention.py` (`test_hand_worked_*`).
 
 ## 4. Tensor shapes, dtype, device
 
-$B$ batch, $T$ tokens, $C$ model width, $H$ main heads of width $d_h = C/H$, $g$ KV heads, $H^I$ indexer heads of width $d^I$.
+$B$ batch, $T$ tokens, $C$ model width, $n_h$ main heads of width $d_h = C/n_h$, $g$ KV heads, $n_h^I$ indexer heads of width $d^I$.
 
 | Tensor | Shape | Notes |
 |---|---|---|
 | input `x` | $(B, T, C)$ | fp32 here; bf16 in training |
-| indexer queries `q_idx` | $(B, T, H^I, d^I)$ | from `idx_q`, `nn.Linear(C, H^I d^I)` |
+| indexer queries `q_idx` | $(B, T, n_h^I, d^I)$ | from `idx_q`, `nn.Linear(C, n_h^I d^I)` |
 | indexer keys `k_idx` | $(B, T, d^I)$ | one per token, shared by indexer heads; **cached** at decode (FP8 in production) |
-| head weights `w` | $(B, T, H^I)$ | from `idx_w`, `nn.Linear(C, H^I)` |
+| head weights `w` | $(B, T, n_h^I)$ | from `idx_w`, `nn.Linear(C, n_h^I)` |
 | index scores `I` | $(B, T, T)$ | $-\infty$ above the diagonal; the reference builds it in full, kernels never do |
 | selection | $(B, T, T)$ bool, or indices $(B, T, k)$ | row $t$ has $\min(t+1, k)$ entries; shared by all heads |
-| main `q` | $(B, H, T, d_h)$ | as in 12.3 |
-| main `k`, `v` | $(B, g, T, d_h)$ → repeated to $(B, H, T, d_h)$ | $g = 1$ (MQA) mirrors DSA on MLA |
+| main `q` | $(B, n_h, T, d_h)$ | as in 12.3 |
+| main `k`, `v` | $(B, g, T, d_h)$ → repeated to $(B, n_h, T, d_h)$ | $g = 1$ (MQA) mirrors DSA on MLA |
 | output | $(B, T, C)$ | |
 
 All on the activations' device. The indexer input is `x.detach()`.
@@ -192,7 +192,7 @@ The reference builds the full $(T, T)$ score matrix and masks it. `sparse_attent
 
 ### 6.1 DeepSeek-V3.2, worked from its config
 
-From the published `config.json` (PUBLICLY DOCUMENTED): 61 layers, 128 query heads, MLA with a 512-dim latent plus 64 RoPE dims, `index_n_heads` 64, `index_head_dim` 128, `index_topk` 2048. In MLA's MQA mode each head scores a $512 + 64 = 576$-dim key and sums a 512-dim latent value, so per $(t, s)$ pair and per layer (our arithmetic):
+From the published `config.json` (PUBLICLY DOCUMENTED): 61 layers, 128 query heads, MLA with a 512-dim latent plus 64 RoPE dims, `index_n_heads` 64, `index_head_dim` 128, `index_topk` 2048. In MLA's MQA mode each head scores a $512 + 64 = 576$-dim key and sums a 512-dim latent value. Key and value widths differ here, so the $2\,d_h$ of section 2.1 becomes $576 + 512$, and per $(t, s)$ pair and per layer (our arithmetic):
 
 | | MACs per pair | precision |
 |---|---|---|
@@ -325,7 +325,7 @@ In the DeepSeek-V3.2 paper, read §2 (architecture: DSA, the two training stages
 
 <details><summary>DSA's indexer is still $O(T^2)$. Why is the layer cheaper at all?</summary>
 
-Each indexer pair costs $H^I d^I$ multiply-adds (8,192 for DeepSeek-V3.2), in FP8, against $H(d_{qk}+d_v)$ (139,264) in bf16 for the main attention. The main attention, now $O(Tk)$, does the expensive work on 2048 tokens only. At 128K the total attention prefill drops about 11× even though one part is still quadratic.
+Each indexer pair costs $n_h^I d^I$ multiply-adds (8,192 for DeepSeek-V3.2), in FP8, against $n_h(576+512)$ (139,264) in bf16 for the main attention. The main attention, now $O(Tk)$, does the expensive work on 2048 tokens only. At 128K the total attention prefill drops about 11× even though one part is still quadratic.
 
 </details>
 
