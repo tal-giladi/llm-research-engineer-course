@@ -53,6 +53,15 @@ $$
 
 Each $v_t k_t^\top$ is an **outer product** — a rank-1 $d_v\times d_k$ matrix that "stores $v_t$ under address $k_t$". Reading with $q_t$ returns a mix of stored values weighted by how well $q_t$ matches each key. The state has $d_v d_k$ numbers regardless of $T$.
 
+**Where did the $T \times T$ matrix go?** $Q$, $K$ and $V$ keep their sizes; only the order of multiplication changes. Take $Q, K \in \mathbb{R}^{T \times d_k}$ and $V \in \mathbb{R}^{T \times d_v}$, and leave the causal mask aside for a moment:
+
+- **With softmax**, the output is $\text{softmax}(QK^\top)\,V$ (scaling omitted). The softmax works on finished rows of scores, so $QK^\top$ has to be computed first: $(T \times d_k)(d_k \times T) = T \times T$.
+- **Without softmax**, all that is left is a product of three matrices, and matrix multiplication is associative: $(QK^\top)V = Q(K^\top V)$. Start from the right instead: $(d_k \times T)(T \times d_v) = d_k \times d_v$. Then multiply by $Q$: $(T \times d_k)(d_k \times d_v) = T \times d_v$. The output is the same and has the same shape, but no $T \times T$ matrix is ever built.
+
+With $T = 1000$ and $d_k = d_v = 64$, the intermediate matrix shrinks from $1000 \times 1000 = 1{,}000{,}000$ numbers to $64 \times 64 = 4{,}096$.
+
+The causal mask is handled by building that small matrix one token at a time: after token $t$ it contains only tokens $1 \dots t$, so $q_t$ cannot see the future. That running matrix is $S_t$ (the transpose of $K^\top V$ over the first $t$ tokens).
+
 ### 2.2 Decay gate
 
 Nothing is ever removed from $S_t$ above; after thousands of tokens it is a sum of thousands of rank-1 matrices in a $d_k$-dimensional space, and reads become mush. Add a per-token scalar **decay** $\alpha_t \in (0,1]$ (the Mamba2 / GLA idea):
