@@ -32,17 +32,87 @@ Every number below was read from the dataset card or the Hugging Face API on 202
 
 **Math**
 
-| Dataset (Hugging Face id) | Rows | Answer format and notes | License |
-|---|---|---|---|
-| `project-numina/NuminaMath-1.5` | 896,215 | `answer` field; can be `proof` or `notfound`; `question_type` marks proofs and MCQ. Not decontaminated. Was `AI-MO/…` (redirects) | Apache-2.0 |
-| `agentica-org/DeepScaleR-Preview-Dataset` | 40,315 | `answer` in LaTeX; includes AIME 1984–2023 and AMC before 2023, which overlap common evals | MIT |
-| `zwhe99/DeepMath-103K` | 103,022 | `final_answer` plus a `difficulty` score; decontaminated by semantic matching; 48 leaked answers fixed in May 2025 | MIT |
-| `Skywork/Skywork-OR1-RL-Data` | 105k math + 14k code | Per-model difficulty for three R1-Distill sizes; deduplicated and AIME 24/25 and LiveCodeBench near-matches removed. Use a version from commit `b48ac2e` or later | No tag on the card; repo Apache-2.0 |
-| `open-r1/DAPO-Math-17k-Processed` | 17,398 | Every answer converted to an integer. The original `BytedTsinghua-SIA/DAPO-Math-17k` repeats each prompt about 100 times (1,791,700 rows) | Apache-2.0 |
-| `POLARIS-Project/Polaris-Dataset-53K` | 53,291 | `difficulty` = pass rate of R1-Distill-Qwen-7B | Apache-2.0 |
-| `nvidia/OpenMathReasoning` | 5.68M samples, 306K problems | `expected_answer`; for some problems it is a majority vote of model answers, so it is noisy; `pass_rate_72b_tir` for difficulty | CC-BY-4.0 |
-| `SynthLabsAI/Big-Math-RL-Verified` | gated | Filtered for uniquely verifiable, open-ended, closed-form answers. An ungated copy is `open-r1/Big-Math-RL-Verified-Processed` (215,608) | Apache-2.0 |
-| `allenai/Dolci-Think-RL-7B` (OLMo 3) | 102,014 | Math, code, instruction following and chat mixed for one RL run | ODC-BY |
+Under each dataset is one real row from it, read on 2026-12-30.
+
+<table>
+<thead>
+<tr><th>Dataset (Hugging Face id)</th><th>Rows</th><th>Answer format and notes</th><th>License</th></tr>
+</thead>
+<tbody>
+<tr><td><code>project-numina/NuminaMath-1.5</code></td><td>896,215</td><td><code>answer</code> field; can be <code>proof</code> or <code>notfound</code>; <code>question_type</code> marks proofs and MCQ. Not decontaminated. Was <code>AI-MO/…</code> (redirects)</td><td>Apache-2.0</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** Given a sequence $\{a_n\}$ satisfies $a_1=2$, $a_n=1-\frac{1}{a_{n-1}}$ for $n=2,3,4,\ldots$, find the value of $a_{12}$.<br>`answer`: `-1` · `question_type`: `math-word-problem`
+
+</td>
+</tr>
+<tr><td><code>agentica-org/DeepScaleR-Preview-Dataset</code></td><td>40,315</td><td><code>answer</code> in LaTeX; includes AIME 1984–2023 and AMC before 2023, which overlap common evals</td><td>MIT</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** Let $f$ be the function defined by $f(x)=ax^2-\sqrt{2}$ for some positive $a$. If $f(f(\sqrt{2}))=-\sqrt{2}$ then $a=$<br>`answer`: `\frac{\sqrt{2}}{2}`
+
+</td>
+</tr>
+<tr><td><code>zwhe99/DeepMath-103K</code></td><td>103,022</td><td><code>final_answer</code> plus a <code>difficulty</code> score; decontaminated by semantic matching; 48 leaked answers fixed in May 2025</td><td>MIT</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** Evaluate the limit: $\lim_{x \to 0} \left(\dfrac{1}{\tan^2 x}-\dfrac{1}{x^2} \right)$<br>`final_answer`: `-\dfrac{2}{3}` · `difficulty`: `4.0`
+
+</td>
+</tr>
+<tr><td><code>Skywork/Skywork-OR1-RL-Data</code></td><td>105k math + 14k code</td><td>Per-model difficulty for three R1-Distill sizes; deduplicated and AIME 24/25 and LiveCodeBench near-matches removed. Use a version from commit <code>b48ac2e</code> or later</td><td>No tag on the card; repo Apache-2.0</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** 33. How many six-digit numbers are there in which all digits are odd?<br>`ground_truth`: `15625` · `model_difficulty` (0 to 16, higher is harder): 1.5B `2`, 7B `1`, 32B `2`
+
+</td>
+</tr>
+<tr><td><code>open-r1/DAPO-Math-17k-Processed</code></td><td>17,398</td><td>Every answer converted to an integer. The original <code>BytedTsinghua-SIA/DAPO-Math-17k</code> repeats each prompt about 100 times (1,791,700 rows)</td><td>Apache-2.0</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** For which $n$ is $n^4 + 6n^3 + 11n^2 + 3n + 31$ a perfect square?<br>`solution`: `10`
+
+</td>
+</tr>
+<tr><td><code>POLARIS-Project/Polaris-Dataset-53K</code></td><td>53,291</td><td><code>difficulty</code> = pass rate of R1-Distill-Qwen-7B</td><td>Apache-2.0</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** The front tires of a car wear out after 25,000 km, and the rear tires wear out after 15,000 km. When should the tires be swapped so that they wear out at the same time?<br>`answer`: `9375` · `difficulty`: `7/8`
+
+</td>
+</tr>
+<tr><td><code>nvidia/OpenMathReasoning</code></td><td>5.68M samples, 306K problems</td><td><code>expected_answer</code>; for some problems it is a majority vote of model answers, so it is noisy; <code>pass_rate_72b_tir</code> for difficulty</td><td>CC-BY-4.0</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** On average, how long will you have to flip a coin to get the sequence $HTHT$?<br>`expected_answer`: `20` · `pass_rate_72b_tir`: `0.9375`
+
+</td>
+</tr>
+<tr><td><code>SynthLabsAI/Big-Math-RL-Verified</code></td><td>gated</td><td>Filtered for uniquely verifiable, open-ended, closed-form answers. An ungated copy is <code>open-r1/Big-Math-RL-Verified-Processed</code> (215,608)</td><td>Apache-2.0</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** Tara can row downstream 20 km in 2 hours, and upstream 4 km in 2 hours. Find her speed of rowing in still water if the speed of the current is 2 km/h.<br>`solution`: `8` · `llama8b_solve_rate`: `0.359375` (row from the ungated copy)
+
+</td>
+</tr>
+<tr><td><code>allenai/Dolci-Think-RL-7B</code> (OLMo 3)</td><td>102,014</td><td>Math, code, instruction following and chat mixed for one RL run</td><td>ODC-BY</td></tr>
+<tr>
+<td colspan="4">
+
+**Example:** What is the difference between Enterprise and SMB? Answer with one of the following options: ('My answer is yes.', 'My answer is no.', 'My answer is maybe.', 'I think yes.', 'I think no.', 'I think maybe.') Enclose every word in your response within square brackets. In your entire response, refrain from the use of any commas.<br>`ground_truth` (the checks to run, not an answer): `detectable_format:constrained_response`, `detectable_format:square_brackets`, `punctuation:no_comma` · `passrate`: `0.54`
+
+</td>
+</tr>
+</tbody>
+</table>
 
 **Code:** `agentica-org/DeepCoder-Preview-Dataset` (24,974 problems with at least 5 tests each; its training data includes LiveCodeBench v5 problems from May 2023 to July 2024, so do not evaluate on those afterwards), `PrimeIntellect/verifiable-coding-problems` (144,169, no license tag), `open-r1/codeforces` (CC-BY-4.0; has a test split you must not train on), `KodCode/KodCode-V1` (487,432 synthetic problems with pytest tests; **CC-BY-NC-4.0**, non-commercial). `BAAI/TACO`, `codeparrot/apps` and `livecodebench/code_generation_lite` still use loading scripts, which `datasets` 4.0 and later no longer run: download their raw files instead.
 
