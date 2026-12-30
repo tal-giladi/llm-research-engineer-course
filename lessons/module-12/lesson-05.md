@@ -234,7 +234,7 @@ Using the head layout of 05.3/12.3, with $H$ heads and $d = C/H$:
 | `v` | $(B, H, T, d_v)$ | |
 | `alpha` | $(B, H, T)$ | $\exp(-\mathrm{softplus}(W_a x)) \in (0,1)$ |
 | `beta` | $(B, H, T)$ | $\sigma(W_b x) \in (0,1)$ |
-| state `S` | $(B, H, d_v, d_k)$ | **no $T$ axis**; kept in fp32 in practice |
+| state `S` | $(B, H, d_v, d_k)$ | **no $T$ axis**; kept in fp32 in practice: it is rewritten at every token, so bf16 rounding errors would pile up, while a KV entry is written once |
 | output `o` | $(B, H, T, d_v)$ → $(B, T, C)$ | per-head RMSNorm, SiLU gate, `o_proj` |
 
 Compare the cache of one layer at decode time: softmax attention stores K and V of shape $(B, g, T, d_h)$ each, growing with $T$; Gated DeltaNet stores $S$ of shape $(B, H, d_v, d_k)$, fixed. Same device as the activations; nothing is ever appended.
