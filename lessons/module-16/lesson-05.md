@@ -128,7 +128,7 @@ NuminaMath-1.5 is a good example of raw material. In a random sample of 5,000 ro
 
 - **no final answer** (empty or missing);
 - **proof wording** in the problem ("prove", "show that"), which catches multi-part problems whose last part is a proof (still useful in SFT, or in RL with a formal proof checker such as Lean);
-- **multi-part answers**: a top-level `,` or `;` as in `x_1=-9, x_2=2`. One string match cannot grade "both roots". A comma *inside* brackets is one answer: the point `(2, 3)` and the interval `[0, 1)` are kept (still useful in SFT, or in RL with a checker that compares every part and gives reward 1 only if all are right);
+- **multi-part answers** (still useful in SFT, or in RL with a checker that compares every part and gives reward 1 only if all are right): a top-level `,` or `;` as in `x_1=-9, x_2=2`. One string match cannot grade "both roots". A comma *inside* brackets is one answer: the point `(2, 3)` and the interval `[0, 1)` are kept;
 - **very long answers** (over 40 characters after normalisation), which are usually descriptions rather than values (still useful in SFT);
 - **multiple-choice letters** that slipped through the labels (still useful in SFT and in evaluation).
 
