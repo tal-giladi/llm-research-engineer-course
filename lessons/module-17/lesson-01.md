@@ -219,4 +219,6 @@ It fixes the hard tail: problems the model never answers correctly generate no c
 
 You can now make a model reason out loud, cash in that reasoning cheaply with a majority vote, and bootstrap it into the weights with STaR. But "the final answer is correct" is a blunt signal — it says nothing about *where* a long chain went wrong. The next lesson sharpens the reward from the whole outcome down to individual steps, and recaps the GRPO algorithm that turns a verifiable reward into a policy update.
 
+To train long chain of thought for real, step by step (choosing a teacher, filtering traces, training settings, checking that it worked), see [Frontier LLM Research Engineering 13.5 · Training long chain of thought from traces](https://github.com/tal-giladi/frontier-llm-research-course/blob/main/lessons/module-13/lesson-05.md).
+
 Continue to [17.2 · Process reward & DeepSeekMath](lessons/module-17/lesson-02.md).
