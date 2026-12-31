@@ -267,7 +267,12 @@ Two small triangles on the diagonal, one per example, and nothing in the lower-l
 
 #### Problem 3: positions
 
-Even with a perfect attention mask, there is a quieter problem. If positions just count 0, 1, 2, … 7 across the row, then token 31, the first token of C, gets position 5. On its own it would be at position 0. The model's position signal (learned position embeddings, or RoPE in modern models) is now wrong for every example except the first in each row. That is why `position_ids` restart at 0 for each example. With them, C at positions 5–7 of the row looks exactly like C at positions 0–2 of a row of its own.
+Even with a perfect attention mask, there is a quieter problem. If positions just count 0, 1, 2, … 7 across the row, then token 31, the first token of C, gets position 5. On its own it would be at position 0. How much this hurts depends on how the model encodes positions:
+
+- **Learned position embeddings (GPT-2 style): it really matters.** Token 31 gets the vector for position 5 added to it instead of the vector for position 0, so the model sees a different input for every example except the first in each row.
+- **RoPE (most modern models): almost no effect, once the mask is right.** RoPE attention depends only on the *distance* between two tokens. Tokens 31 and 32 are 1 apart whether they sit at positions 5 and 6 or at 0 and 1, so their score is the same up to float rounding.
+
+We restart `position_ids` at 0 for each example anyway. It is correct for both kinds of model, and some libraries use the restarts to find where each example begins (see the Hugging Face notes below). With them, C at positions 5–7 of the row looks exactly like C at positions 0–2 of a row of its own.
 
 <div class="callout key"><p>When all three are right, the packed row is not an approximation. Every example's output is <strong>identical</strong> to running it alone. <code>test_packed_attention_equals_separate_attention</code> in <code>code/tests/test_sft.py</code> checks exactly this, to 5 decimal places.</p></div>
 
@@ -465,7 +470,7 @@ So the loss is computed only on `c` (example 1's response) and `e, f` (example 2
 - **Masking with `0` instead of a sentinel.** Setting ignored labels to token id `0` trains the model to predict token 0 on the prompt — the opposite of ignoring. Use `-100`.
 - **Off-by-one in the shift.** Forgetting to shift, so `logits[i]` is scored against token $i$ (which it already saw) rather than token $i+1$. The loss collapses toward zero and the model learns nothing useful.
 - **Packing with a plain causal mask.** Cross-example attention leakage (see the warning above).
-- **Forgetting to restart `position_ids`.** The attention mask is right, but every example after the first in a row gets the wrong positions, so it trains on positions it will never have at inference.
+- **Forgetting to restart `position_ids`.** The attention mask is right, but every example after the first in a row gets the wrong positions, so it trains on positions it will not have at inference. This hurts models with learned position embeddings. With RoPE it changes almost nothing by itself, but in the Hugging Face FlashAttention path the restarts also mark the example boundaries, so without them the examples leak into each other.
 - **Keeping the label across a boundary.** The last token of one example is trained to predict the first token of the next. Check `doc_ids` when building labels, not only the response mask.
 - **Packing in dataset order and calling it done.** Next-fit wastes 16% of the row in our example; sorting longest-first (FFD / BFD) gets it to almost zero for the cost of a sort.
 
