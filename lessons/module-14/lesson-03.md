@@ -171,6 +171,35 @@ def mark_only_lora_trainable(model):
 
 Then hand only the trainable parameters to the optimizer: `torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=...)`.
 
+## LoRA in practice: one task or many
+
+**Does training on one task hurt the model's other abilities?** It can, but only while the adapter is attached. The adapter is added to every input, not just inputs from its task, so a model with a SQL adapter may get worse at, say, summarizing. The base $W$ never changed, so detach the adapter and you have the original model back. (If you merged, keep a copy of the base.)
+
+**What if you then train on a second task?** It depends on what you train:
+
+| What you do | What happens to task 1 |
+|---|---|
+| New adapter for task 2, from the same base | Nothing. Each adapter is separate; load the one you need. |
+| Keep training the *same* adapter on task 2 only | It is partly forgotten: the same $A$ and $B$ are overwritten, and no task 1 data pulls them back. |
+| Merge adapter 1 into $W$, then train adapter 2 on top | It can degrade: adapter 2 changes the outputs that task 1 relies on. |
+| One adapter on a mix of both tasks | It is kept, because both tasks are in the loss. |
+
+**Is it better to put all the tasks in one run?** Only if one model must handle all of them at the same time. If you know which task each request belongs to, separate adapters are simpler: they cannot interfere, and you can retrain one without touching the others.
+
+A mixed run is **not** the mean of the separate adapters. It is one update trained to lower the *average loss* over all the tasks. A tiny example shows the difference. Take a one-weight layer $y = wx$ with frozen $w = 0$ and a trainable update $d$. Task 1 has input $x = 1$ and target $1$, so alone it learns $d = 1$. Task 2 has input $x = 3$ and target $0$, so alone it learns $d = 0$. The mean of the two updates is $0.5$. The mixed run minimizes
+
+$$
+\tfrac{1}{2}\left[(d - 1)^2 + (3d - 0)^2\right] \;\Rightarrow\; (d - 1) + 9d = 0 \;\Rightarrow\; d = 0.1.
+$$
+
+Average loss at $d = 0.5$: $\tfrac{1}{2}(0.25 + 2.25) = 1.25$. At $d = 0.1$: $\tfrac{1}{2}(0.81 + 0.09) = 0.45$. The mixed run finds the better compromise.
+
+For a mixed run:
+
+- **Balance the data.** With 10,000 SQL examples and 500 summaries, the loss is mostly SQL. Sample the small task more often.
+- **Consider a larger $r$.** All the tasks share the same $r$ directions, so several different tasks may need more of them.
+- **Evaluate every task separately**, plus a general benchmark compared with the base model. An average score can hide one task getting worse.
+
 ## QLoRA: quantize the frozen base
 
 The frozen base weights still sit in memory — for a 7B model that is ~14 GB in fp16, too big for a consumer GPU. **QLoRA** (Dettmers et al. 2023) observes that since the base is *frozen*, we never need its full-precision values for an optimizer update — only for the forward/backward *matmul*. So it stores the frozen base in **4-bit** (a special "NF4" format matched to the roughly-normal distribution of weights), dequantizes each weight block to compute-precision on the fly during the matmul, and keeps the small LoRA adapters (A, B) in higher precision, where all the gradients and optimizer state live.
@@ -230,6 +259,12 @@ It decouples the effective magnitude of the update from the rank. Without it, ch
 <details><summary>After training, why can you <code>merge()</code> the adapter and pay zero inference cost?</summary>
 
 Because $W\mathbf{x} + \frac{\alpha}{r}B(A\mathbf{x}) = (W + \frac{\alpha}{r}BA)\mathbf{x}$. Folding $\frac{\alpha}{r}BA$ into $W$ once yields a single weight $W'$ of the original shape, so inference is a plain `nn.Linear` matmul — no extra $A$/$B$ multiplies. The adapter's cost was only during training.
+
+</details>
+
+<details><summary>You trained a LoRA adapter on task 1 and now need task 2. What are your options, and which one makes the model forget task 1?</summary>
+
+Train a separate adapter from the same base and load the one each request needs: task 1 is untouched. Or, if one model must do both, train one adapter on a balanced mix of both tasks. Continuing to train the same adapter on task 2 data only is the one that forgets: it overwrites $A$ and $B$ with nothing in the loss protecting task 1.
 
 </details>
 
