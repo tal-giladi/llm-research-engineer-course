@@ -16,7 +16,7 @@ LoRA attacks exactly this: **freeze the pretrained weights** (no gradient, no op
 
 ## 2. Mathematics: the low-rank update
 
-Take one linear layer with frozen weight $W \in \mathbb{R}^{\text{out} \times \text{in}}$. Full fine-tuning would learn an update $\Delta W$ of the same shape and use $W + \Delta W$. LoRA instead *factorizes* that update as a product of two thin matrices:
+Take one linear layer $\mathbf{y} = W\mathbf{x} + \mathbf{b}$ with weight $W \in \mathbb{R}^{\text{out} \times \text{in}}$ and bias $\mathbf{b} \in \mathbb{R}^{\text{out}}$, both pretrained and now frozen. Full fine-tuning would learn an update $\Delta W$ of the same shape and use $W + \Delta W$. LoRA instead *factorizes* that update as a product of two thin matrices:
 
 $$
 \Delta W = \frac{\alpha}{r} \, B A, \qquad A \in \mathbb{R}^{r \times \text{in}}, \quad B \in \mathbb{R}^{\text{out} \times r},
@@ -25,10 +25,12 @@ $$
 where the **rank** $r$ is small ($r \ll \min(\text{in}, \text{out})$, e.g. $r = 8$). The forward pass becomes
 
 $$
-\mathbf{y} = W\mathbf{x} + \frac{\alpha}{r} B (A \mathbf{x}).
+\mathbf{y} = W\mathbf{x} + \mathbf{b} + \frac{\alpha}{r} B (A \mathbf{x}).
 $$
 
-Every symbol: $W$ the frozen pretrained weight (out×in); $A$ maps the input down to an $r$-dimensional bottleneck (r×in); $B$ maps that bottleneck up to the output (out×r); $r$ the rank (bottleneck width); $\alpha$ a scaling constant. Only $A$ and $B$ are trainable. The product $BA$ has shape out×in — the same as $\Delta W$ — but it is **rank-$r$**, because it is squeezed through the $r$-wide bottleneck.
+Every symbol: $W$ the frozen pretrained weight (out×in); $\mathbf{b}$ the frozen pretrained bias (a vector of length out); $A$ maps the input down to an $r$-dimensional bottleneck (r×in); $B$ maps that bottleneck up to the output (out×r); $r$ the rank (bottleneck width); $\alpha$ a scaling constant. Only $A$ and $B$ are trainable. The product $BA$ has shape out×in — the same as $\Delta W$ — but it is **rank-$r$**, because it is squeezed through the $r$-wide bottleneck.
+
+**LoRA does not change the bias.** $\mathbf{b}$ is frozen together with $W$: it is still added in the forward pass, but it gets no gradient and keeps its pretrained value. Don't confuse it with $B$, which is LoRA's trainable matrix. If the layer has no bias, the $\mathbf{b}$ term simply drops out.
 
 Note the compute order in $B(A\mathbf{x})$: apply $A$ first (an $r\times\text{in}$ times a vector → an $r$-vector), then $B$. We never materialize the out×in matrix $BA$ during training — that would defeat the purpose.
 
@@ -38,7 +40,7 @@ Note the compute order in $B(A\mathbf{x})$: apply $A$ first (an $r\times\text{in
 
 Two design choices make LoRA train stably:
 
-- **$B$ is initialised to zero, $A$ to small random noise.** Then at step 0, $\Delta W = BA = 0$, so the wrapped layer outputs *exactly* $W\mathbf{x}$ — identical to the pretrained model. Training therefore starts from the pretrained model, not a randomly perturbed one, and the adapter learns a *correction* from there.
+- **$B$ is initialised to zero, $A$ to small random noise.** Then at step 0, $\Delta W = BA = 0$, so the wrapped layer outputs *exactly* $W\mathbf{x} + \mathbf{b}$ — identical to the pretrained model. Training therefore starts from the pretrained model, not a randomly perturbed one, and the adapter learns a *correction* from there.
 - **The $\alpha/r$ factor** decouples the effective update size from the rank. If you change $r$, the raw magnitude of $BA$ changes with it; dividing by $r$ (and multiplying by a fixed $\alpha$) keeps the effective scale roughly constant, so you can retune $r$ without re-tuning the learning rate. In practice people set $\alpha$ to a small multiple of $r$ (e.g. $\alpha = 16, r = 8$).
 
 ## 3. Numerical example (worked by hand, verified in Python)
