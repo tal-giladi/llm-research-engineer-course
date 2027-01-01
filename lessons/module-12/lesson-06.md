@@ -60,6 +60,15 @@ $I_{t,s}$ is a ranking score, not a probability. Only its order matters for sele
 
 The additional heads are a separate small scorer that runs before the main attention: each of the 64 has its own query and weight, all 64 share one key per past token, and their summed score picks the 2048 tokens that all 128 regular heads then look at.
 
+The indexer looks at every past token, but only to give it a rough score. The main attention looks at only the 2048 selected tokens, but does the full attention computation on them. Four things differ (sizes are DeepSeek-V3.2's, see 6.1):
+
+| | Lightning indexer | Main attention |
+|---|---|---|
+| **Size of Q and K** | 64 queries and 1 shared key, 128 numbers each | 128 queries and 1 shared key, 576 numbers each |
+| **From $q \cdot k$ to a weight** | ReLU: each token is scored on its own | softmax: the selected tokens compete, and their weights sum to 1 |
+| **Values (V)** | none: the result is only a score | yes: the weighted sum of values carries the tokens' content into the output |
+| **Combining the heads** | added into one score per token, using the weights $w^I_{t,j}$ | each head keeps its own result; an output matrix then combines them |
+
 ### 2.3 Top-k selection and the sparse output
 
 Let $\mathcal{S}_t = \{\,s \le t : I_{t,s} \in \text{Top-}k(I_{t,:})\,\}$, the $k$ highest-scoring past positions ($\mathcal{S}_t$ is all of $\{1..t\}$ while $t \le k$). The main attention then runs only over that set (eq. 2):
