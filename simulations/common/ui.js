@@ -57,12 +57,19 @@ export const fmt = {
 };
 
 // ---------- state from the URL (?tp=8&pp=4) so lessons can link to a scenario ----------
+// docsify lowercases links in lessons, so names match in any case.
+export function urlParams(defaults) {
+  const names = new Map(Object.keys(defaults).map((k) => [k.toLowerCase(), k]));
+  const found = new Map();
+  let q;
+  try { q = new URLSearchParams(location.search); } catch { return found; }
+  for (const [k, v] of q) { const name = names.get(k.toLowerCase()); if (name) found.set(name, v); }
+  return found;
+}
+
 export function readParams(defaults) {
   const out = { ...defaults };
-  let q;
-  try { q = new URLSearchParams(location.search); } catch { return out; }
-  for (const [k, v] of q) {
-    if (!(k in defaults)) continue;
+  for (const [k, v] of urlParams(defaults)) {
     const d = defaults[k];
     out[k] = typeof d === 'number' ? Number(v) : typeof d === 'boolean' ? (v === '1' || v === 'true') : v;
   }

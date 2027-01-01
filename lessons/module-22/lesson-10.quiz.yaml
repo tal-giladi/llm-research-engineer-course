@@ -1,0 +1,51 @@
+- id: q1
+  question: >-
+    PPO uses a policy, a reference, a reward model and a value model, all 8B. Which change saves the
+    most GPU memory?
+  options:
+    - Storing the frozen reward model in 4 bits.
+    - Removing the frozen reference model.
+    - Replacing the value model with a value head on the policy.
+    - Storing both frozen models in 8 bits.
+  correct: 2
+  explanation: >-
+    The value model is trained, so it costs about 18 bytes per parameter with gradients and AdamW
+    state. Each frozen model costs only 2 in BF16.
+- id: q2
+  question: >-
+    You run DPO with LoRA adapters. How much extra memory do the reference model's weights need?
+  options:
+    - None, because the base with adapters switched off is the reference.
+    - One full BF16 copy of the policy, as in DPO without LoRA.
+    - Two copies, one for the chosen and one for the rejected answer.
+    - One copy plus its own gradients and optimizer state.
+  correct: 0
+  explanation: >-
+    LoRA never changes the base weights, so disabling the adapters gives back exactly the model that
+    training started from.
+- id: q3
+  question: >-
+    A PPO run is a few GB over the limit. Why does offloading idle models to CPU RAM cut the peak by
+    about half?
+  options:
+    - Offloading also compresses the optimizer state to 8 bits.
+    - CPU RAM holds the activations during the backward pass.
+    - The KV cache is no longer needed when models are offloaded.
+    - The policy and value model are updated in different phases.
+  correct: 3
+  explanation: >-
+    The GPU only has to fit the largest phase. Each update needs one trained model with its optimizer
+    state, and the other one can wait in CPU RAM at the cost of transfer time.
+- id: q4
+  question: >-
+    A GRPO run fits with 512-token answers and runs out of memory with 4,096-token answers. The error
+    appears before the first update. What do you change first?
+  options:
+    - Switch the optimizer state from FP32 to BF16.
+    - Generate fewer answers at once on each GPU.
+    - Turn on full activation recompute for the policy.
+    - Lower the number of pairs in each micro-batch.
+  correct: 1
+  explanation: >-
+    Before the first update the loop is generating, and the KV cache grows with answers × tokens.
+    Recompute and micro-batch size only affect the update phase.

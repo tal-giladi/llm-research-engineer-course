@@ -36,6 +36,7 @@ button.ghost { background: #fff; color: var(--acc); }
 .msgs .msg { padding: 5px 8px; border-radius: 5px; margin: 4px 0; font-size: .88em; }
 .msg.err { background: #fde8e6; color: var(--err); } .msg.warn { background: #fff6dd; color: var(--warn); }
 .tablewrap { overflow-x: auto; }
+.note code { overflow-wrap: anywhere; }
 table { border-collapse: collapse; width: 100%; font-size: .85em; font-variant-numeric: tabular-nums; }
 th, td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
 th { background: #edf3fb; }

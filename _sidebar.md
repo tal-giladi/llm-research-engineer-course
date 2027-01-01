@@ -126,6 +126,7 @@
   - [22.7 · Practice: overlap](lessons/module-22/lesson-07.md)
   - [22.8 · Practice: failures and checkpointing](lessons/module-22/lesson-08.md)
   - [22.9 · Practice: the cluster planner](lessons/module-22/lesson-09.md)
+  - [22.10 · Practice: post-training memory](lessons/module-22/lesson-10.md)
 
 - **Reference**
   - [Paper curriculum](papers/index.md)

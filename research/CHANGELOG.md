@@ -4,6 +4,11 @@ How the course evolves. Changes happen at most once a week, only when a developm
 bar in [the weekly review protocol](research/PROTOCOL-weekly.md). New material extends the
 existing lessons; it never replaces them. "No curriculum changes this week" is a normal entry.
 
+## 2027-01-01 (Tal's request, outside the weekly cycle)
+
+- **Added** [22.10 · Practice: post-training memory](lessons/module-22/lesson-10.md) with a new simulation: which models SFT, reward-model training, DPO, GRPO and PPO keep on the GPU, phase by phase, with LoRA/QLoRA, FSDP, offloading and a separate generation engine. The cluster planner (22.9) covers only pretraining and inference.
+- **Fixed** the scenario links in every module 22 drill: docsify lowercases them, so settings such as the GPU and the global batch were ignored.
+
 ## 2026-12-16 (Tal's request, outside the weekly cycle)
 
 - **Added** module 21, [Final evaluation: the benchmarks that still matter](lessons/module-21/lesson-01.md): six lessons and a module quiz on what current launches report (Terminal-Bench, DeepSWE, AutomationBench, HLE-Diamond, GPQA and others), how to run public benchmarks on your own model, AI-judge error rates, state-graded agent tasks, and a release scorecard. With `llmre/evaluation/lm_eval_adapter.py`, `scorecard.py`, `office_task.py`, four scripts and `tests/test_benchmarks.py`. `capstone.py` gained `--save`.

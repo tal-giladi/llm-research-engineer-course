@@ -141,4 +141,4 @@ Everything on the left panel. To start, pick the GPU count and batch from the to
 
 ## Next
 
-You have practiced every axis from module 9 at production scale. Back to the [course outline](../../curriculum/course-outline.md), or revisit [09.3](../module-09/lesson-03.md) with the simulations open beside it.
+The planner trains one model. SFT, DPO, PPO and GRPO keep different sets of models in memory: [22.10 · Practice: post-training memory](lesson-10.md).

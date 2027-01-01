@@ -101,13 +101,16 @@ export function presetAware(state, key, rebuild) {
 }
 
 // Defaults, then presets named in the URL, then any other URL values on top.
-import { readParams } from './ui.js';
+import { readParams, urlParams } from './ui.js';
+const anyCase = (table, key) => Object.keys(table).find((k) => k.toLowerCase() === String(key).toLowerCase()) || key;
 export function initState(defaults) {
   const s = { ...defaults };
   const url = readParams(defaults);
+  if ('model' in defaults) url.model = anyCase(MODELS, url.model);
+  if ('gpu' in defaults) url.gpu = anyCase(GPUS, url.gpu);
   if ('model' in defaults) applyModelPreset(s, url.model);
   if ('gpu' in defaults) applyGpuPreset(s, url.gpu);
-  let q; try { q = new URLSearchParams(location.search); } catch { q = new URLSearchParams(); }
+  const q = urlParams(defaults);
   for (const k of Object.keys(defaults)) if (q.has(k) && k !== 'model' && k !== 'gpu') s[k] = url[k];
   if (q.has('model')) s.model = url.model;
   if (q.has('gpu')) s.gpu = url.gpu;
