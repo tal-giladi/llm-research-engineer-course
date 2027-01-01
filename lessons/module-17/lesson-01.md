@@ -137,7 +137,7 @@ The catch STaR solves: we have questions with known **final answers** (e.g. GSM8
 
 Given a dataset of (question, correct-answer) pairs and a base model:
 
-1. **Generate.** For each question, prompt the model (few-shot CoT) to produce a reasoning chain and a final answer.
+1. **Generate.** For each question, prompt the model (few-shot CoT) to produce a reasoning chain and a final answer. At the start the model may not write a chain of thought on its own, so the worked examples in the prompt trigger it; after fine-tuning, the habit is in the weights and the prompt matters much less.
 2. **Filter by correctness.** Keep the chain only if its extracted answer matches the known correct answer. A right answer is a *cheap proxy* that the reasoning was probably sound — no human had to label the steps.
 3. **Fine-tune.** Supervised fine-tune the model on the kept (question, chain, answer) triples. It learns to imitate its own successful reasoning.
 4. **Repeat.** The fine-tuned model generates better chains next round, solving problems it previously missed. Iterate.
