@@ -126,24 +126,6 @@
     "explanation": "The allocator hands a sequence a new physical block only when its last block is full, so at most the unused tail of the final block is wasted. With block size 16, a 37-token sequence holds 3 blocks (48 slots) and wastes 11. A contiguous allocator that reserves the maximum length (for example 2048) would waste 2011 slots on the same sequence, and less waste means a bigger batch fits."
   },
   {
-    "id": "08.6-008",
-    "chapter": "08.6",
-    "chapter_name": "Inference serving: KV cache, prefill vs decode, batching and paging",
-    "module": "8",
-    "module_name": "GPU performance & memory",
-    "source": "lessons/module-08/lesson-06.md",
-    "section": "Debugging exercise",
-    "question": "A cached generation function embeds new tokens with pos = torch.arange(T_new) on every call, using learned absolute position embeddings. Its first generated token matches the plain loop, then outputs drift. Why?",
-    "options": [
-      "The causal mask is applied to the cached keys twice, which zeros attention for every decode step",
-      "The cache is never truncated, so later decode steps attend to the prompt tokens a second time",
-      "The prompt was embedded with the wrong dtype, which only becomes visible after the first token",
-      "Positions restart at 0; prefill starts from an empty cache, but decode needs position T_cache"
-    ],
-    "answer_index": 3,
-    "explanation": "During prefill the cache is empty, so arange(T_new) happens to give the correct positions and the first token, which comes from the prefill logits, is right. Every decode step then embeds its token at position 0 instead of at the cache length T_cache, so its query, key and value come from the wrong input. The fix is pos = torch.arange(cache.length, cache.length + T_new); a test comparing prefill-then-decode logits with the full forward catches it, while a prefill-only test would not."
-  },
-  {
     "id": "08.6-009",
     "chapter": "08.6",
     "chapter_name": "Inference serving: KV cache, prefill vs decode, batching and paging",
@@ -162,24 +144,6 @@
     "explanation": "Goodput, the metric used by DistServe, counts only requests served within their latency targets for both time to first token and time per output token. Throughput (tokens/s across all requests) can be high while many requests miss those targets, so a scheduler that maximizes throughput may still have poor goodput. TTFT is a separate metric, mostly prefill plus queueing time."
   },
   {
-    "id": "08.6-010",
-    "chapter": "08.6",
-    "chapter_name": "Inference serving: KV cache, prefill vs decode, batching and paging",
-    "module": "8",
-    "module_name": "GPU performance & memory",
-    "source": "lessons/module-08/lesson-06.md",
-    "section": "5.1 The cache and the chunked attention",
-    "question": "For a GPT with learned absolute position embeddings, why does a KV-cached forward refuse to run past block_size instead of cropping the context like the plain generation loop?",
-    "options": [
-      "Cropping would overflow the int64 position tensor once the context grows past block_size",
-      "Cropping shifts every token's position, so every cached key is wrong and must be recomputed",
-      "Cropping would force the cache into fp32, doubling its memory and overflowing the GPU",
-      "Cropping breaks the causal mask, since the mask is precomputed once for block_size tokens"
-    ],
-    "answer_index": 1,
-    "explanation": "When the plain loop crops to the last block_size tokens, every remaining token moves one position earlier. With learned absolute positions, each cached key and value was computed with the old position, so all of them become wrong and the whole cache would have to be rebuilt, which removes the benefit. RoPE models with sliding-window attention can evict old entries instead, because a key's rotation depends only on its own position."
-  },
-  {
     "id": "08.6-011",
     "chapter": "08.6",
     "chapter_name": "Inference serving: KV cache, prefill vs decode, batching and paging",
@@ -196,5 +160,41 @@
     ],
     "answer_index": 1,
     "explanation": "Training is compute-bound and runs near 40% MFU, about 0.34 ms per token for a 7B model on an A100, while decode at batch 64 and context 1024 runs at about 12% of peak, about 0.37 ms per token. On top of that, the trainer cannot start until the longest completion in the batch finishes, and reasoning lengths are long-tailed, so many slots sit idle. RollPacker measured the rollout stage at about 70% of each step, which is why RL stacks use a dedicated serving engine."
+  },
+  {
+    "id": "08.6-012",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, prefill vs decode, batching and paging",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "Debugging exercise",
+    "question": "A cached generation function for a RoPE model computes its angles from torch.arange(T_new) on every call. The first generated token is right, then the outputs drift. Why?",
+    "options": [
+      "Decode steps rotate by position 0, but they need the cache length as offset",
+      "Decode steps rotate the values too, which changes the content in the cache",
+      "Decode steps rotate the cached keys again, so their angles keep on growing",
+      "Decode steps skip the causal mask, so each token attends to future tokens"
+    ],
+    "answer_index": 0,
+    "explanation": "During prefill the cache is empty, so starting at 0 is right. Each decode step must start at the cache length, or the new token appears to sit at the start of the text and its distances are all wrong."
+  },
+  {
+    "id": "08.6-013",
+    "chapter": "08.6",
+    "chapter_name": "Inference serving: KV cache, prefill vs decode, batching and paging",
+    "module": "8",
+    "module_name": "GPU performance & memory",
+    "source": "lessons/module-08/lesson-06.md",
+    "section": "5.1 The cache and the chunked attention",
+    "question": "In a RoPE model with a KV cache, why do the cached keys not need to be rotated again when a new token arrives?",
+    "options": [
+      "A key is rotated only in the first layer, and the other layers reuse it",
+      "A key is rotated by its own position, and that position does not change",
+      "A key is rotated by the distance to the query, which is always the same",
+      "A key is stored without rotation, and only the query is rotated later"
+    ],
+    "answer_index": 1,
+    "explanation": "Each key gets the angle of its own position once. The relative distance then appears by itself in the dot product with the rotated query of the new token."
   }
 ]

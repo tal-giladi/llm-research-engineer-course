@@ -36,60 +36,6 @@
     "explanation": "Because rotation is defined at any position, a RoPE model trained at 4K context can be stretched to 32K+ with light adaptation (e.g. rescaling the frequencies). A learned position table cannot do this, since it has no rows past its trained length. RoPE does nothing about masks, KV caches or head counts."
   },
   {
-    "id": "12.1-003",
-    "chapter": "12.1",
-    "chapter_name": "RoPE",
-    "module": "12",
-    "module_name": "Modern architectures",
-    "source": "lessons/module-12/lesson-01.md",
-    "section": "1. Intuition: why the GPT-2 scheme runs out of room",
-    "question": "In a GPT-2 style model, how is a token's input vector formed with respect to position?",
-    "options": [
-      "Token embedding multiplied elementwise by a fixed sinusoid of the position index, with no learned table at all",
-      "Token embedding rotated by a position-dependent angle in each pair of channels before the first block",
-      "Token embedding plus a learned positional embedding looked up from a table wpe of shape (block_size, C)",
-      "Token embedding concatenated with a one-hot position index, doubling the residual width to 2C"
-    ],
-    "answer_index": 2,
-    "explanation": "GPT-2 sums two learned vectors: the token embedding (which word) and a positional embedding read from the wpe table of shape (block_size, C) (which slot). Row 0 is position 0, row 1 is position 1, and so on. Rotation by position is what RoPE does instead, at attention time."
-  },
-  {
-    "id": "12.1-004",
-    "chapter": "12.1",
-    "chapter_name": "RoPE",
-    "module": "12",
-    "module_name": "Modern architectures",
-    "source": "lessons/module-12/lesson-01.md",
-    "section": "1. Intuition: why the GPT-2 scheme runs out of room",
-    "question": "A GPT-2 style model with a learned position table was trained with block_size = 1024. What happens at position 1024?",
-    "options": [
-      "It reuses row 0, wrapping around like a ring buffer so positions repeat",
-      "There is no row for it, so the model cannot represent that position at all",
-      "It interpolates between rows 1022 and 1023, extrapolating the learned trend",
-      "It falls back to a sinusoidal encoding automatically for positions past the table"
-    ],
-    "answer_index": 1,
-    "explanation": "The learned table has exactly block_size rows, indexed 0 to 1023. Position 1024 has never been seen and has no vector, so the model simply cannot represent a context longer than it was trained on. There is no built-in wraparound, interpolation or fallback."
-  },
-  {
-    "id": "12.1-005",
-    "chapter": "12.1",
-    "chapter_name": "RoPE",
-    "module": "12",
-    "module_name": "Modern architectures",
-    "source": "lessons/module-12/lesson-01.md",
-    "section": "1. Intuition: why the GPT-2 scheme runs out of room",
-    "question": "Why is an absolute learned position embedding said to not encode relative position?",
-    "options": [
-      "Because the table is too small to hold relative offsets, so it can only keep one vector per absolute position index",
-      "Nothing makes a gap of 5 look alike at (10, 15) and (300, 305), so each relationship is relearned at every location",
-      "Because absolute embeddings are added to the values V rather than to the queries and keys that form scores",
-      "Because absolute embeddings are frozen after initialization, so they cannot adapt to relative structure"
-    ],
-    "answer_index": 1,
-    "explanation": "The model learns fixed vectors for 'position 5' and 'position 200', but linguistically what matters is usually the gap between tokens. In the absolute scheme nothing makes '5 apart' look identical regardless of where it occurs, so the model must relearn every relationship at every absolute location. The table is learned (not frozen) and is added to the input, not specifically to V."
-  },
-  {
     "id": "12.1-006",
     "chapter": "12.1",
     "chapter_name": "RoPE",
@@ -880,5 +826,59 @@
     ],
     "answer_index": 0,
     "explanation": "Because RoPE only rotates, the magnitude of q and k is unchanged and only the relative-angle information is injected. The logits keep their scale, so softmax is not destabilized. The 1/sqrt(d_k) scaling is still used, and the cache size is unaffected."
+  },
+  {
+    "id": "12.1-050",
+    "chapter": "12.1",
+    "chapter_name": "RoPE",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-01.md",
+    "section": "1. Intuition: why the GPT-2 scheme runs out of room",
+    "question": "In a RoPE model, what is done about position before the first transformer layer?",
+    "options": [
+      "A rotation, since the token embeddings are turned by position",
+      "An addition, since each position has its own learned vector",
+      "A sorting step, since the tokens are reordered by position",
+      "Nothing, since only the token embeddings enter the first layer"
+    ],
+    "answer_index": 3,
+    "explanation": "RoPE works at attention time. The token embeddings enter the first layer unchanged, and each layer rotates its own queries and keys."
+  },
+  {
+    "id": "12.1-051",
+    "chapter": "12.1",
+    "chapter_name": "RoPE",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-01.md",
+    "section": "1. Intuition: why the GPT-2 scheme runs out of room",
+    "question": "In a model with 61 layers and RoPE, which layers rotate their queries and keys?",
+    "options": [
+      "All 61 layers, each one on its own queries and keys",
+      "Only layer 1, and later layers inherit its rotation",
+      "Only layer 61, just before the output is computed",
+      "Every fourth layer, to keep the added cost small"
+    ],
+    "answer_index": 0,
+    "explanation": "Every layer projects new queries and keys from its input, so every layer needs the rotation. The cost is tiny compared with computing the scores."
+  },
+  {
+    "id": "12.1-052",
+    "chapter": "12.1",
+    "chapter_name": "RoPE",
+    "module": "12",
+    "module_name": "Modern architectures",
+    "source": "lessons/module-12/lesson-01.md",
+    "section": "1. Intuition: why the GPT-2 scheme runs out of room",
+    "question": "Why does a relation such as \"the adjective three words back\" only need to be learned once in a RoPE model?",
+    "options": [
+      "A gap of three is stored as its own row in a learned table",
+      "A gap of three gives the same relative rotation everywhere",
+      "A gap of three is always handled by the same attention head",
+      "A gap of three is short enough for the mask to highlight it"
+    ],
+    "answer_index": 1,
+    "explanation": "The score depends on the offset m - n. Three tokens back looks the same at positions (10, 13) and at (300, 303), so what is learned at one place works at the other."
   }
 ]

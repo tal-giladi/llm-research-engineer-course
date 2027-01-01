@@ -299,8 +299,9 @@ branching factor, lower is better. See [Module 1](lessons/module-01/lesson-04.md
 **Pipeline parallelism** — splitting the model's layers across devices in stages and streaming
 micro-batches through them to keep every stage busy. See [Module 9](lessons/module-09/lesson-03.md).
 
-**Positional encoding** — information about token order added to embeddings, since attention itself
-is permutation-invariant; can be learned, sinusoidal, or rotary. See [Module 5](lessons/module-05/lesson-01.md).
+**Positional encoding** — information about token order, needed because attention itself is
+permutation-invariant. Modern LLMs use RoPE inside every attention layer; the learned (GPT-2) and
+sinusoidal vectors added once at the input are no longer used. See [Module 5](lessons/module-05/lesson-01.md).
 
 **PPO (Proximal Policy Optimization)** — a policy-gradient RL algorithm that clips the
 policy-ratio update to stay near the old policy; the classic RLHF optimizer. See [Module 15](lessons/module-15/lesson-02.md).

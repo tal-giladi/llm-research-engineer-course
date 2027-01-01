@@ -91,6 +91,8 @@ That is fatal for language, where order is meaning. So we must *inject* position
 
 ## 6. Learned absolute positional embeddings `wpe`
 
+<div class="callout warn"><p><strong>Outdated: modern LLMs no longer use this.</strong> The <code>wpe</code> table is GPT-2's method. We build it because it is the simplest way to see the problem. Current models (Llama, Qwen, Mistral, DeepSeek) have no position table: only the token embedding enters the first block, and RoPE rotates Q and K inside the attention of every layer (<a href="#/lessons/module-12/lesson-01">12.1</a>).</p></div>
+
 GPT-2's answer is beautifully simple: keep a **second** learned table, indexed by *position* instead of by token id.
 
 $$
@@ -293,27 +295,27 @@ Because a linear layer treats its input as magnitudes, and token ids are arbitra
 
 </details>
 
-<details><summary>What are the shapes of <code>wte.weight</code>, <code>wpe.weight</code>, and the output <code>h</code>, for a batch of shape <code>(B, T)</code>?</summary>
+<details><summary>What are the shapes of <code>wte.weight</code> and of the token lookup's output, for a batch of shape <code>(B, T)</code>?</summary>
 
-`wte.weight` is $(V, C) = ($`vocab_size`$,$ `n_embd`$)$. `wpe.weight` is $(T_{\max}, C) = ($`block_size`$,$ `n_embd`$)$. The token lookup gives $(B, T, C)$, the position lookup gives $(T, C)$, and after the broadcast add, $h$ is $(B, T, C)$.
-
-</details>
-
-<details><summary>Why do we add the positional embedding at all — what breaks without it?</summary>
-
-Attention is permutation-invariant: without position information it treats the sequence as an unordered set, so `"dog bites man"` and `"man bites dog"` would be indistinguishable. Adding `wpe[t]` gives each position a distinct signature, so the same token at different positions yields different vectors and the model can use word order.
+`wte.weight` is $(V, C) = ($`vocab_size`$,$ `n_embd`$)$. The lookup replaces each id by its row, so the output is $(B, T, C)$.
 
 </details>
 
-<details><summary>In the toy example, the token at position 0 was id 2 with row <code>[-0.70, 0.80, 0.90]</code>. Why is its value in <code>h</code> <code>[-0.69, 0.82, 0.93]</code> and not the row itself?</summary>
+<details><summary>Why does a transformer need position information at all — what breaks without it?</summary>
 
-Because we add the positional embedding for position 0, $[0.01, 0.02, 0.03]$: $[-0.70, 0.80, 0.90] + [0.01, 0.02, 0.03] = [-0.69, 0.82, 0.93]$. The value in $h$ is always token embedding plus position embedding.
+Attention is permutation-invariant: without position information it treats the sequence as an unordered set, so `"dog bites man"` and `"man bites dog"` would be indistinguishable. Modern models supply the order with RoPE, which makes each attention score depend on how far apart the two tokens are.
 
 </details>
 
-<details><summary>GPT-2 uses learned absolute positions. Name one concrete limitation this imposes at inference time.</summary>
+<details><summary>In a modern LLM, what enters the first block, and where does word order come in?</summary>
 
-The usable context is capped at the length it was trained on. `wpe` has no row past `block_size`, and even if you add rows they are untrained random vectors, because a row only learns when training sequences reach that position. Extending the context means substantial retraining at the new length, whereas a RoPE model can be extended by rescaling its formula plus a short fine-tune (Module 12).
+Only the token embeddings enter the first block. There is no position step before it. Word order comes in inside the attention of every layer, where RoPE rotates Q and K by an angle that depends on the token's position.
+
+</details>
+
+<details><summary>A RoPE model was trained on 8K contexts. What does it take to run it at 128K?</summary>
+
+Rescaling the rotation formula (position interpolation, YaRN) so that long positions map onto angles the model already saw, plus a short fine-tune. Without any adjustment the model degrades, because it meets angles it never saw in training.
 
 </details>
 

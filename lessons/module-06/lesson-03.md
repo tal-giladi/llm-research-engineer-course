@@ -36,7 +36,7 @@ Five points, each load-bearing:
 
 - **`@torch.no_grad()`** — generation is inference; we never call `.backward()`, so we tell PyTorch not to build the autograd graph. That halves the memory and speeds every forward up.
 - **Last position only.** `forward` returns logits for *every* position, but only the last one predicts the token that comes *next*. We slice `logits[:, -1, :]` — shape $(B, T, V) \to (B, V)$ — and discard the rest.
-- **Crop to `block_size`.** The model has only `block_size` position embeddings; feed it a longer context and `wpe` has no row for the extra positions (and the assert in `forward` fires). So once the running sequence passes `block_size`, we keep only its last `block_size` tokens. The model never sees more context than it was built for.
+- **Crop to `block_size`.** The model has only `block_size` position embeddings; feed it a longer context and `wpe` has no row for the extra positions (and the assert in `forward` fires). So once the running sequence passes `block_size`, we keep only its last `block_size` tokens. The model never sees more context than it was built for. **Modern models have no `wpe`, so they have no table to run out of; their limit is the context length they were trained for.**
 - **Sample, don't just pick.** `torch.multinomial(probs, 1)` draws one token *in proportion to* its probability (Module 1.1) — this is what makes generation varied rather than a single fixed continuation.
 - **`torch.cat`** grows the sequence by one column each step; after `max_new_tokens` iterations the output is $(B,\ T_0 + \text{max\_new\_tokens})$.
 
@@ -210,7 +210,7 @@ Only the last position's logits predict the token that comes *next* — the one 
 
 <details><summary>The running sequence has grown to 1500 tokens but <code>block_size = 1024</code>. What context does the model actually see on the next step?</summary>
 
-The last 1024 tokens: `idx[:, -1024:]`. Earlier tokens are cropped away because the model has only 1024 position embeddings. So the model "forgets" anything more than `block_size` tokens back.
+The last 1024 tokens: `idx[:, -1024:]`. Earlier tokens are cropped away because this GPT-2 style model has only 1024 position embeddings. So the model "forgets" anything more than `block_size` tokens back.
 
 </details>
 

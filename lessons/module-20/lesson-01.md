@@ -46,7 +46,7 @@ Turn raw text into a bounded vocabulary of subword ids, starting from the 256 ra
 
 ### (2) Build a GPT
 
-A decoder-only transformer: token + positional embeddings, a stack of pre-norm blocks (causal multi-head attention + MLP), a final norm, and a tied `lm_head`. The `GPTConfig` dataclass fixes every tensor shape.
+A decoder-only transformer: token + positional embeddings (**GPT-2 style; modern models drop the positional table and use RoPE in every layer**), a stack of pre-norm blocks (causal multi-head attention + MLP), a final norm, and a tied `lm_head`. The `GPTConfig` dataclass fixes every tensor shape.
 
 - **Entry point:** `llmre.model.gpt.GPT`, `llmre.model.config.GPTConfig`. `forward(idx, targets)` returns `(logits, loss)`; `generate(...)` samples.
 - **Look at:** weight tying (`transformer.wte.weight is lm_head.weight`) and the scaled residual init `0.02 / sqrt(2 * n_layer)`. See [06.1 · Assembling GPT-2](lessons/module-06/lesson-01.md).

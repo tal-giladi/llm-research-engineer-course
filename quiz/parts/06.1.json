@@ -7,15 +7,15 @@
     "module_name": "GPT-2 from scratch",
     "source": "lessons/module-06/lesson-01.md",
     "section": "Prerequisites / You will learn / Why this matters",
-    "question": "In a from-scratch GPT-2, which four named components does the full model consist of, besides the dropout after the embeddings?",
+    "question": "From token ids to logits, which components does a GPT-style language model consist of?",
     "options": [
-      "The embedding tables wte and wpe, n_layer blocks, a final LayerNorm ln_f, and lm_head",
+      "A token embedding, a stack of identical blocks, a final norm, and an lm_head",
       "A tokenizer, an encoder stack over the prompt, a decoder stack, and a softmax output layer",
-      "The embedding table wte, a single wide attention layer, an MLP, and a learned softmax head",
-      "The embedding tables wte and wpe, a convolutional stem, a pooling layer, and lm_head"
+      "A token embedding, a single wide attention layer, an MLP, and a learned softmax head",
+      "A token embedding, a convolutional stem, a pooling layer, and an output head"
     ],
     "answer_index": 0,
-    "explanation": "GPT-2 is the token and position embeddings (wte, wpe), n_layer identical pre-norm blocks, a final LayerNorm ln_f, and a linear head lm_head that maps to vocabulary logits. There is no encoder/decoder split and no convolution; softmax is applied inside the loss or the sampler, not as a learned layer."
+    "explanation": "The token embedding turns ids into vectors, n_layer identical blocks process them, a final norm rescales them, and lm_head maps them to vocabulary logits. There is no encoder/decoder split and no convolution; softmax is applied inside the loss or the sampler, not as a learned layer."
   },
   {
     "id": "06.1-002",
@@ -88,24 +88,6 @@
     ],
     "answer_index": 1,
     "explanation": "In a pre-norm block each sub-layer reads a normalized copy of the stream and its output is added back: normalize, attend, add back; normalize, MLP, add back. Placing the LayerNorm after the addition is the post-norm design of the original Transformer, not GPT-2's pre-norm block."
-  },
-  {
-    "id": "06.1-006",
-    "chapter": "06.1",
-    "chapter_name": "Assembling GPT-2",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-01.md",
-    "section": "1. Intuition: a GPT is four things in a row",
-    "question": "In the GPT-2 front end, how are the token embedding and position embedding combined before entering the block stack?",
-    "options": [
-      "They are added element-wise and then passed through dropout",
-      "They are concatenated along the channel axis to width 2C",
-      "They are multiplied element-wise and then layer-normalized",
-      "Only the token embedding is used; positions are added inside attention"
-    ],
-    "answer_index": 0,
-    "explanation": "x = wte(idx) + wpe(positions), followed by dropout, is the input to the stack. Concatenation would change the width to 2C and break the (B, T, C) invariant; GPT-2 uses learned absolute positions added at the input, not positions injected inside attention."
   },
   {
     "id": "06.1-007",
@@ -216,42 +198,6 @@
     "explanation": "Token ids are arbitrary indices into the vocabulary; their numeric values and differences mean nothing. A learned embedding table gives each token a vector whose geometry training can shape. GPUs handle integers fine; the issue is meaning, not storage."
   },
   {
-    "id": "06.1-013",
-    "chapter": "06.1",
-    "chapter_name": "Assembling GPT-2",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-01.md",
-    "section": "2. The front end: two embedding tables — Intuition and math",
-    "question": "In GPT-2, what are the shapes of the token-embedding table wte and the position-embedding table wpe?",
-    "options": [
-      "wte is (C, V) and wpe is (C, block_size), transposed",
-      "wte is (V, C) and wpe is (V, block_size)",
-      "wte is (block_size, C) and wpe is (V, C)",
-      "wte is (V, C) and wpe is (block_size, C)"
-    ],
-    "answer_index": 3,
-    "explanation": "Row i of wte is the C-dimensional vector for token id i, so wte has V rows. Row t of wpe is the vector for position t, and there are block_size positions. Both have width C so the two lookups can be added."
-  },
-  {
-    "id": "06.1-014",
-    "chapter": "06.1",
-    "chapter_name": "Assembling GPT-2",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-01.md",
-    "section": "2. The front end: two embedding tables — Intuition and math",
-    "question": "What does the input to GPT-2's transformer stack at batch b, position t equal?",
-    "options": [
-      "E_tok[idx[b, t]] * E_pos[t]: the token vector scaled element-wise by the position vector",
-      "E_tok[idx[b, t]] only; the position is supplied later by the causal mask",
-      "E_tok[idx[b, t]] + E_pos[t]: which token, plus which position",
-      "E_pos[idx[b, t]] + E_tok[t]: the position table indexed by token id"
-    ],
-    "answer_index": 2,
-    "explanation": "x[b, t] = wte[idx[b, t]] + wpe[t]: a per-position sum of 'what token is here' and 'where here is'. The causal mask restricts which positions attend to which, but it does not tell the model where a token sits."
-  },
-  {
     "id": "06.1-015",
     "chapter": "06.1",
     "chapter_name": "Assembling GPT-2",
@@ -259,33 +205,15 @@
     "module_name": "GPT-2 from scratch",
     "source": "lessons/module-06/lesson-01.md",
     "section": "2. The front end: two embedding tables — Intuition and math",
-    "question": "Which property of self-attention makes positional embeddings necessary?",
+    "question": "Which property of self-attention makes position information necessary?",
     "options": [
       "Attention is non-differentiable with respect to the order of its input tokens",
       "Attention is permutation-invariant: it treats its inputs as an unordered set",
       "Attention only sees the last token, so earlier positions need explicit labels",
-      "Attention has quadratic cost in T, which positional embeddings help to reduce"
+      "Attention has quadratic cost in T, which position information helps to reduce"
     ],
     "answer_index": 1,
-    "explanation": "Without position information, attention computes the same result for any reordering of tokens, so it could not tell 'the dog bit the man' from 'the man bit the dog'. Adding a position-dependent vector breaks that symmetry. Positional embeddings do not change attention's cost."
-  },
-  {
-    "id": "06.1-016",
-    "chapter": "06.1",
-    "chapter_name": "Assembling GPT-2",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-01.md",
-    "section": "2. The front end: two embedding tables — Intuition and math",
-    "question": "What kind of positional encoding does GPT-2 use?",
-    "options": [
-      "Learned absolute position embeddings: wpe is a table trained like any other weight",
-      "Fixed sinusoidal encodings computed from sine and cosine formulas, with no training",
-      "Rotary position embeddings that rotate the queries and keys by a position angle",
-      "Relative position biases added to the attention scores, one learned bias per offset"
-    ],
-    "answer_index": 0,
-    "explanation": "GPT-2's wpe is just another nn.Embedding of shape (block_size, C), learned by gradient descent. Rotary embeddings (RoPE) replace it later in the course (Module 12); sinusoidal encodings were the original Transformer's choice."
+    "explanation": "Without position information, attention computes the same result for any reordering of tokens, so it could not tell 'the dog bit the man' from 'the man bit the dog'. Modern models break that symmetry with RoPE inside each attention layer. Position information does not change attention's cost."
   },
   {
     "id": "06.1-017",
@@ -295,51 +223,15 @@
     "module_name": "GPT-2 from scratch",
     "source": "lessons/module-06/lesson-01.md",
     "section": "2. The front end: two embedding tables — Intuition and math",
-    "question": "After the embedding step in GPT-2, what does everything downstream of the embeddings see about the input tokens?",
+    "question": "After the embedding step in a GPT-style model, what does everything downstream see about the input tokens?",
     "options": [
-      "Only the summed embedding vectors; the integer ids are never seen again",
+      "Only the embedding vectors; the integer ids are never seen again",
       "Both the vectors and the raw integer ids, which attention uses as keys",
       "Only the integer ids, re-embedded at the start of every block",
-      "Only the position vectors, since the token vectors are dropped after block 1"
+      "Only the vectors of the last token, since the others are dropped"
     ],
     "answer_index": 0,
-    "explanation": "Once wte[idx] + wpe[positions] is formed, the blocks, ln_f and lm_head operate purely on those (B, T, C) vectors. The ids are not passed further; each block works on the residual stream it receives."
-  },
-  {
-    "id": "06.1-018",
-    "chapter": "06.1",
-    "chapter_name": "Assembling GPT-2",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-01.md",
-    "section": "2. The front end: two embedding tables — Tensor shapes",
-    "question": "In GPT-2's front end, what is the positions tensor fed to wpe, and what is its dtype?",
-    "options": [
-      "arange(V) = 0 .. V-1, of dtype float32, shape (V,)",
-      "The token ids idx themselves, of dtype int64, shape (B, T)",
-      "arange(block_size) always, of dtype float32, shape (block_size,)",
-      "arange(T) = 0, 1, ..., T-1, of dtype int64, shape (T,)"
-    ],
-    "answer_index": 3,
-    "explanation": "Positions are just the indices 0 to T-1 for the current sequence length, an int64 vector of length T used as lookup indices into wpe. They do not depend on the token ids, and only the first T rows of wpe are used, not all block_size."
-  },
-  {
-    "id": "06.1-019",
-    "chapter": "06.1",
-    "chapter_name": "Assembling GPT-2",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-01.md",
-    "section": "2. The front end: two embedding tables — Tensor shapes",
-    "question": "In GPT-2, tok_emb has shape (B, T, C) and pos_emb has shape (T, C). What happens when they are added?",
-    "options": [
-      "PyTorch raises a shape-mismatch error unless pos_emb is explicitly repeated B times",
-      "pos_emb broadcasts over the channel axis, giving each channel a different position",
-      "pos_emb broadcasts over the batch axis, so every sequence gets the same position vectors",
-      "The sum has shape (B, T, 2C), because the two embeddings' channels are stacked"
-    ],
-    "answer_index": 2,
-    "explanation": "Broadcasting aligns trailing dimensions: (T, C) matches the last two axes of (B, T, C) and is stretched across B. That is exactly correct, because position t means the same thing in every sequence of the batch."
+    "explanation": "Once the ids are looked up, the blocks, the final norm and lm_head operate purely on (B, T, C) vectors. The ids are not passed further; each block works on the residual stream it receives."
   },
   {
     "id": "06.1-020",
@@ -612,24 +504,6 @@
     "explanation": "Assigning a fresh tensor to lm_head.weight breaks the alias, so you end up training two separate (V, C) tables. The tell is that the parameter count grows by one table's worth (about 38.6M for GPT-2 small). The fix is to re-execute the tie line."
   },
   {
-    "id": "06.1-035",
-    "chapter": "06.1",
-    "chapter_name": "Assembling GPT-2",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-01.md",
-    "section": "5. The forward pass, end to end",
-    "question": "In the GPT-2 forward pass, what does the assertion at the top check?",
-    "options": [
-      "That the batch size B does not exceed block_size",
-      "That every token id is smaller than the embedding width C",
-      "That the sequence length T does not exceed block_size",
-      "That targets were provided whenever the model is in training mode"
-    ],
-    "answer_index": 2,
-    "explanation": "assert T <= self.cfg.block_size guards the position embedding: wpe has only block_size rows, so a longer sequence would index past the table. The vocabulary bound is V, not C, and targets are optional."
-  },
-  {
     "id": "06.1-036",
     "chapter": "06.1",
     "chapter_name": "Assembling GPT-2",
@@ -673,15 +547,15 @@
     "module_name": "GPT-2 from scratch",
     "source": "lessons/module-06/lesson-01.md",
     "section": "5. The forward pass, end to end",
-    "question": "In GPT-2's forward pass, which modules are applied, in order, from token ids to logits?",
+    "question": "In the forward pass of a GPT-style model, which modules are applied, in order, from token ids to logits?",
     "options": [
-      "wte and wpe lookups, add, dropout, each block in h, ln_f, lm_head",
-      "wte lookup, each block in h, wpe lookup, ln_f, dropout, lm_head",
-      "wte and wpe lookups, add, ln_f, each block in h, dropout, lm_head",
-      "dropout, wte lookup, each block in h, lm_head, ln_f"
+      "Token lookup, dropout, each block in turn, final norm, lm_head",
+      "Token lookup, each block in turn, dropout, lm_head, final norm",
+      "Token lookup, final norm, each block in turn, dropout, lm_head",
+      "Dropout, token lookup, each block in turn, lm_head, final norm"
     ],
     "answer_index": 0,
-    "explanation": "Embeddings are looked up and summed, dropout is applied to the sum, the blocks run in sequence, the final LayerNorm normalizes the stream, and lm_head projects to the vocabulary. Applying ln_f before the blocks or after the head would put the normalization in the wrong place."
+    "explanation": "The ids are looked up, dropout is applied to the vectors, the blocks run in sequence, the final norm normalizes the stream, and lm_head projects to the vocabulary. Applying the final norm before the blocks or after the head would put the normalization in the wrong place."
   },
   {
     "id": "06.1-039",
@@ -1116,24 +990,6 @@
     "explanation": "Each of these tensors is (B, T, V), so its size is linear in T. Attention scores are what scale with T squared; the logits do not."
   },
   {
-    "id": "06.1-063",
-    "chapter": "06.1",
-    "chapter_name": "Assembling GPT-2",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-01.md",
-    "section": "6. Under the hood — arange is on-device",
-    "question": "In GPT-2's forward pass, why must the positions be built with torch.arange(T, device=idx.device)?",
-    "options": [
-      "So the positions are float32 rather than int64, which nn.Embedding lookups require",
-      "So the positions are created on the model's device instead of the CPU default",
-      "So the positions are sorted in descending order, as the causal mask expects them",
-      "So the positions are cached on the module between calls and never recomputed"
-    ],
-    "answer_index": 1,
-    "explanation": "torch.arange defaults to the CPU. If the model and idx are on a GPU, indexing wpe with a CPU tensor fails. Passing device=idx.device creates the indices where the data already lives. The dtype is long, and positions are ascending."
-  },
-  {
     "id": "06.1-064",
     "chapter": "06.1",
     "chapter_name": "Assembling GPT-2",
@@ -1168,5 +1024,113 @@
     ],
     "answer_index": 0,
     "explanation": "Tied weights are one Parameter, so their V * C entries count once: about 38.6M for GPT-2 small, not 77M. lm_head has no bias, so there is no extra V term."
+  },
+  {
+    "id": "06.1-066",
+    "chapter": "06.1",
+    "chapter_name": "Assembling GPT-2",
+    "module": "6",
+    "module_name": "GPT-2 from scratch",
+    "source": "lessons/module-06/lesson-01.md",
+    "section": "2. The front end: two embedding tables — Intuition and math",
+    "question": "You convert a GPT-2 style model to the modern design. What happens to its position table `wpe`?",
+    "options": [
+      "It is kept, and RoPE is added to its rows before the first layer",
+      "It is copied into every layer, so each one has its own position table",
+      "It is removed, and RoPE is added inside the attention of each layer",
+      "It is merged into the token table, so each token has one row per position"
+    ],
+    "answer_index": 2,
+    "explanation": "Modern models have no position table. The front end becomes the token lookup alone, and each attention layer rotates its own queries and keys."
+  },
+  {
+    "id": "06.1-067",
+    "chapter": "06.1",
+    "chapter_name": "Assembling GPT-2",
+    "module": "6",
+    "module_name": "GPT-2 from scratch",
+    "source": "lessons/module-06/lesson-01.md",
+    "section": "2. The front end: two embedding tables — Intuition and math",
+    "question": "In a RoPE model, what is the input to the block stack for batch b and position t?",
+    "options": [
+      "The embedding of token idx[b, t], plus a learned vector for position t",
+      "The embedding of token idx[b, t], multiplied by the position number t",
+      "The embedding of token idx[b, t], joined with a one-hot vector for t",
+      "The embedding of token idx[b, t], with nothing added for position t"
+    ],
+    "answer_index": 3,
+    "explanation": "Only the token decides the vector that enters the first block. The position t is used later, as the rotation angle of the queries and keys in each layer."
+  },
+  {
+    "id": "06.1-068",
+    "chapter": "06.1",
+    "chapter_name": "Assembling GPT-2",
+    "module": "6",
+    "module_name": "GPT-2 from scratch",
+    "source": "lessons/module-06/lesson-01.md",
+    "section": "5. The forward pass, end to end",
+    "question": "In the forward pass of a RoPE model, where are the position indices 0 to T-1 used?",
+    "options": [
+      "In every attention layer, to pick the rotation angles for Q and K",
+      "In the embedding step only, to look up one vector per position",
+      "In the final norm only, to scale each position before the head",
+      "In the loss only, to shift the targets by one position to the left"
+    ],
+    "answer_index": 0,
+    "explanation": "The indices select the angles that rotate Q and K, and this happens in each layer. There is no position lookup in the embedding step."
+  },
+  {
+    "id": "06.1-069",
+    "chapter": "06.1",
+    "chapter_name": "Assembling GPT-2",
+    "module": "6",
+    "module_name": "GPT-2 from scratch",
+    "source": "lessons/module-06/lesson-01.md",
+    "section": "5. The forward pass, end to end",
+    "question": "In a RoPE model with batch size B, do sequences in the same batch need different rotation angles for position t?",
+    "options": [
+      "Yes, the angle depends on the token, so each sequence has its own",
+      "No, the angle depends on t alone, so the same angles serve the batch",
+      "Yes, the angle depends on B, so each batch size needs its own table",
+      "No, because the angles are applied after the batch has been averaged"
+    ],
+    "answer_index": 1,
+    "explanation": "The angle is the position times a fixed frequency. One set of angles per position is computed once and broadcast over the batch and the heads."
+  },
+  {
+    "id": "06.1-070",
+    "chapter": "06.1",
+    "chapter_name": "Assembling GPT-2",
+    "module": "6",
+    "module_name": "GPT-2 from scratch",
+    "source": "lessons/module-06/lesson-01.md",
+    "section": "2. The front end: two embedding tables — Intuition and math",
+    "question": "Which statement compares how GPT-2 and modern LLMs handle position correctly?",
+    "options": [
+      "GPT-2 applies it in every attention layer; modern LLMs add it once at the input",
+      "GPT-2 and modern LLMs both add it once at the input, with different vectors",
+      "GPT-2 adds it once at the input; modern LLMs apply it in every attention layer",
+      "GPT-2 has no position information; modern LLMs add it once at the input"
+    ],
+    "answer_index": 2,
+    "explanation": "The one-time addition is outdated. Modern models leave the input embeddings alone and rotate the queries and keys inside each layer."
+  },
+  {
+    "id": "06.1-071",
+    "chapter": "06.1",
+    "chapter_name": "Assembling GPT-2",
+    "module": "6",
+    "module_name": "GPT-2 from scratch",
+    "source": "lessons/module-06/lesson-01.md",
+    "section": "5. The forward pass, end to end",
+    "question": "In a RoPE model, what goes wrong if the angles are created on the CPU while the model runs on the GPU?",
+    "options": [
+      "Rotating Q and K works, but every token is treated as position zero",
+      "Rotating Q and K works, but the gradients of the layer become zero",
+      "Rotating Q and K fails, because the angles must be stored as integers",
+      "Rotating Q and K fails, because the tensors are on different devices"
+    ],
+    "answer_index": 3,
+    "explanation": "PyTorch does not combine tensors from two devices. The angles must be moved to the device of the queries and keys."
   }
 ]

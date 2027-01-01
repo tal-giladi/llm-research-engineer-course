@@ -378,24 +378,6 @@
     "explanation": "Weight tying makes wte and lm_head one Parameter. Counting it once is correct; counting it twice would add about 38.6M phantom parameters for GPT-2 small."
   },
   {
-    "id": "06.2-022",
-    "chapter": "06.2",
-    "chapter_name": "Init, forward pass, parameter count",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-02.md",
-    "section": "3. Counting the parameters — Embeddings",
-    "question": "What is the closed-form parameter count of GPT-2's embeddings, with C = n_embd and V = vocab_size?",
-    "options": [
-      "C * (V + block_size)",
-      "C * V * block_size",
-      "2 * C * V + block_size",
-      "C^2 * (V + block_size)"
-    ],
-    "answer_index": 0,
-    "explanation": "wte is V x C and wpe is block_size x C, so together C (V + block_size). The head adds nothing because it is tied to wte."
-  },
-  {
     "id": "06.2-023",
     "chapter": "06.2",
     "chapter_name": "Init, forward pass, parameter count",
@@ -540,24 +522,6 @@
     "explanation": "39,383,808 (embeddings) + 85,054,464 (12 blocks) + 1,536 (ln_f) = 124,439,808, the 'GPT-2 124M'. 85M is just the blocks, 123.65M is the non-embedding count, and about 163M would come from counting the tied table twice."
   },
   {
-    "id": "06.2-031",
-    "chapter": "06.2",
-    "chapter_name": "Init, forward pass, parameter count",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-02.md",
-    "section": "3. Counting the parameters — Plug in GPT-2 small",
-    "question": "In GPT-2 small's 124M parameters, roughly how large are the block stack, the token table and the position table?",
-    "options": [
-      "Blocks about 39M, wte about 85M, wpe about 0.8M",
-      "Blocks about 85M, wte about 38.6M, wpe about 0.8M",
-      "Blocks about 85M, wte about 0.8M, wpe about 38.6M",
-      "Blocks about 62M, wte about 38.6M, wpe about 23.6M"
-    ],
-    "answer_index": 1,
-    "explanation": "The 12 blocks are 12 x 7,087,872 = 85,054,464. wte is 50257 x 768 = 38,597,376 and wpe is 1024 x 768 = 786,432. The model is dominated by the blocks; the position table is tiny."
-  },
-  {
     "id": "06.2-032",
     "chapter": "06.2",
     "chapter_name": "Init, forward pass, parameter count",
@@ -594,24 +558,6 @@
     "explanation": "parameters() yields each unique Parameter object a single time, so the tied table is counted once and the total is 124M, not about 163M. Both names still refer to a real, trainable parameter."
   },
   {
-    "id": "06.2-034",
-    "chapter": "06.2",
-    "chapter_name": "Init, forward pass, parameter count",
-    "module": "6",
-    "module_name": "GPT-2 from scratch",
-    "source": "lessons/module-06/lesson-02.md",
-    "section": "3. Counting the parameters — Verify in PyTorch",
-    "question": "What is nanoGPT's 'non-embedding' parameter count for GPT-2 small, and what does it subtract?",
-    "options": [
-      "85,054,464: it subtracts both wte and wpe tables",
-      "85,842,432: it subtracts only the token table wte",
-      "124,438,272: it subtracts only ln_f's 1,536 parameters",
-      "123,653,376: it subtracts only wpe (786,432)"
-    ],
-    "answer_index": 3,
-    "explanation": "nanoGPT's non-embedding count removes wpe on the grounds that it is not part of the core transformer, giving 124,439,808 - 786,432 = 123,653,376. It keeps wte because, through tying, that table is also the output head that produces logits."
-  },
-  {
     "id": "06.2-035",
     "chapter": "06.2",
     "chapter_name": "Init, forward pass, parameter count",
@@ -627,7 +573,7 @@
       "Because wte is already counted inside the transformer blocks' own weights"
     ],
     "answer_index": 2,
-    "explanation": "The tied table does double duty as the LM head, so it is part of the computation that produces predictions. Only wpe, a pure input-side table, is removed."
+    "explanation": "The tied table does double duty as the LM head, so it is part of the computation that produces predictions. That is why it stays in the count."
   },
   {
     "id": "06.2-036",
@@ -952,5 +898,41 @@
     ],
     "answer_index": 1,
     "explanation": "Both attributes point to the same tensor, and parameters() de-duplicates, so the 38.6M table counts once. Counting it twice would give about 124M + 38.6M, roughly 163M."
+  },
+  {
+    "id": "06.2-054",
+    "chapter": "06.2",
+    "chapter_name": "Init, forward pass, parameter count",
+    "module": "6",
+    "module_name": "GPT-2 from scratch",
+    "source": "lessons/module-06/lesson-02.md",
+    "section": "3. Counting the parameters — Embeddings",
+    "question": "A modern LLM uses RoPE and ties its output head to the token table. How many parameters do its embeddings have, with V = vocab_size and C = n_embd?",
+    "options": [
+      "V * C, for the token table alone",
+      "2 * V * C, for two token tables",
+      "V * C + C, for tokens and RoPE",
+      "V * C * n_layer, one per layer"
+    ],
+    "answer_index": 0,
+    "explanation": "The token table has V rows of C numbers, and the tied head reuses it. RoPE adds nothing, because its angles come from a formula and are not learned."
+  },
+  {
+    "id": "06.2-055",
+    "chapter": "06.2",
+    "chapter_name": "Init, forward pass, parameter count",
+    "module": "6",
+    "module_name": "GPT-2 from scratch",
+    "source": "lessons/module-06/lesson-02.md",
+    "section": "3. Counting the parameters — Plug in GPT-2 small",
+    "question": "In GPT-2 small's 124M parameters, roughly how large are the block stack and the token table?",
+    "options": [
+      "Blocks about 38.6M, token table about 85M",
+      "Blocks about 85M, token table about 38.6M",
+      "Blocks about 62M, token table about 62M",
+      "Blocks about 110M, token table about 14M"
+    ],
+    "answer_index": 1,
+    "explanation": "The 12 blocks are 12 x 7,087,872 = 85,054,464, and the token table is 50257 x 768 = 38,597,376. The blocks dominate."
   }
 ]

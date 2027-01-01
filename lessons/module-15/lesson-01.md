@@ -597,7 +597,7 @@ The backbone adapter supplies the connection to SFT; the scalar-head model and B
 
 In the original compact expression `tr.drop(tr.wte(idx) + tr.wpe(pos))`, **`drop` is the name of an `nn.Dropout` module**. It is not a command to remove `wte`. The original `GPT.__init__` from 06.1 created it with `drop=nn.Dropout(cfg.dropout)`; the reward backbone copies that module along with the other transformer components.
 
-Read the expanded lines above in order: look up this batch's token embeddings, look up its position embeddings, add them, then apply dropout to the resulting **activation tensor**. The learned `wte.weight` table remains in the model and participates in reward-model fine-tuning. Dropout does not erase entries from that table or remove the embedding layer.
+Read the expanded lines above in order: look up this batch's token embeddings, look up its position embeddings, add them, then apply dropout to the resulting **activation tensor**. The learned `wte.weight` table remains in the model and participates in reward-model fine-tuning. Dropout does not erase entries from that table or remove the embedding layer. **The `wpe` lookup is there only because this backbone is our GPT-2; modern models use RoPE and have no such step.**
 
 For example, suppose one combined embedding vector is `[1, 2, 3, 4]` and dropout probability is `p=0.5`. During training, one possible dropout result is `[0, 4, 0, 8]`: two activation values were temporarily zeroed, and the retained values were multiplied by `1 / (1 - 0.5) = 2`. This scaling preserves each activation's expected value. The original embedding weights are unchanged by applying dropout; the optimizer may later update them using gradients.
 

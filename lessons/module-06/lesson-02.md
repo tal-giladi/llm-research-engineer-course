@@ -112,7 +112,7 @@ We will count from the shapes, then verify against PyTorch. Write $C = n_{\text{
 ### Embeddings
 
 - `wte`: $V \times C$. Tied into `lm_head`, so counted **once**.
-- `wpe`: $\text{block\_size} \times C$.
+- `wpe`: $\text{block\_size} \times C$. **Only GPT-2 style models have this table; modern models use RoPE, which has no parameters.**
 
 $$
 \text{embeddings} = C\,(V + \text{block\_size}).

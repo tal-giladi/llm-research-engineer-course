@@ -640,12 +640,12 @@
     "question": "GPT-2 small's total parameter count is about 124.4M but its non-embedding count is about 85M. What makes up most of the difference?",
     "options": [
       "The attention output projections W_O, one 768 × 768 matrix in every layer",
-      "The tied token embedding table, V × C ≈ 50,257 × 768, plus position embeddings",
+      "The tied token embedding table, V × C ≈ 50,257 × 768",
       "The Adam optimizer's m and v buffers, which are counted as parameters",
       "The MLP's second linear layer, 4C × C, which the 12C² estimate omits"
     ],
     "answer_index": 1,
-    "explanation": "The token embedding is about 38.6M parameters (50,257 × 768), and the position embeddings add about 0.8M. Those make up nearly all of the gap. Optimizer buffers are not parameters, and W_O and MLP weights are part of the non-embedding count."
+    "explanation": "The token embedding is about 38.6M parameters (50,257 × 768), which is nearly all of the gap. Optimizer buffers are not parameters, and W_O and MLP weights are part of the non-embedding count."
   },
   {
     "id": "07.4-037",

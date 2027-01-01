@@ -180,24 +180,6 @@
     "explanation": "The token embedding is a V×C lookup table with one C-dimensional vector per vocabulary entry, so it holds V·C parameters. T_max·C is the positional embedding."
   },
   {
-    "id": "10.1-011",
-    "chapter": "10.1",
-    "chapter_name": "FLOPs & parameter counting",
-    "module": "10",
-    "module_name": "Scaling laws",
-    "source": "lessons/module-10/lesson-01.md",
-    "section": "2. Closed-form parameter count",
-    "question": "How many parameters does the learned positional embedding wpe have in a GPT with maximum context T_max and width C?",
-    "options": [
-      "T_max·C",
-      "T_max²·C",
-      "12·C²",
-      "V·T_max"
-    ],
-    "answer_index": 0,
-    "explanation": "wpe is a T_max×C table with one C-vector per position, giving T_max·C parameters. V·T_max mixes the vocabulary size with the context length and matches no table in the model; T_max²·C would scale like an attention-mask-sized object, not a per-position parameter table."
-  },
-  {
     "id": "10.1-012",
     "chapter": "10.1",
     "chapter_name": "FLOPs & parameter counting",
@@ -277,15 +259,15 @@
     "module_name": "Scaling laws",
     "source": "lessons/module-10/lesson-01.md",
     "section": "2. Closed-form parameter count",
-    "question": "What is the closed-form approximate total parameter count of a GPT with vocab V, width C, max context T_max and L layers?",
+    "question": "What is the closed-form approximate total parameter count of a modern GPT-style model (RoPE, tied head, 4C-wide two-layer MLP) with vocab V, width C and L layers?",
     "options": [
-      "N ≈ V·C + T_max·C + 12·L·C²",
-      "N ≈ 12·L·C² + 4·V·C + T_max",
-      "N ≈ V·C + T_max·C + 12·L·C",
-      "N ≈ 6·L·C² + V·T_max + V·C"
+      "N ≈ V·C + 12·L·C²",
+      "N ≈ 2·V·C + 6·L·C²",
+      "N ≈ V·C + 12·L·C",
+      "N ≈ V·L + 12·L·C²"
     ],
     "answer_index": 0,
-    "explanation": "Summing the dominant terms gives token embedding V·C, positional embedding T_max·C, and 12C² per block over L blocks. The tied head adds nothing, and linear-in-C terms are dropped."
+    "explanation": "The token embedding has V·C parameters and each of the L blocks has about 12C². The tied head adds nothing, RoPE has no parameters, and linear-in-C terms are dropped."
   },
   {
     "id": "10.1-017",
@@ -1024,5 +1006,23 @@
     ],
     "answer_index": 0,
     "explanation": "The natural next question is how to spend compute. Empirically, loss follows a power law in N, D and C, which can be fitted from a small sweep and used to plan."
+  },
+  {
+    "id": "10.1-058",
+    "chapter": "10.1",
+    "chapter_name": "FLOPs & parameter counting",
+    "module": "10",
+    "module_name": "Scaling laws",
+    "source": "lessons/module-10/lesson-01.md",
+    "section": "2. Closed-form parameter count",
+    "question": "You double the maximum context of a RoPE model from 8K to 16K. How does its parameter count change?",
+    "options": [
+      "It grows by 8K times C, one new vector per position",
+      "It doubles, because every weight depends on the context",
+      "It stays the same, because RoPE has no learned weights",
+      "It grows by 8K, one new learned angle for each position"
+    ],
+    "answer_index": 2,
+    "explanation": "RoPE angles are computed from a formula. Only a learned position table would grow with the context, and modern models do not have one."
   }
 ]

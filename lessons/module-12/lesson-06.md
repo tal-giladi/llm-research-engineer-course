@@ -12,6 +12,8 @@
 <p><strong>Hardware track:</strong> CPU-only is enough. <code>tests/test_sparse_attention.py</code> (11 tests) runs in about 2 seconds. <code>experiments/dsa_indexer_warmup.py</code> runs in about 5 seconds on a laptop CPU, under 500 MB RAM, 0 GPU-hours. The DeepSeek-V3.2 numbers in section 6 are worked from its published config, not measured. Production DSA needs Hopper/Blackwell kernels (FlashMLA sparse, DeepGEMM indexer logits); we do not use them.</p>
 </div>
 
+<div class="callout key"><p><strong>Two names to keep apart</strong></p><p><strong>DSA</strong> = <strong>D</strong>eepSeek <strong>S</strong>parse <strong>A</strong>ttention: a small indexer picks the 2048 past tokens each query will look at. This is the topic of the lesson.</p><p><strong>MLA</strong> = <strong>M</strong>ulti-head <strong>L</strong>atent <strong>A</strong>ttention: the main attention that DeepSeek runs on those tokens. All its heads share one compressed ("latent") vector per token.</p></div>
+
 ## 1. Intuition: most of a long context gets almost no attention
 
 Look at one row of a trained attention matrix at position 100,000. The softmax gives a weight to every one of the 100,000 earlier tokens, but almost all of the mass sits on a few hundred or a few thousand of them: the instruction at the start, the function being edited, the lines just above. The other 98% get weights so small that dropping them barely changes the output. Dense attention still computes a score for every one of them, and at decode time still reads every one of their keys and values from memory.

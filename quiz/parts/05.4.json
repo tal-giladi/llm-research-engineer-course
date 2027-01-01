@@ -15,7 +15,7 @@
       "A recurrent cell applied T times, with attention over its hidden states"
     ],
     "answer_index": 0,
-    "explanation": "A GPT is literally token + positional embeddings, n_layer identical transformer blocks, a final LayerNorm, and a language-model head. Once you can build one block you have built the whole model up to bookkeeping. It is decoder-only, not encoder-decoder."
+    "explanation": "A GPT is literally a token embedding, n_layer identical transformer blocks, a final LayerNorm, and a language-model head. Once you can build one block you have built the whole model up to bookkeeping. It is decoder-only, not encoder-decoder."
   },
   {
     "id": "05.4-002",

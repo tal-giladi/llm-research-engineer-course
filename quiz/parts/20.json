@@ -277,15 +277,15 @@
     "module_name": "Capstone",
     "source": "lessons/module-20/lesson-01.md",
     "section": "(2) Build a GPT",
-    "question": "What are the main components of the decoder-only GPT in llmre.model.gpt.GPT?",
+    "question": "What are the main components of a decoder-only GPT-style model?",
     "options": [
-      "Token + positional embeddings, pre-norm blocks (causal attention + MLP), a final norm, a tied lm_head",
+      "Token embeddings, pre-norm blocks (causal attention + MLP), a final norm, and a tied lm_head",
       "An encoder stack, a decoder stack with cross-attention to the encoder output, and an untied output layer",
       "Only token embeddings, a single shared attention layer, and a separate classifier per position",
       "Convolutional embeddings, post-norm blocks with bidirectional attention, and a softmax output head"
     ],
     "answer_index": 0,
-    "explanation": "The capstone GPT is decoder-only: token and positional embeddings, a stack of pre-norm blocks each containing causal multi-head attention and an MLP, a final norm, and an lm_head tied to the token embedding. There is no encoder or cross-attention, and attention is causal, not bidirectional."
+    "explanation": "The model is decoder-only: token embeddings, a stack of pre-norm blocks each containing causal multi-head attention and an MLP, a final norm, and an lm_head tied to the token embedding. There is no encoder or cross-attention, and attention is causal, not bidirectional."
   },
   {
     "id": "20-017",

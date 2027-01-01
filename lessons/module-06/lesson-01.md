@@ -68,7 +68,7 @@ $$
 - $E^{\text{tok}} = $ `wte` (word-token embedding) is a table of shape $(V, C)$: row $i$ is the $C$-dimensional vector for token id $i$.
 - $E^{\text{pos}} = $ `wpe` (word-position embedding) is a table of shape $(\text{block\_size}, C)$: row $t$ is the vector for *position* $t$.
 
-Why add a position vector at all? Attention (Module 5) is **permutation-invariant** — it treats its inputs as an unordered set, so on its own it cannot tell "the dog bit the man" from "the man bit the dog". The positional embedding stamps each token with *where* it sits, breaking that symmetry. GPT-2 uses *learned* absolute position embeddings: `wpe` is just another table, trained like any weight. (Here we build exactly what GPT-2 did. **Module 12 replaces this one-time addition with rotary embeddings, which act inside the attention of every layer instead.**)
+Why add a position vector at all? Attention (Module 5) is **permutation-invariant** — it treats its inputs as an unordered set, so on its own it cannot tell "the dog bit the man" from "the man bit the dog". The positional embedding stamps each token with *where* it sits, breaking that symmetry. GPT-2 uses *learned* absolute position embeddings: `wpe` is just another table, trained like any weight. (Here we build exactly what GPT-2 did. **Modern LLMs no longer do this: they have no `wpe`, and rotary embeddings ([12.1](lessons/module-12/lesson-01.md)) act inside the attention of every layer instead.**)
 
 <div class="callout key"><p>The input to the transformer stack is <code>wte[idx] + wpe[positions]</code>: a per-position sum of "what token is here" and "where here is". Both tables are learned. Everything downstream sees only these vectors, never the integer ids.</p></div>
 
@@ -291,9 +291,9 @@ Weight tying is the single line `self.transformer.wte.weight = self.lm_head.weig
 
 ## Check yourself
 
-<details><summary>Why must we add positional embeddings — what property of attention makes them necessary?</summary>
+<details><summary>Why does the model need position information — what property of attention makes it necessary?</summary>
 
-Self-attention is permutation-invariant: it treats the positions as an unordered set and would give the same output for any reordering of the tokens. Adding a position-dependent vector to each token breaks that symmetry so the model can use word order.
+Self-attention is permutation-invariant: it treats the positions as an unordered set and would give the same output for any reordering of the tokens. Position information breaks that symmetry so the model can use word order. GPT-2 adds a position vector to each token; modern models use RoPE inside attention instead.
 
 </details>
 

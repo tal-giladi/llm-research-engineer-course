@@ -269,8 +269,8 @@ Two small triangles on the diagonal, one per example, and nothing in the lower-l
 
 Even with a perfect attention mask, there is a quieter problem. If positions just count 0, 1, 2, … 7 across the row, then token 31, the first token of C, gets position 5. On its own it would be at position 0. How much this hurts depends on how the model encodes positions:
 
-- **Learned position embeddings (GPT-2 style): it really matters.** Token 31 gets the vector for position 5 added to it instead of the vector for position 0, so the model sees a different input for every example except the first in each row.
-- **RoPE (most modern models): almost no effect, once the mask is right.** RoPE attention depends only on the *distance* between two tokens. Tokens 31 and 32 are 1 apart whether they sit at positions 5 and 6 or at 0 and 1, so their score is the same up to float rounding.
+- **Learned position embeddings (GPT-2 style, no longer used in modern models): it really matters.** Token 31 gets the vector for position 5 added to it instead of the vector for position 0, so the model sees a different input for every example except the first in each row.
+- **RoPE (modern models): almost no effect, once the mask is right.** RoPE attention depends only on the *distance* between two tokens. Tokens 31 and 32 are 1 apart whether they sit at positions 5 and 6 or at 0 and 1, so their score is the same up to float rounding.
 
 We restart `position_ids` at 0 for each example anyway. It is correct for both kinds of model, and some libraries use the restarts to find where each example begins (see the Hugging Face notes below). With them, C at positions 5–7 of the row looks exactly like C at positions 0–2 of a row of its own.
 

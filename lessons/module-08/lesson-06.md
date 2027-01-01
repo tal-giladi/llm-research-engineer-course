@@ -186,7 +186,7 @@ query position 4   ✓    ✓    ✓    ✓    ✓    ·
 query position 5   ✓    ✓    ✓    ✓    ✓    ✓
 ```
 
-The first query can read its own key at position 4. Position 5 is still in its future. This is why both the position embeddings and the mask need the starting cache length.
+The first query can read its own key at position 4. Position 5 is still in its future. This is why both the position embeddings and the mask need the starting cache length. **In a modern model the same offset goes into the RoPE rotation angles, because there are no position embeddings.**
 
 `code/tests/test_serving.py` checks the result against a full forward pass on the same tokens. Comparing logits after prefill checks the empty-cache case. Comparing again after one decode token and after a multi-token chunk checks the position offset and mask. Float64 tests allow for rounding, and a separate greedy-generation test compares the output tokens.
 

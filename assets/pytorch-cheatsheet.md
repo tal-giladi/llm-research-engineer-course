@@ -355,8 +355,8 @@ def generate(model, idx, max_new_tokens, temperature=1.0, top_k=None):
 ```
 
 Only the *last* position's logits predict the next token. `temperature < 1` sharpens, `> 1`
-flattens; `temperature -> 0` is greedy `argmax`. Crop to `block_size` or positional embeddings run
-out of range. See [Module 6](lessons/module-06/lesson-03.md).
+flattens; `temperature -> 0` is greedy `argmax`. Crop to `block_size` or GPT-2 style positional
+embeddings run out of range (modern RoPE models have no such table). See [Module 6](lessons/module-06/lesson-03.md).
 
 ## Common shape-bug checklist
 
