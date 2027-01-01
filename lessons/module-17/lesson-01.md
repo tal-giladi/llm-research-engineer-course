@@ -146,7 +146,9 @@ Given a dataset of (question, correct-answer) pairs and a base model:
 
 ### 5.2 Rationalization: the fix for problems it always misses
 
-There is a gap in the loop. A problem the model *never* gets right produces *no* correct chains, so it never contributes training data — and stays unsolved forever. STaR's fix is **rationalization**: for a missed problem, feed the model the **correct answer as a hint** and ask it to produce a chain that arrives there. A chain generated with the answer in hand is far more likely to be valid, and once fine-tuned on it the model can often reach that answer on its own next round, hint removed. Rationalization is how STaR pulls itself up on the hard tail.
+There is a gap in the loop. A problem the model *never* gets right produces *no* correct chains, so it never contributes training data — and stays unsolved forever. The STaR paper's fix is **rationalization**: for a missed problem, feed the model the **correct answer as a hint** and ask it to produce a chain that arrives there. A chain generated with the answer in hand is far more likely to be valid, and once fine-tuned on it the model can often reach that answer on its own next round, hint removed. Rationalization is how STaR pulls itself up on the hard tail.
+
+**Is the hint used today?** Usually not. It is an idea from the 2022 paper, not a standard step in published production recipes. A chain written with the answer in view can fake its steps and simply copy the answer at the end, and the filter checks only the final answer. For hard problems, today's pipelines usually sample many more chains per question and keep the correct ones ([16.3](lessons/module-16/lesson-03.md)), take chains from a stronger teacher model, or use RL ([17.2](lessons/module-17/lesson-02.md), [17.3](lessons/module-17/lesson-03.md)).
 
 ### 5.3 Why this is the seed of RL
 
@@ -159,7 +161,7 @@ Look at the STaR loop as a reward loop and the connection to Module 16 is exact.
 - **Sampling self-consistency at temperature 0.** Zero temperature makes every chain identical, so the "vote" is $N$ copies of one answer — no diversity, no benefit. Self-consistency needs a non-zero temperature so the chains genuinely differ.
 - **Extracting the first number instead of the last.** A chain says "I first thought 12… actually #### 18." Grabbing the first number gives the abandoned guess. `extract_answer` deliberately takes the *last* marker.
 - **Training STaR on unfiltered chains.** If you fine-tune on chains regardless of correctness, you teach the model its own mistakes. The correctness filter is not optional — it *is* the supervision.
-- **Forgetting rationalization.** Without it, STaR can only ever reinforce problems it already solves, and the hard tail never improves.
+- **Ignoring the problems the model always misses.** They produce no correct chains, so plain STaR learns little from them. The paper's answer was the hint (rationalization); today you would usually sample more, use a stronger teacher, or use RL.
 
 ## Exercise
 
@@ -211,7 +213,7 @@ A correct final answer is a cheap, automatic proxy for "the reasoning was probab
 
 <details><summary>What problem does STaR's <em>rationalization</em> step solve, and how?</summary>
 
-It fixes the hard tail: problems the model never answers correctly generate no correct chains, so they never enter the fine-tuning set and never improve. Rationalization gives the model the correct answer as a hint and asks it to produce a chain that reaches it. Those hinted chains are usually valid; fine-tuning on them lets the model later solve the problem without the hint, so the loop can make progress on problems it initially always missed.
+It fixes the hard tail: problems the model never answers correctly generate no correct chains, so they never enter the fine-tuning set and never improve. Rationalization gives the model the correct answer as a hint and asks it to produce a chain that reaches it. Those hinted chains are usually valid; fine-tuning on them lets the model later solve the problem without the hint, so the loop can make progress on problems it initially always missed. This is the paper's method; today's pipelines usually handle hard problems with more samples, a stronger teacher, or RL instead.
 
 </details>
 
