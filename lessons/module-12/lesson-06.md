@@ -87,24 +87,49 @@ The indexer is still quadratic. DSA wins because $n_h^I d^I$ is much smaller tha
 
 ### 2.4 Training the indexer: imitate the attention you replace
 
-Top-k is a hard selection with no useful gradient, so the language-modeling loss cannot teach the indexer which tokens matter. DeepSeek trains it by distillation from the main attention. For query $t$, sum the main attention's probabilities over all heads and L1-normalize along $s$:
+Top-k is a hard selection with no useful gradient, so the language-modeling loss cannot teach the indexer which tokens matter. DeepSeek trains it by distillation from the main attention, in two stages, starting from the dense DeepSeek-V3.1-Terminus checkpoint (PUBLICLY DOCUMENTED, arXiv 2512.02556 §2.1):
 
-$$
-p_{t,s} = \frac{\sum_{h=1}^{n_h} a^{(h)}_{t,s}}{\sum_{s'}\sum_{h} a^{(h)}_{t,s'}},
-$$
+| | Stage 1: dense warm-up | Stage 2: sparse training |
+|---|---|---|
+| **Purpose** | a temporary setup, to teach the indexer | the final architecture, as the model will be used |
+| **Main attention sees** | all past tokens | only the $k = 2048$ tokens the indexer selected |
+| **What trains** | only the indexer; everything else is frozen | everything |
+| **Loss** | $\mathcal{L}^I$ (below) | $\mathcal{L}^I$ for the indexer, the language-modeling loss for the main model |
+| **Learning rate** | $10^{-3}$ | $7.3\times 10^{-6}$ |
+| **Length** | 1,000 steps of 16 × 128K-token sequences (2.1B tokens) | 15,000 steps of 480 × 128K-token sequences (943.7B tokens) |
 
-where $a^{(h)}_{t,s}$ is head $h$'s softmax weight from $t$ to $s$. Then minimize
+#### Stage 1: dense warm-up
 
-$$
-\mathcal{L}^I = \sum_t D_{\mathrm{KL}}\!\left(p_{t,:}\;\big\|\;\mathrm{Softmax}(I_{t,:})\right).
-$$
+The model still runs as a normal dense model. The indexer scores the tokens on the side, but its selection is not used yet. Each training step teaches it in three parts:
 
-The softmax here only turns the scores into a distribution for the loss; selection still uses the raw scores. DeepSeek did this in two stages, starting from the dense DeepSeek-V3.1-Terminus checkpoint (PUBLICLY DOCUMENTED, arXiv 2512.02556 §2.1):
+1. **Build the target.** For query $t$, sum the main attention's weights over all heads for each past token, then rescale so they sum to 1:
 
-1. **Dense warm-up.** Attention stays dense, every parameter except the indexer is frozen, and only $\mathcal{L}^I$ trains (learning rate $10^{-3}$, 1,000 steps of 16 × 128K-token sequences, 2.1B tokens).
-2. **Sparse training.** Selection is switched on and every parameter trains. The KL is taken only over the selected set, $D_{\mathrm{KL}}(p_{t,\mathcal{S}_t} \,\|\, \mathrm{Softmax}(I_{t,\mathcal{S}_t}))$, and the **indexer's input is detached**: the indexer learns only from $\mathcal{L}^I$, the main model only from the language-modeling loss. $k = 2048$, learning rate $7.3\times 10^{-6}$, 15,000 steps of 480 × 128K-token sequences, 943.7B tokens.
+   $$
+   p_{t,s} = \frac{\sum_{h=1}^{n_h} a^{(h)}_{t,s}}{\sum_{s'}\sum_{h} a^{(h)}_{t,s'}},
+   $$
+
+   where $a^{(h)}_{t,s}$ is head $h$'s softmax weight from $t$ to $s$. This says how much the main attention cares about each token, for example 40% for token 1 and 10% for token 2.
+2. **Build the indexer's guess.** Put the indexer's scores through a softmax, $\mathrm{Softmax}(I_{t,:})$, so they also sum to 1. This softmax exists only for the loss; selection uses the raw scores.
+3. **Compare the two.** The KL divergence measures how far the guess is from the target:
+
+   $$
+   \mathcal{L}^I = \sum_t D_{\mathrm{KL}}\!\left(p_{t,:}\;\big\|\;\mathrm{Softmax}(I_{t,:})\right).
+   $$
+
+   Training pushes it down, so a token that gets a lot of attention learns to get a high indexer score.
 
 The warm-up matters because a random indexer selects random tokens: if you switched sparsity on immediately, the main model would be trained on garbage contexts while the indexer was still learning.
+
+#### Stage 2: sparse training
+
+Top-k selection is switched on, so the main attention now sees only the selected tokens, and every parameter trains. Two things happen in each step:
+
+- **The main model** trains with the usual language-modeling loss and adapts to seeing only the selected tokens.
+- **The indexer** keeps training with the same three parts as in stage 1, but the comparison covers only the selected set: $D_{\mathrm{KL}}(p_{t,\mathcal{S}_t} \,\|\, \mathrm{Softmax}(I_{t,\mathcal{S}_t}))$.
+
+The two are kept apart. The **indexer's input is detached** (its gradient stops there), so the indexer learns only from $\mathcal{L}^I$ and the main model only from the language-modeling loss.
+
+After training, the architecture stays as it is in stage 2. Only the losses are gone: the indexer scores, top-k selects, and the main attention runs on the selection.
 
 ## 3. Numerical example by hand
 
