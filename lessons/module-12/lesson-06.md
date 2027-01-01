@@ -230,7 +230,7 @@ The reference builds the full $(T, T)$ score matrix and masks it. `sparse_attent
 
 ### 6.1 DeepSeek-V3.2, worked from its config
 
-From the published `config.json` (PUBLICLY DOCUMENTED): 61 layers, 128 query heads, MLA with a 512-dim latent plus 64 RoPE dims, `index_n_heads` 64, `index_head_dim` 128, `index_topk` 2048. In MLA's MQA mode each head scores a $512 + 64 = 576$-dim key and sums a 512-dim latent value. Key and value widths differ here, so the $2\,d_h$ of section 2.1 becomes $576 + 512$, and per $(t, s)$ pair and per layer (our arithmetic):
+From the published `config.json` (PUBLICLY DOCUMENTED): 61 layers, 128 query heads, MLA with a 512-dim latent plus 64 RoPE dims, `index_n_heads` 64, `index_head_dim` 128, `index_topk` 2048. In MLA's MQA mode each head scores a $512 + 64 = 576$-dim key and sums a 512-dim latent value. **RoPE itself adds no dimensions: the 64 is a second, small key that RoPE can rotate in every layer, because the 512-dim latent is also the value and must stay unrotated.** Key and value widths differ here, so the $2\,d_h$ of section 2.1 becomes $576 + 512$, and per $(t, s)$ pair and per layer (our arithmetic):
 
 | | MACs per pair | precision |
 |---|---|---|

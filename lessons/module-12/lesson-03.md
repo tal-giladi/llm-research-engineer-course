@@ -73,12 +73,13 @@ $$
 
 ## 6. From-scratch PyTorch
 
-From [`llmre.attention.gqa`](../../code/src/llmre/attention/gqa.py) (RoPE-optional; pass `freqs_cis` from lesson 12.1 to rotate Q and K):
+From [`llmre.attention.gqa`](../../code/src/llmre/attention/gqa.py) (RoPE-optional; pass `freqs_cis` from lesson 12.1 to rotate Q and K **here, inside each layer's attention, instead of adding `wpe` once at the input**):
 
 ```python
 import torch
 import torch.nn as nn
 from llmre.attention.attention import scaled_dot_product_attention
+from llmre.attention.rope import apply_rope
 
 class GroupedQueryAttention(nn.Module):
     def __init__(self, cfg, n_kv_head=None):
@@ -98,6 +99,9 @@ class GroupedQueryAttention(nn.Module):
         q = self.q_proj(x).view(B, T, self.n_head,    self.d_h).transpose(1, 2)  # (B,nh,T,hd)
         k = self.k_proj(x).view(B, T, self.n_kv_head, self.d_h).transpose(1, 2)  # (B,g,T,hd)
         v = self.v_proj(x).view(B, T, self.n_kv_head, self.d_h).transpose(1, 2)  # (B,g,T,hd)
+        if freqs_cis is not None:                           # RoPE: rotate Q and K, never V
+            q, _ = apply_rope(q, q, freqs_cis)
+            k, _ = apply_rope(k, k, freqs_cis)
         if self.n_rep > 1:                                  # share each KV head across its group
             k = k.repeat_interleave(self.n_rep, dim=1)      # (B,g,T,hd) -> (B,nh,T,hd)
             v = v.repeat_interleave(self.n_rep, dim=1)
