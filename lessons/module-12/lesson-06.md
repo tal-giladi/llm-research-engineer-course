@@ -56,6 +56,10 @@ where
 
 $I_{t,s}$ is a ranking score, not a probability. Only its order matters for selection.
 
+![Top: the lightning indexer. 64 small heads each have their own query and weight from token t, and all use the same single key from past token s. Each head computes ReLU of q times k, multiplies by its weight, and the results are added into one score. Middle: the 2048 past tokens with the best scores are kept, one list for all main heads. Bottom: the 128 regular heads each have their own query and run normal softmax attention over the shared keys and values of the kept tokens.](../../assets/img/m12-06-lightning-indexer.svg)
+
+The additional heads are a separate small scorer that runs before the main attention: each of the 64 has its own query and weight, all 64 share one key per past token, and their summed score picks the 2048 tokens that all 128 regular heads then look at.
+
 ### 2.3 Top-k selection and the sparse output
 
 Let $\mathcal{S}_t = \{\,s \le t : I_{t,s} \in \text{Top-}k(I_{t,:})\,\}$, the $k$ highest-scoring past positions ($\mathcal{S}_t$ is all of $\{1..t\}$ while $t \le k$). The main attention then runs only over that set (eq. 2):
