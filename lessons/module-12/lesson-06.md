@@ -230,7 +230,22 @@ The reference builds the full $(T, T)$ score matrix and masks it. `sparse_attent
 
 ### 6.1 DeepSeek-V3.2, worked from its config
 
-From the published `config.json` (PUBLICLY DOCUMENTED): 61 layers, 128 query heads, MLA with a 512-dim latent plus 64 RoPE dims, `index_n_heads` 64, `index_head_dim` 128, `index_topk` 2048. In MLA's MQA mode each head scores a $512 + 64 = 576$-dim key and sums a 512-dim latent value. **RoPE itself adds no dimensions: the 64 is a second, small key that RoPE can rotate in every layer, because the 512-dim latent is also the value and must stay unrotated.** Key and value widths differ here, so the $2\,d_h$ of section 2.1 becomes $576 + 512$, and per $(t, s)$ pair and per layer (our arithmetic):
+From the published `config.json` (PUBLICLY DOCUMENTED): 61 layers, 128 query heads, MLA with a 512-number latent plus 64 RoPE numbers, `index_n_heads` 64, `index_head_dim` 128, `index_topk` 2048.
+
+**What MLA stores.** In ordinary attention every head has its own K and V for each token. MLA (Multi-head Latent Attention) stores just two vectors per token, shared by all 128 heads:
+
+- **The latent, 512 numbers:** a compressed version of the token's hidden state. It serves as both the key and the value.
+- **A small RoPE key, 64 numbers:** made from the same token with its own matrix. **RoPE itself adds no dimensions.** This second key exists because RoPE has to rotate the key in every layer, and the latent cannot be rotated: it is also the value, which must stay unrotated.
+
+The heads still differ, because each has its own query, and its own matrix that turns the result into that head's output.
+
+**What one head computes for one past token.**
+
+1. **Score:** the query also has a 512 part and a 64 part. Each is multiplied with its matching key and the two dot products are added: $512 + 64 = 576$ multiply-adds, one score.
+2. **Softmax:** turns the scores into probabilities. Its cost is negligible, so it is not counted.
+3. **Weighted sum of values:** the 512-number latent is multiplied by the token's probability and added to the head's running sum: $512$ multiply-adds.
+
+That is $576 + 512 = 1{,}088$ per head, in place of the $2\,d_h$ of section 2.1. Each head's own output matrix runs once per query, after the sum, so it does not count per past token. Per $(t, s)$ pair and per layer (our arithmetic):
 
 | | MACs per pair | precision |
 |---|---|---|
