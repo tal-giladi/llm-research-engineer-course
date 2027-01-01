@@ -701,6 +701,15 @@ Grouping for a data split is separate from forming minibatches: a prompt group d
 
 For each row, `encode_pairs` uses the existing `render_with_response_mask` from 14.1 to encode `user prompt + assistant answer`. It discards the response mask because the reward loss needs no per-token labels, but preserves **the exact segment tokenization from SFT**. The course template closes each turn with `<|end|>\n`, so its final real token may be the closing newline or a BPE piece; the readout consistently uses the final real position of that complete formatted sequence.
 
+**Small example.** Take the prompt `2+2?` with the chosen answer `4` and the rejected answer `5`. To keep it short, pretend each segment is one token (the real BPE tokenizer splits them further). For the chosen sequence, `render_with_response_mask` returns two lists:
+
+| Segment | `<\|user\|>\n` | `2+2?` | `<\|end\|>\n` | `<\|assistant\|>\n` | `4` | `<\|end\|>\n` |
+|---|---|---|---|---|---|---|
+| `response_mask` | 0 | 0 | 0 | 0 | 1 | 1 |
+
+- **Why the mask is discarded.** SFT needs it because its loss is computed on every answer token (`4` and the closer) and skips the prompt. The reward model reads the whole sequence and gives **one** score at the last token, say $1.8$ for the chosen sequence and $0.3$ for the rejected one. The loss compares only those two numbers, so there are no per-token labels to mask. In the code: `ids, _ = render_with_response_mask(...)`.
+- **Why the same function is still used.** It encodes each segment separately and then joins the ids. If you encoded the full string at once, BPE could merge characters across a segment border: the newline that ends the assistant header and the `4` could become one token `"\n4"` instead of two tokens, `"\n"` and `"4"`. The text would be the same but the ids would differ, so the reward model, which starts from the SFT weights, would see token patterns that SFT never trained on.
+
 #### One preference pair contains two candidate assistant responses
 
 The current record format has **one shared user prompt and two alternative assistant responses**: `chosen` and `rejected`. Each scoring sequence contains that prompt and **one** candidate response:
