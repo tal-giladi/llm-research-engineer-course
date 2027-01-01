@@ -725,36 +725,9 @@ Both sequences are scored, and their two rewards are compared in the loss. The c
 
 #### Shared history: what both candidate responses are answering
 
-The full context of a chat can contain a system instruction, earlier user messages, earlier assistant replies, and the latest user message. For example:
+If the chat has several turns, the "prompt" is the **whole conversation so far**: the system message and all earlier user and assistant turns, with their role markers. Put that same prefix before the chosen reply and before the rejected reply, then score the two sequences separately. For example, if the last user message is "What can go wrong with that approach?", the model needs the earlier turns to know what "that approach" is, and the labeler judged both replies with those turns in view.
 
-```text
-Shared conversation prefix:
-  system:    Explain things to a beginner.
-  user:      Explain caching using a document analogy.
-  assistant: A cache is like keeping a copy of a document on your desk
-             instead of fetching the original from a cabinet each time.
-  user:      What can go wrong with that approach?
-
-Chosen new reply:
-  assistant: Your desk copy can become outdated when the original changes.
-
-Rejected new reply:
-  assistant: Cache invalidation can be addressed with expiration and
-             coherence mechanisms.
-```
-
-For this comparison, the first continuation directly answers the question, continues the analogy, and fits the beginner instruction. The second offers technical mitigation terminology without first explaining the problem. The shared prefix is part of what makes the preference understandable.
-
-The reward model should process these as two independent sequences:
-
-```text
-sequence 1 = entire shared prefix + chosen new reply
-sequence 2 = entire shared prefix + rejected new reply
-```
-
-The system instruction and **all earlier turns are identical in both sequences**. Only the candidate continuation changes. The earlier assistant explanation belongs to the shared history; it is not one of the two responses currently being compared. If we kept only "What can go wrong with that approach?", the model would not know what "that approach" refers to. Dropping the system instruction would also remove the beginner-audience requirement. The labeler judged replies in the full context, so scoring a shortened, different context would change the task associated with the label.
-
-The checked-in baseline's `encode_pairs` currently builds just `[user prompt, assistant candidate]` from string fields. It does not yet implement the multi-turn example above. To support such data, extend the record schema to retain a role-tagged `messages` prefix, have the formatter append each candidate to that same prefix before applying the chat template, and update the split/grouping key to account for the full context. Reuse the original SFT system-message and conversation formatting. This is what "preserve the full shared history in both sides" means.
+The checked-in `encode_pairs` handles only a single user prompt. For multi-turn data, store a role-tagged `messages` prefix in each record, append each candidate to it before applying the SFT chat template, and group the data split by the full prefix.
 
 #### Full runnable program: the actual training module
 
