@@ -192,7 +192,11 @@ B's step 1 is pushed down even though it was fine, because its advantage include
 
 ## 6. So why does the next lesson go back to the final answer?
 
-DeepSeek-R1 (17.3) checks only the final answer with a program, as in 16.2. Its authors report trying PRMs and dropping them, for three reasons: it is hard to define what one "step" is in general reasoning, it is hard to tell whether an intermediate step is correct, and a PRM is a trained model, so the policy learns to fool it. With enough samples, good steps show up more often in right answers, so they are reinforced anyway, just less precisely.
+DeepSeek-R1 (17.3) checks only the final answer with a program, as in 16.2. Its authors report trying PRMs and dropping them, for three reasons: it is hard to define what one "step" is in general reasoning, it is hard to tell whether an intermediate step is correct, and a PRM is a trained model, so the policy learns to fool it.
+
+**The thinking is still trained. It just isn't graded step by step.** The model writes its full chain of thought, a program checks only the final answer, and the resulting advantage applies to every token, including the thinking. When the answer is right, the whole chain that led to it is reinforced. With enough samples, good steps show up more often in right answers, so they are reinforced more, just less precisely than with a score per step. R1 also does SFT on example chains of thought before its main RL stage.
+
+So R1's training uses no PRM, and most published recipes for large reasoning models since then also reward only the final result. PRMs are still useful for picking the best of several answers (section 3).
 
 <div class="callout paper"><p><strong>Research connection.</strong> <em>Let's Verify Step by Step</em> (Lightman et al. 2023): human step labels, ORM against PRM. <a href="https://arxiv.org/abs/2312.08935"><em>Math-Shepherd</em></a> (Wang et al. 2023): read section 3 for the automatic labels and for RL with a reward per step. <em>DeepSeekMath</em> (Shao et al. 2024): read section 4.1 for GRPO with one score and with a score per step; skip the data-collection sections. The first and third are entries 24 and 25 in <a href="#/papers/index">the paper curriculum</a>.</p></div>
 
