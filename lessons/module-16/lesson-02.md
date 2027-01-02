@@ -307,11 +307,11 @@ Math and code led reasoning RL for one reason: **correctness is checkable by a p
 
 Distinguishing the honesty levels the brief asks for:
 
-- **Publicly documented:** DeepSeekMath and DeepSeek-R1 use rule-based / verifiable rewards (answer-correctness, and for R1 also format rules) instead of a learned reward model for the reasoning RL stage. This is stated in the papers.
+- **Publicly documented:** DeepSeek-R1 uses rule-based / verifiable rewards (answer correctness plus format rules) instead of a learned reward model for the reasoning RL stage. DeepSeekMath, which introduced GRPO, used a trained reward model whose training labels came from rule-based checks ([17.2](lessons/module-17/lesson-02.md)). Both are stated in the papers.
 - **Reasonable industry practice:** pairing a verifiable reward with GRPO; using unit tests as the verifier for code; combining an outcome-correctness reward with light format rewards.
 - **Inference / speculation:** the precise verifier internals, reward shaping, and filtering any given lab uses are mostly not public — do not assume a specific recipe beyond "the reward is rule-based and checks correctness."
 
-<div class="callout paper"><p><strong>Read:</strong> DeepSeekMath (Shao et al. 2024, paper #25) for GRPO + verifiable rewards, and DeepSeek-R1 (paper #26) for pure-RL-from-base with rule-based rewards — both in the <a href="#/papers/index">paper curriculum</a>. Note in R1 how the reward is answer-correctness plus format, no learned RM.</p></div>
+<div class="callout paper"><p><strong>Read:</strong> DeepSeekMath (Shao et al. 2024, paper #25) for GRPO (note that its scores come from a trained reward model), and DeepSeek-R1 (paper #26) for pure-RL-from-base with rule-based rewards — both in the <a href="#/papers/index">paper curriculum</a>. Note in R1 how the reward is answer-correctness plus format, no learned RM.</p></div>
 
 ## Exercise
 

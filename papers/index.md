@@ -739,6 +739,7 @@ Read the abstract, the intro's last paragraph, the main figure, and the equation
 - GRPO drops PPO's learned value network and uses a group-relative baseline.
 - Sample a group of outputs per prompt; the baseline is the group's mean reward.
 - This halves memory vs PPO (no critic).
+- The scores come from a trained reward model, and the paper compares one score per solution with one per step.
 - The math-specific data pipeline that feeds it.
 
 **What you can skip:**

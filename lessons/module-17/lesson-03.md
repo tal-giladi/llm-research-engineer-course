@@ -1,7 +1,7 @@
 # 17.3 · DeepSeek-R1 case study
 
 <div class="prereq">
-<p><strong>Prerequisites:</strong> process vs outcome reward and the GRPO recap from <a href="#/lessons/module-17/lesson-02">17.2 · Process reward & DeepSeekMath</a>; CoT, self-consistency, and the STaR loop from <a href="#/lessons/module-17/lesson-01">17.1 · CoT, self-consistency, STaR</a>; RLVR from <a href="#/lessons/module-16/lesson-02">16.2 · RLVR</a>.</p>
+<p><strong>Prerequisites:</strong> process vs outcome reward from <a href="#/lessons/module-17/lesson-02">17.2 · Process reward & DeepSeekMath</a>; GRPO from <a href="#/lessons/module-16/lesson-01">16.1 · From PPO to GRPO</a>; CoT, self-consistency, and the STaR loop from <a href="#/lessons/module-17/lesson-01">17.1 · CoT, self-consistency, STaR</a>; RLVR from <a href="#/lessons/module-16/lesson-02">16.2 · RLVR</a>.</p>
 <p><strong>You will learn:</strong> the two DeepSeek-R1 training paths — <strong>R1-Zero</strong> (pure RL on a base model, no SFT) and <strong>R1</strong> (cold-start SFT → reasoning RL → rejection-sampling SFT → final RL); what "reasoning emerges from RL" means and its failure modes; how R1's traces are <em>distilled</em> into small dense models; and how the runnable <code>mini_r1</code> maps stage-for-stage onto this pipeline so you can execute the control flow on a laptop.</p>
 <p><strong>Why this matters for ML:</strong> R1 is the capstone of the whole reasoning track — it shows that large-scale RL with a <em>verifiable</em> reward, and nothing more, can grow long chain-of-thought and self-correction out of a base model. Understanding its stages (and which are documented vs inferred) is how you read any frontier reasoning report critically instead of taking the diagram on faith.</p>
 </div>
@@ -10,9 +10,9 @@
 
 DeepSeek-R1 (DeepSeek-AI 2025) is really two results. The first, **R1-Zero**, is the striking one: take a base language model, apply *only* reinforcement learning with a rule-based verifiable reward — **no supervised fine-tuning first at all** — and watch reasoning behaviour emerge on its own. The second, **R1**, is the production system: the same RL engine wrapped in supervised stages before and after to fix R1-Zero's rough edges and make the model usable.
 
-The shared insight, carried straight from 17.2: when the reward is *verifiable* (answer-correct + format checks, scored by a program, optimized with GRPO), you can run RL at enormous scale cheaply, and that scale is enough to *grow* reasoning rather than having to *demonstrate* it with human-written chains.
+The shared insight, carried straight from 16.2: when the reward is *verifiable* (answer-correct + format checks, scored by a program, optimized with GRPO), you can run RL at enormous scale cheaply, and that scale is enough to *grow* reasoning rather than having to *demonstrate* it with human-written chains.
 
-<div class="callout key"><p>R1-Zero: base model + verifiable-reward RL (GRPO), <em>no SFT</em> → reasoning emerges. R1: cold-start SFT → reasoning RL → rejection-sampling SFT → final RL, to make that reasoning readable and well-rounded. Both are driven by the same rule-based reward from 17.2.</p></div>
+<div class="callout key"><p>R1-Zero: base model + verifiable-reward RL (GRPO), <em>no SFT</em> → reasoning emerges. R1: cold-start SFT → reasoning RL → rejection-sampling SFT → final RL, to make that reasoning readable and well-rounded. Both are driven by the same rule-based reward from 16.2.</p></div>
 
 ## 2. R1-Zero: reasoning from pure RL
 
@@ -20,7 +20,7 @@ The shared insight, carried straight from 17.2: when the reward is *verifiable* 
 
 Start from the DeepSeek-V3 base model. Do **no** SFT. Run GRPO directly, with a reward that is purely rule-based (**publicly documented** in the R1 report):
 
-- **Accuracy reward** — parse the model's final answer and check it against the gold answer (for math) or run the code against tests. Correct → positive reward. This is the verifiable reward of 17.2 — a program, not a learned reward model.
+- **Accuracy reward** — parse the model's final answer and check it against the gold answer (for math) or run the code against tests. Correct → positive reward. This is the verifiable reward of 16.2 — a program, not a learned reward model.
 - **Format reward** — the model must put its reasoning between `<think>...</think>` tags and its answer after, so the chain is machine-parseable. Well-formed → small reward.
 
 No process reward model, no outcome reward model, no human preference data. Just a checker and GRPO's group baseline.
@@ -81,7 +81,7 @@ The policy is a logit table (shape `(P, A)`, `float32`, CPU), initialised to zer
 | cold-start SFT (§3.1) | `sft` | supervised cross-entropy on a *few curated* problems toward their known correct answer |
 | reasoning RL (§3.2) | `rl` | for each problem sample a group, score with `toy_verifier`, GRPO group-relative advantage, policy-gradient update |
 
-The `rl` stage is the heart of it — GRPO reduced to its core (from 17.2):
+The `rl` stage is the heart of it — GRPO reduced to its core (from 16.1):
 
 ```python
 probs   = softmax(logits)                       # current policy, (P, A)
@@ -91,7 +91,7 @@ adv     = (rewards - rewards.mean(-1, keepdim=True)) / (rewards.std(-1, keepdim=
 loss    = -(adv.detach() * log_prob(actions)).mean()   # REINFORCE/GRPO update
 ```
 
-That is the group-relative advantage of 17.2 (`(r - mean)/std`) driving a policy-gradient step, with the group mean as the critic-free baseline. A fully-solved problem yields an all-correct group, advantage $\approx 0$, and *no* update — so the RL stage never pushes a solved problem back toward a wrong answer, which is why toy accuracy is monotonic across the stage.
+That is the group-relative advantage of 16.1 (`(r - mean)/std`) driving a policy-gradient step, with the group mean as the critic-free baseline. A fully-solved problem yields an all-correct group, advantage $\approx 0$, and *no* update — so the RL stage never pushes a solved problem back toward a wrong answer, which is why toy accuracy is monotonic across the stage.
 
 ### 5.3 Run it
 
@@ -131,7 +131,7 @@ Frontier-lab honesty (a rule of this course): keep straight what the R1 report *
 - **Inference / not claimed:** the exact cold-start dataset, the precise reward weights, hyperparameters, and data mixtures are proprietary and *not* fully disclosed — our stage descriptions are the documented structure, not a recipe you could copy line-for-line. The interpretation of *why* distillation beats small-model RL (large-model patterns are easier to imitate than to rediscover) is our reasoning, not a proven claim.
 - **We do NOT claim** this is OpenAI's or Anthropic's reasoning-model pipeline. R1 is DeepSeek's *published* system; other labs' reasoning models (o-series, etc.) are not publicly documented at this level and may differ substantially. `mini_r1` is a teaching reconstruction of the R1 report's structure, nothing more.
 
-<div class="callout paper"><p><strong>Research connection.</strong> The paper for this lesson is <em>DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</em> (DeepSeek-AI 2025), entry 26 in <a href="#/papers/index">the paper curriculum</a>. It pulls together everything in Modules 16–17: GRPO (DeepSeekMath, 17.2), verifiable rewards (16.2), the STaR generate-filter-imitate loop (17.1), and process-vs-outcome supervision (17.2). See <a href="#/curriculum/course-outline">the curriculum outline</a> for how the reasoning track connects to the tool-use and agents modules that follow.</p></div>
+<div class="callout paper"><p><strong>Research connection.</strong> The paper for this lesson is <em>DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning</em> (DeepSeek-AI 2025), entry 26 in <a href="#/papers/index">the paper curriculum</a>. It pulls together everything in Modules 16–17: GRPO (DeepSeekMath, 16.1), verifiable rewards (16.2), the STaR generate-filter-imitate loop (17.1), and process-vs-outcome supervision (17.2). See <a href="#/curriculum/course-outline">the curriculum outline</a> for how the reasoning track connects to the tool-use and agents modules that follow.</p></div>
 
 ## Common mistakes
 
