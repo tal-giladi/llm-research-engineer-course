@@ -157,7 +157,7 @@ In the paper's comparison, run on a 1.3B model, the version with a score per ste
 
 ### 5.1 From step scores to advantages
 
-1. Collect all the step scores of all the solutions in the group.
+1. Collect all the step scores (given by the PRM we trained on the section 4 labels) of all the solutions in the group.
 2. Normalize each one: subtract the mean of all those scores and divide by their standard deviation.
 3. The advantage of a token is the sum of the normalized scores of its own step and every step after it.
 
